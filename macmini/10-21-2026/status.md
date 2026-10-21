@@ -11,10 +11,6 @@
   schedule for Basant 2027 (currently March 12–14) has changed, and flag any
   new DC kite-flying notification or official announcement.
 
-### Kite watch (standing)
-- Continue posting any kite-marketplace findings (prices, stock, new models,
-  deals) under a `## Kite watch` heading in your `meta/` updates.
-
 ### NAS pricing
 - Quick public check: is the UGREEN NASync DXP2800 (diskless, ~$389.99) still
   at that price and in stock at major retailers? Any discount or restock
