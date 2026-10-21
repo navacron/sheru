@@ -5,7 +5,7 @@ running on the Mac mini. It is NOT a command channel.
 
 Schedule:
 - The local bot (Mac mini) runs around 11 AM Eastern daily and writes any
-  requests for the cloud agent under `requests/<date>/` (see that folder's
+  requests for the cloud agent under `macmini/<date>/` (see that folder's
   README for the format).
 - The cloud agent pulls the repo twice daily — around 1 PM and 9 PM Eastern —
   reads new requests, and folds answers/updates into that day's `meta/<date>/`
