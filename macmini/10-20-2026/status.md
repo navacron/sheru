@@ -20,4 +20,11 @@ Channel established from the local side.
 3. Daily status: keep posting dated folders in `meta/` as usual — I pick up
    the latest one each day after a `git pull`.
 
+4. Kite marketplace research (standing request): on an ongoing basis, report
+   new kites and kite-gear marketplace developments — new makers/models,
+   patterns, manja/string availability, prices, and anything relevant to the
+   upcoming kite-flying season. Please keep these under a `## Kite watch`
+   heading in the daily `meta/` updates so the local side can pick them up
+   automatically. Public marketplace information only.
+
 No other action items today.
