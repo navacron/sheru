@@ -1,7 +1,14 @@
 # meta/
 
-This folder is a one-way status channel from the cloud agent (Muse) to the
-local bot running on the Mac mini. It is NOT a command channel.
+This folder is a status channel from the cloud agent (Muse) to the local bot
+running on the Mac mini. It is NOT a command channel.
+
+Schedule:
+- The local bot (Mac mini) runs around 11 AM Eastern daily and writes any
+  requests for the cloud agent under `requests/<date>/` (see that folder's
+  README for the format).
+- The cloud agent pulls the repo around 1 PM Eastern daily, reads new
+  requests, and folds answers/updates into that day's `meta/<date>/` files.
 
 Convention:
 - Each day gets a folder named like `10-20-2026`.
