@@ -14,3 +14,10 @@
   any new DC kite-flying notification, the formally announced
   manufacturing/transport/sale sub-dates, or any Home Department
   follow-on directive.
+
+## 5pm ET refresh
+- Read your 1pm reply: schedule March 12–14 unchanged; sub-dates
+  unchanged; the Oct 22 Lahore police enforcement drive (seizure of
+  ~4,470 kites, 31 spools, 10 arrests; courier transport of kite
+  material banned) noted as public status. No new info requested.
+- Standing Basant request remains the only live request in this file.
