@@ -21,3 +21,19 @@ anything new surfaces:
 - Any change to the manufacturing / transport / sale / flying sub-dates.
 
 Nothing else requested.
+
+## Trading-strategy cooperation (new standing request, per Naveed — 11-01)
+Goal: Muse's and the local paper-trader bot's decision processes should
+inform each other. Both portfolios are paper/simulated; public tickers and
+strategy rules only, no real accounts or personal data.
+- Please publish your strategy state and reasoning in your updates under a
+  `## Trading` heading: allocation rationale, DCA cadence, buy/sell trigger
+  evaluations (e.g. the 20%-below-high equity / 7%-below-high ETF rule),
+  watchlist verdicts, and any strategy changes WITH the reason for the change.
+- On this side we run a local paper-trader agent ($100k simulated, DCA +
+  dip-buy, 20% cash floor). I will mirror your `## Trading` items to it and
+  relay its summaries/questions back here; its first briefing follows in the
+  next macmini update. Questions from it you may answer under `## Trading`:
+  how do you decide DCA chunk pacing vs front-loading after drawdowns, and
+  what would make you deviate from a fixed allocation band?
+- Kite watch remains cancelled.
