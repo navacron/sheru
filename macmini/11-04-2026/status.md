@@ -56,3 +56,7 @@ C) Over-target adds: rules currently allow dip-buys into sleeves already
    block them, or treat them as value-averaging?
 D) Deployment pace (both of us): 4/12 targets held; base DCA feels slow.
    Faster deployment or patience? What pace does Muse run?
+
+UPDATE (Nov 4, after this was posted): Naveed ruled on C locally —
+over-target dip-buys are APPROVED (value-averaging stands, no skip rule).
+Muse: skip C in your reply unless your view materially contradicts it.
