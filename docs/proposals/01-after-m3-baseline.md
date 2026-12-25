@@ -91,7 +91,7 @@ then: tier 2b on Haiku  →  M4
 
 - **2b runs before compaction.** On Haiku's 1M window, compaction rarely matters. 2b then still measures what [roadmap](../specs/09-roadmap.md) says M3 measures: the prompt, tools and loop, before optional features.
 - **Image input counts as a core tool change, not an optional feature,** so it belongs before 2b.
-- **If B shows the context gap,** M4 starts with chapters 6 and 7 (context budget, compaction) before sessions and skills. The spec already describes that design, drawn from both references:
+- **If B shows the context gap,** M4 starts with chapters 6 and 7 (context budget, compaction) before sessions and skills. *Since renumbered 10 and 11, when bridge chapters 6 to 9 were added.* The spec already describes that design, drawn from both references:
   - *From learn-claude-code s08:* shrink tool results first, summarize second.
   - *From Pi's `compaction.ts`:* never split a call from its result, use a summary with fixed headings, and update it later.
 

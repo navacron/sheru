@@ -63,6 +63,40 @@ class FakeClient:
         )
 
 
+class AsyncFakeClient(FakeClient):
+    """The same script, for chapters that use AsyncOpenAI."""
+
+    def __init__(self, *script) -> None:
+        super().__init__(*script)
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create_async))
+
+    async def _create_async(self, **request):
+        return AsyncChunks(self._create(**request))
+
+
+class AsyncChunks:
+    """Chunks that arrive with `async for`, inside `async with`, like the library's AsyncStream."""
+
+    def __init__(self, chunks) -> None:
+        self.chunks = iter(chunks)
+        self.closed = False
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *error) -> None:
+        self.closed = True
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        try:
+            return next(self.chunks)
+        except StopIteration:
+            raise StopAsyncIteration from None
+
+
 @pytest.fixture
 def agent(request):
     """The agent.py that sits next to the test."""
@@ -81,3 +115,8 @@ def fake():
 @pytest.fixture(name="call")
 def call_fixture():
     return call
+
+
+@pytest.fixture
+def afake():
+    return AsyncFakeClient

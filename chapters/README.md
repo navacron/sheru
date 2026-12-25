@@ -9,10 +9,16 @@ Each chapter is one file you can read from top to bottom. It adds one idea to th
 | 3 | [Streaming and events](03_events/README.md) | The loop reports; the screen listens |
 | 4 | [Providers and local models](04_providers/README.md) | One message format, many vendors, shown with text and images |
 | 5 | [Hooks and permissions](05_hooks/README.md) | Change behavior around the loop, not inside it |
+| 6 | [Typed messages](06_types/README.md) | Check data where it enters; save and resume a conversation |
+| 7 | [Streaming from real servers](07_streaming/README.md) | Collect a stream in one place, and survive each server's habits |
+| 8 | [Async](08_async/README.md) | Run calls together, stop cleanly, and answer every call |
+| 9 | [Know your model](09_models/README.md) | Write down what you know about a model, then measure it |
 
-Chapters 6 to 12 are [planned](../docs/specs/07-chapters.md).
+**Chapters 1 to 5** build a usable agent. **Chapters 6 to 9** give it the shape of the real code, so that afterwards the [tour of the packages](../docs/codebase.md) makes sense, and you can add features to Sheru itself. No Python beyond the basics is assumed: Pydantic is introduced in chapter 2 and `async` in chapter 8.
 
-> **Safety.** Chapters 1 to 4 run commands written by a model, without asking you. They start in an empty temporary folder, but that does not confine them. Chapter 5 asks before risky actions, and works in the folder you start it from.
+Chapters 10 to 16, on long work, subagents, MCP and evals, are [planned](../docs/specs/07-chapters.md#the-path).
+
+> **Safety.** Chapters 1 to 4 run commands written by a model, without asking you. They start in an empty temporary folder, but that does not confine them. From chapter 5 on, the agent asks before risky actions, and works in the folder you start it from. Chapters 6 to 9 also save the conversation there, in `.chapterN.jsonl`.
 
 ## Setup
 
@@ -24,6 +30,8 @@ You need [uv](https://docs.astral.sh/uv/) and a server that speaks OpenAI's API 
 | `SHERU_MODEL` | The first model the server lists | Which model to use. Set it if you have several |
 | `SHERU_API_KEY` | none | Only for servers that need one |
 | `SHERU_IMAGES` | off | Chapter 4: set to `1` to give the agent a `look` tool for PNG files. Only for models that accept images |
+
+From chapter 9, settings about the model itself, such as its context size, go in `model.toml` in the folder you work in. Run `agent.py check` there first: it measures what your server really keeps.
 
 **With Ollama, raise the context length**, for example with `OLLAMA_CONTEXT_LENGTH=32768 ollama serve`. Its default may be too small for an agent.
 

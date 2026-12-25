@@ -77,6 +77,6 @@ uv run --project "$REPO" "$REPO/chapters/05_hooks/agent.py"
 
 [`sheru_coding/permissions.py`](../../packages/sheru-coding/src/sheru_coding/permissions.py) is the full version. It allows `|` and `&&` when every part is read-only. It knows the options that make safe commands unsafe, such as `rg --pre` or `find -exec`. It protects `.git/` and `.sheru/`, remembers "always" for a session, and shows one question at a time when tools run in parallel. When no one can answer, as in `sheru -p`, it denies. Its rules are checked by a table of over 60 cases in [`test_permissions.py`](../../packages/sheru-coding/tests/test_permissions.py).
 
-[`sheru_coding/output.py`](../../packages/sheru-coding/src/sheru_coding/output.py) is the output cap. Chapter 6 replaces it with a context budget.
+[`sheru_coding/output.py`](../../packages/sheru-coding/src/sheru_coding/output.py) is the output cap. Chapter 10 replaces it with a context budget.
 
-Next: The context budget (planned)
+Next: [Typed messages](../06_types/README.md)

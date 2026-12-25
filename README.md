@@ -27,7 +27,7 @@
 
 Sheru has two halves:
 
-- **Chapters:** short, runnable lessons. Each adds one idea to an agent, starting from a loop with a single tool. Five of twelve are written.
+- **Chapters:** short, runnable lessons. Each adds one idea to an agent, starting from a loop with a single tool, until you could have written Sheru yourself. Nine of sixteen are written.
 - **Packages:** the full agent, in four layers. It works with local models as well as hosted ones, asks before risky actions, and keeps its fixed prompt and tool definitions to about 510 tokens.
 
 Sheru is first a teaching project, then a useful tool. "Useful" has a measured meaning here: with the same model and tasks, it should solve about as many tasks as [Pi](https://github.com/earendil-works/pi), a mature coding agent, using no more tokens.
@@ -64,7 +64,7 @@ To use a hosted model, pass `--model anthropic/claude-haiku-5-5`. To work on ano
 
 ## Learn by building
 
-The chapters build an agent one idea at a time. Each is a single file that runs on its own, with a README, a diagram and offline tests.
+The chapters build an agent one idea at a time. Each is a single file that runs on its own, with a README, a diagram and offline tests. Nothing beyond basic Python is assumed: Pydantic and `async` are taught where they first appear.
 
 | # | Chapter | The idea |
 |---|---|---|
@@ -73,12 +73,16 @@ The chapters build an agent one idea at a time. Each is a single file that runs 
 | 3 | [Streaming and events](chapters/03_events/README.md) | The loop reports; the screen listens |
 | 4 | [Providers and local models](chapters/04_providers/README.md) | One message format, many vendors, shown with text and images |
 | 5 | [Hooks and permissions](chapters/05_hooks/README.md) | Change behavior around the loop, not inside it |
+| 6 | [Typed messages](chapters/06_types/README.md) | Check data where it enters; save and resume a conversation |
+| 7 | [Streaming from real servers](chapters/07_streaming/README.md) | Collect a stream in one place, and survive each server's habits |
+| 8 | [Async](chapters/08_async/README.md) | Run calls together, stop cleanly, and answer every call |
+| 9 | [Know your model](chapters/09_models/README.md) | Write down what you know about a model, then measure it |
 
 <p align="center">
   <img src="chapters/01_loop/images/loop.svg" alt="The agent loop: the prompt goes to the model; if it asks for a tool, your code runs it and appends the result, then asks again; otherwise its text is the answer" width="640">
 </p>
 
-Chapters 6 to 12 cover the context budget, compaction, sessions, skills, subagents, MCP and evals. They are written with the milestones that build them.
+Chapters 1 to 5 build a usable agent. Chapters 6 to 9 give it the shape of the real code, so that the [tour of the packages](docs/codebase.md) makes sense, with recipes for adding a tool, a hook or a model setting. Chapters 10 to 16 cover the context budget, compaction, sessions, skills, subagents, MCP and evals. They are written with the milestones that build them.
 
 ## How it is built
 
@@ -112,6 +116,7 @@ These are early numbers. The local tasks are small, and eight Terminal-Bench tas
 | [sheru-coding](docs/specs/04-coding.md) | Tools, permissions, context, sessions, skills, memory |
 | [Subagents and MCP](docs/specs/05-subagents-and-mcp.md) | Delegation and external tools at low token cost |
 | [sheru-cli](docs/specs/06-cli.md) | Commands, configuration, output modes |
+| [Tour of the packages](docs/codebase.md) | How the chapters map to the code, and how to add a feature |
 | [Chapters](docs/specs/07-chapters.md) | The learning path, and how chapters are written |
 | [Evals](docs/specs/08-evals.md) | Benchmarks, fairness rules, spending limits |
 | [Roadmap](docs/specs/09-roadmap.md) | Build order, status and exit criteria |

@@ -27,6 +27,44 @@ class Edit(BaseModel):
 
 The docstring becomes the tool's description. It is part of the prompt, so write it for the model.
 
+> **New to Pydantic?** It is a library for one job: checking that data has the shape you expect, and turning it into Python objects. You describe the shape as a class, and Pydantic does the rest. Everything below is all this chapter uses.
+>
+> **A class lists fields with types.** Subclass `BaseModel` and write one line per field: a name, a type, and optionally a default. `offset: int = 1` means "an integer, 1 if missing". A field with no default is required.
+>
+> **Creating an object checks it.** `Read(path="a.py", offset="10")` gives `Read(path='a.py', offset=10)`: the text `"10"` became the number 10. `Read(path="a.py", offset="ten")` raises a `ValidationError` instead:
+>
+> ```text
+> 1 validation error for Read
+> offset
+>   Input should be a valid integer, unable to parse string as an integer
+> ```
+>
+> **`Field` adds limits and descriptions.** `Field(min_length=1)` rejects an empty string, and `Field(1, ge=1, description="...")` means "default 1, at least 1", with a note for the model.
+>
+> **`model_validate_json` checks JSON text.** The model sends arguments as JSON text, such as `{"path": "a.py", "old": ""}`. `Edit.model_validate_json(text)` either returns an `Edit`, or raises a `ValidationError` that lists every problem. `run_tool` sends that list back to the model, so it can fix its call:
+>
+> ```text
+> 2 validation errors for Edit
+> old
+>   String should have at least 1 character
+> new
+>   Field required
+> ```
+>
+> **`model_json_schema` describes the class** in JSON Schema, the format tool definitions use. For `Edit`, it gives:
+>
+> ```json
+> {"description": "Replace text in a file. `old` must match exactly one place.",
+>  "properties": {"path": {"title": "Path", "type": "string"},
+>                 "old": {"minLength": 1, "title": "Old", "type": "string"},
+>                 "new": {"title": "New", "type": "string"}},
+>  "required": ["path", "old", "new"], "title": "Edit", "type": "object"}
+> ```
+>
+> `describe` removes the `title` entries, which only repeat the names and cost tokens, and moves `description` to where the tool definition expects it.
+>
+> So one class gives both directions: the schema tells the model what to send, and validation checks what it sent. [Chapter 6](../06_types/README.md) uses Pydantic for messages too, with a few more features.
+
 **2. `edit` insists on one match.** If the text appears twice, changing the first might be wrong. Failing with "matches 2 places" lets the model send more surrounding text.
 
 **3. `read` says when it stops early.** It returns 500 lines and ends with a note such as `Continue with offset=501`. A silent cut would leave the model thinking it had seen everything.

@@ -1,6 +1,6 @@
 # 07. Chapters
 
-Twelve lessons that build an agent one idea at a time. A reader needs basic Python and a local model, and no API key.
+Sixteen lessons that build an agent one idea at a time, until the reader could have written Sheru. A reader needs basic Python and a local model, and no API key. Anything beyond basic Python, such as Pydantic, `async` or `Protocol`, is explained where it first appears.
 
 ## How chapters relate to the packages
 
@@ -9,7 +9,7 @@ Each chapter is **one file that runs on its own**. It does not import the Sheru 
 ## Folder contents
 
 ```text
-chapters/06_context_budget/
+chapters/10_context_budget/
 ├── README.md        the lesson
 ├── agent.py         complete and runnable
 └── test_agent.py    offline, using a scripted fake model
@@ -30,28 +30,40 @@ Each README has the same sections:
 | # | Chapter | New idea | Production home |
 |---|---|---|---|
 | 1 | The loop | A model, one `bash` tool and a `while` loop make an agent | `sheru_agent/loop.py` |
-| 2 | Four tools | Adding a tool means adding a function and a schema; errors are results | `sheru_coding/files.py`, `sheru_coding/shell.py` |
-| 3 | Streaming and events | The loop reports; the screen listens | `sheru_agent/events.py`, `sheru_cli/` |
+| 2 | Four tools | Adding a tool means adding a function and a schema; errors are results. Introduces Pydantic | `sheru_coding/files.py`, `sheru_coding/shell.py`, `sheru_agent/tools.py` |
+| 3 | Streaming and events | The loop reports; the screen listens | `sheru_agent/events.py`, `sheru_cli/render.py` |
 | 4 | Providers and local models | One message format, many vendors | `sheru_ai/` |
 | 5 | Hooks and permissions | Change behavior around the loop, not inside it | `sheru_agent/hooks.py`, `sheru_coding/permissions.py` |
-| 6 | The context budget | Count tokens, cap output, keep the prefix stable | `sheru_coding/context.py` |
-| 7 | Compaction | Elide first, summarize second, never split a call from its result | `sheru_coding/context.py` |
-| 8 | Sessions | An append-only tree gives resume and branching | `sheru_coding/sessions.py` |
-| 9 | Skills and memory | List knowledge cheaply; load it when needed | `sheru_coding/skills.py`, `sheru_coding/prompt.py` |
-| 10 | Subagents | A fresh context is the feature | `sheru_coding/subagents.py` |
-| 11 | MCP | One tool can stand in for a hundred | `sheru_coding/mcp.py` |
-| 12 | Assembly and evals | Put it together, then measure whether each part helps | `sheru_coding/agent.py`, `evals/` |
+| 6 | Typed messages | Check data where it enters; save and resume a conversation | `sheru_ai/types.py`, `sheru_agent/events.py` |
+| 7 | Streaming from real servers | Collect a stream in one place, and survive each server's habits | `sheru_ai/openai_compat.py`, `sheru_ai/anthropic_provider.py` |
+| 8 | Async | Run calls together, stop cleanly, and answer every call | `sheru_agent/loop.py`, `sheru_coding/shell.py` |
+| 9 | Know your model | Write down what you know about a model, then measure it | `sheru_ai/local.py`, `sheru_cli/config.py`, `sheru_cli/doctor.py` |
+| 10 | The context budget | Count tokens, cap output, keep the prefix stable | `sheru_coding/context.py` |
+| 11 | Compaction | Elide first, summarize second, never split a call from its result | `sheru_coding/context.py` |
+| 12 | Sessions | An append-only tree gives resume and branching | `sheru_coding/sessions.py` |
+| 13 | Skills and memory | List knowledge cheaply; load it when needed | `sheru_coding/skills.py`, `sheru_coding/prompt.py` |
+| 14 | Subagents | A fresh context is the feature | `sheru_coding/subagents.py` |
+| 15 | MCP | One tool can stand in for a hundred | `sheru_coding/mcp.py` |
+| 16 | Assembly and evals | Put it together, then measure whether each part helps | `sheru_coding/agent.py`, `evals/` |
 
-After chapter 5 you have a usable agent. Chapters 6 to 9 make it last through long work. Chapters 10 to 12 extend and measure it.
+The path has four parts:
+
+- **Chapters 1 to 5: a usable agent.** Each adds one mechanism to a small loop.
+- **Chapters 6 to 9: the shape of the real code.** Typed messages, streaming from real servers, async, and model profiles. These are what make the packages look different from chapter 5. After chapter 9, a reader can open any package file and recognize what it does, and the [tour of the packages](../codebase.md) shows how to add a feature.
+- **Chapters 10 to 13: long work.** They make the agent last beyond one context window and one session.
+- **Chapters 14 to 16: extend and measure.**
+
+Chapters 6 to 9 build on each other, each starting from the previous chapter's code. Their `agent.py` grows to 461 lines in chapter 9, because each keeps the earlier features rather than leaving them out: the point is to arrive at the packages' shape.
 
 ## Rules
 
-- **Size:** `agent.py` is at most 150 lines in chapter 1 and 600 in chapter 12, not counting blank lines and comments. If a chapter needs more, it is teaching two ideas.
+- **Size:** `agent.py` is at most 150 lines in chapter 1 and 600 in chapter 16, not counting blank lines and comments. If a chapter needs more, it is teaching two ideas.
 - **One new idea.** The difference from the previous chapter should be readable in one sitting. If an earlier feature is not needed for the lesson, leave it out and say so.
-- **Dependencies:** `openai` and `pydantic`, plus `rich` from chapter 3, `anthropic` from chapter 4, `tiktoken` from chapter 6 and `mcp` in chapter 11.
+- **Dependencies:** `openai` and `pydantic`, plus `rich` from chapter 3, `anthropic` from chapter 4, `tiktoken` from chapter 10 and `mcp` in chapter 15.
+- **Nothing assumed beyond basic Python.** A library or language feature is explained, with real output, in the first chapter that uses it: Pydantic basics in chapter 2, labelled unions and saving in chapter 6, extra fields in chapter 7, `async` in chapter 8, settings classes in chapter 9. `Protocol`, generics and `@dataclass` are explained in chapter 6's production section, where the packages first need them.
 - **Same settings everywhere:** `SHERU_BASE_URL`, `SHERU_MODEL` and `SHERU_API_KEY`, defaulting to a local server.
 - **Honest numbers.** Token costs in READMEs come from a script in the repo, not from estimates.
-- **Safety note.** Chapters 1 to 4 run commands without asking. Each says so at the top, and by default works in a temporary folder.
+- **Safety note.** Chapters 1 to 4 run commands without asking. Each says so at the top, and by default works in a temporary folder. From chapter 5 on, every chapter keeps chapter 5's permissions.
 
 ## Images in chapter 4
 
