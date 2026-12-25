@@ -1,0 +1,21 @@
+#!/bin/bash
+# Tier 1 on a local model: Sheru and Pi, interleaved one round at a time (fairness rule 2).
+#   evals/run_tier1.sh NAME [ROUNDS]     e.g. evals/run_tier1.sh qwen 3
+# Needs SHERU_BASE_URL_DOCKER (default http://host.docker.internal:8000/v1) and MODEL (default qwen-local).
+set -uo pipefail
+cd "$(dirname "$0")/.."
+NAME=$1
+ROUNDS=${2:-3}
+URL=${SHERU_BASE_URL_DOCKER:-http://host.docker.internal:8000/v1}
+MODEL=${MODEL:-qwen-local}
+export LOCAL_KEY=not-needed PYTHONPATH=.
+for round in $(seq 1 "$ROUNDS"); do
+  uv run --group evals harbor run -p evals/local -n 1 -q \
+    -a evals.harbor_agent:SheruAgent -m "local/$MODEL" --ae SHERU_BASE_URL="$URL" \
+    -o "evals/jobs/$NAME-sheru" --job-name "round-$round"
+  uv run --group evals harbor run -p evals/local -n 1 -q \
+    -a pi -m "openai/$MODEL" --base-url "$URL" --api-format openai_chat_completions \
+    --api-key-name LOCAL_KEY --ak context_window=32768 --ak max_output_tokens=4096 \
+    -o "evals/jobs/$NAME-pi" --job-name "round-$round"
+done
+uv run evals/report.py --name "tier1-$NAME" "evals/jobs/$NAME-sheru" "evals/jobs/$NAME-pi"

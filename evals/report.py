@@ -2,7 +2,8 @@
 
     uv run evals/report.py --name tier1-qwen evals/jobs/sheru-tier1 evals/jobs/pi-tier1
 
-The first job is the candidate (Sheru), the second the baseline (Pi). Writes
+The first folder is the candidate (Sheru), the second the baseline (Pi). Each folder can hold
+one Harbor job or several, such as interleaved rounds. Writes
 evals/reports/<date>-<name>/summary.md and copies the raw results next to it.
 """
 
@@ -56,12 +57,13 @@ def seconds(stage: dict | None) -> float | None:
 
 
 def load(job: Path) -> Run:
-    results = sorted(job.glob("*/result.json"))
-    if not results:
+    """Read every trial under `job`, which may hold several Harbor jobs (rounds)."""
+    trials = [json.loads(p.read_text()) for p in sorted(job.glob("**/result.json"))]
+    trials = [t for t in trials if "task_name" in t]  # each job also writes a summary
+    if not trials:
         raise SystemExit(f"No trial results in {job}")
     run: Run | None = None
-    for path in results:
-        data = json.loads(path.read_text())
+    for data in trials:
         info = data.get("agent_info") or {}
         if run is None:
             run = Run(
