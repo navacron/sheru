@@ -201,3 +201,13 @@ def test_normalize_base_url_accepts_endpoint_urls():
     assert normalize_base_url("http://h:8000/v1/") == "http://h:8000/v1"
     assert normalize_base_url("http://h:8000/v1/chat/completions") == "http://h:8000/v1"
     assert normalize_base_url("http://h:8000/v1/models") == "http://h:8000/v1"
+
+
+def test_refusal_shows_the_server_reason():
+    import httpx
+    import openai
+    from sheru_ai.openai_compat import _translate
+
+    response = httpx.Response(403, request=httpx.Request("GET", "http://x"))
+    error = openai.PermissionDeniedError("Host h is not allowed", response=response, body=None)
+    assert "Host h is not allowed" in str(_translate(error))

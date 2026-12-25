@@ -245,8 +245,10 @@ class _Reply:
 def _translate(error: openai.OpenAIError) -> ProviderError:
     if isinstance(error, openai.APIConnectionError):
         return TransientError("Could not reach the model server. Is it running?")
-    if isinstance(error, openai.AuthenticationError | openai.PermissionDeniedError):
-        return AuthError("The model server rejected the API key")
+    if isinstance(error, openai.AuthenticationError):
+        return AuthError("The model server rejected the API key")  # its message may echo the key
+    if isinstance(error, openai.PermissionDeniedError):
+        return AuthError(f"The model server refused the request: {error.message}")
     if not isinstance(error, openai.APIError):
         return ProviderError(str(error))
     status = getattr(error, "status_code", None)

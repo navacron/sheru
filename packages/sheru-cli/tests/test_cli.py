@@ -45,6 +45,13 @@ def test_print_mode_writes_only_the_answer(script):
     assert result.exit_code == 0
 
 
+def test_print_mode_reads_the_prompt_from_stdin(script):
+    provider = script(reply("ok"))
+    result = CliRunner().invoke(main.chat_app, ["-p", "-"], input="from stdin")
+    assert result.exit_code == 0
+    assert provider.requests[0].messages[0].text == "from stdin"
+
+
 def test_json_lines_parse_and_end_with_result(script):
     script(reply(call("bash", command="ls")), reply("All done."))
     result = run("--json", "-p", "go")

@@ -53,7 +53,12 @@ def setup(runner: asyncio.Runner, model: str | None) -> Resolved:
 def chat(
     message: Annotated[str | None, typer.Argument(help="Start the chat with this message")] = None,
     print_prompt: Annotated[
-        str | None, typer.Option("--print", "-p", help="Run once and print only the answer")
+        str | None,
+        typer.Option(
+            "--print",
+            "-p",
+            help="Run once and print only the answer. - reads the prompt from stdin",
+        ),
     ] = None,
     json_mode: Annotated[
         bool, typer.Option("--json", help="With -p: one JSON event per line")
@@ -74,6 +79,8 @@ def chat(
         raise typer.Exit(2)
     with asyncio.Runner() as runner:
         resolved = setup(runner, model)
+        if print_prompt == "-":  # keeps the prompt out of the process list
+            print_prompt = sys.stdin.read()
         if print_prompt is not None:
             raise typer.Exit(run_once(runner, resolved, print_prompt, json_mode, yolo, max_turns))
         run_chat(runner, resolved, message, yolo, max_turns)
