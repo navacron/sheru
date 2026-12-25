@@ -11,6 +11,8 @@ Packages and their chapters are built together. A chapter that is hard to explai
 | **M5. Extension** | Subagents, MCP, ablations | 14-15 | Startup cost is the same with 5 or 100 MCP tools. Default settings follow ablation results |
 | **M6. Proof** | Tuning, tier 2c, documentation | 16 | A parity report is published, whatever it shows |
 
+**Records and outreach go with each milestone.** Every eval run adds a row to the [ledger](../../evals/ledger.md), and every feature that can be switched off gets an [ablation study](../../evals/ablations/README.md) with its token cost and effect on success. Posts and a video explain the work as it lands, with numbers taken only from those records ([plan](../outreach.md)): posts 1 and 2 after M3's chapters, post 3 and the video after the 2b report, post 4 at M5 and post 5 at M6.
+
 **Why measure at M3?** Before the optional features exist, a gap from Pi can only come from the prompt, the tools or the loop. Later it would be hard to tell what caused it.
 
 M2 uses a simple output cap. Until M4 there is no compaction, so a full context ends the run with a clear error.

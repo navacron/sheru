@@ -85,6 +85,8 @@ Each run writes `evals/reports/<date>-<name>/` with the raw results, configurati
 - Uncached, cached and output tokens, cost, turns and time
 - Failure categories, from reading failed transcripts
 
+`summary.md` is for people. `results.json` holds the same numbers for scripts, with each task's rewards and Sheru's fixed tokens measured at the commit that ran. [`evals/ledger.md`](../../evals/ledger.md), built by `evals/ledger.py`, lists every run in one table, so the effect of each milestone and feature can be followed over time.
+
 ## Ablations
 
 Each feature is run on and off with the same tasks and model:
@@ -96,7 +98,9 @@ Each feature is run on and off with the same tasks and model:
 | Notes | Do they help on related tasks run one after another? |
 | Elision before summarizing | Does it save tokens without losing success? |
 
-A feature that adds tokens without a benefit is off by default. MCP ablations compare Sheru only with itself, because Harbor's Pi agent uses a separate MCP adapter.
+A feature that adds tokens without a benefit is off by default.
+
+Each study is a file in [`evals/ablations/`](../../evals/ablations/README.md), written from its template before the runs: the question, the switch, the tasks and the decision rule. Afterwards it records fixed tokens, tokens per solved attempt, the success difference with its interval, time, cost and what changed in the transcripts, all taken from reports' `results.json`. Both settings run on the same commit. MCP ablations compare Sheru only with itself, because Harbor's Pi agent uses a separate MCP adapter.
 
 ## Spending
 

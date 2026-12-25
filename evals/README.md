@@ -8,7 +8,7 @@ uv sync --group evals      # installs Harbor 0.31.0 next to Sheru
 
 ## Tier 1: local tasks, local model, free
 
-[`local/`](local) has 10 small tasks in Harbor's format: two bugs found from a symptom, a failing test suite, a change across files, a new command-line option, a refactor, a long log, a description to implement, a file far larger than the context window, and a data report. Each task's hidden test decides success, and every task has a reference solution.
+[`local/`](local) has 13 small tasks in Harbor's format: two bugs found from a symptom, a failing test suite, a change across files, a new command-line option, a refactor, a long log, a description to implement, a file far larger than the context window, a data report, an error shown only in a screenshot, and two tasks that need more than a 32K context: 24 incident reports to sort, and 20 failing tests to fix. Each task's hidden test decides success, and every task has a reference solution.
 
 **Check the tasks** after changing them. Every task should score 1 with `oracle` and 0 with `nop`:
 
@@ -47,7 +47,7 @@ Pin Pi's version: Harbor installs npm's `latest` otherwise, and that changed in 
 uv run evals/report.py --name tier1-qwen evals/jobs/sheru-tier1 evals/jobs/pi-tier1
 ```
 
-This writes `evals/reports/<date>-tier1-qwen/` with `summary.md` and the raw results, including each attempt's transcript. Thirteen tasks are too few to show a small difference, so tier 1 mostly catches regressions.
+This writes `evals/reports/<date>-tier1-qwen/` with `summary.md`, `results.json` and the raw results, including each attempt's transcript. Thirteen tasks are too few to show a small difference, so tier 1 mostly catches regressions.
 
 ## Tier 2: Terminal-Bench, hosted model, paid
 
@@ -68,9 +68,22 @@ uv run --group evals evals/run_paid.py --name 2a-haiku --limit 15 \
 uv run evals/report.py --name 2a-haiku evals/jobs/2a-haiku-sheru evals/jobs/2a-haiku-pi
 ```
 
-For each task, `run_paid.py` starts Sheru and Pi together, so a slow provider affects both (fairness rule 2). Before each task it prices the finished attempts at the model's highest rates, and stops if the next pair could pass the limit. The key is read from the environment by both agents, so it is never on a command line or in a saved job file. `report.py` also replaces every environment value in the copies it makes.
+Tier 2b is 30 tasks from the full `terminal-bench@2.0`, chosen once by [`pick_tasks.py`](pick_tasks.py) with a recorded seed and listed in [`tier2b-tasks.txt`](tier2b-tasks.txt), with 3 attempts each:
+
+```bash
+uv run --group evals evals/run_paid.py --name 2b-haiku --limit 10 --attempts 3 \
+  --dataset terminal-bench@2.0 --tasks evals/tier2b-tasks.txt --model anthropic/claude-haiku-5-5
+```
+
+For each task, `run_paid.py` starts Sheru and Pi together, so a slow provider affects both (fairness rule 2). With `--attempts`, each round runs every task once. Before each task it adds up what finished attempts cost, as each harness reports it, doubled to allow for long-prompt rates, and stops if the next pair could pass the limit. The key is read from the environment by both agents, so it is never on a command line or in a saved job file. `report.py` also replaces every environment value in the copies it makes.
 
 Terminal-Bench images are built for x86. On an ARM Mac they run under emulation: slower, but equally for both harnesses.
+
+## Records
+
+- **`reports/<date>-<name>/`:** `summary.md` to read, `results.json` for scripts, and `raw/` with every attempt.
+- **[`ledger.md`](ledger.md):** every run in one table, rebuilt with `uv run evals/ledger.py` after each report.
+- **[`ablations/`](ablations/README.md):** one study per feature, on against off, with its token cost and effect on success.
 
 ## How the adapter works
 

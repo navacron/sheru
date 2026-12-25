@@ -1,6 +1,7 @@
 """The statistics in evals/report.py."""
 
 import importlib.util
+import json
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
@@ -55,3 +56,30 @@ def test_copied_configurations_lose_environment_values(tmp_path):
     report.redact(tmp_path)
     text = (tmp_path / "config.json").read_text()
     assert "sk-a" not in text and '"A": "<redacted>"' in text
+
+
+def test_results_hold_what_the_summary_says():
+    candidate = run("sheru", {"a": [1, 1], "b": [0, 1]})
+    baseline = run("pi", {"a": [1, 0], "b": [0, 0]})
+    data = report.results("tier1", "2026-12-25", candidate, baseline, {}, "feature on")
+    assert data["difference"]["mean"] == 0.5 and data["difference"]["tasks"] == 2
+    assert data["candidate"]["per_task"] == {"a": [1, 1], "b": [0, 1]}
+    assert data["candidate"]["success"] == 0.75 and data["change"] == "feature on"
+    assert data["fixed_tokens"] is None  # "v" is not a commit
+
+
+def test_the_ledger_lists_each_report(tmp_path):
+    ledger_spec = importlib.util.spec_from_file_location(
+        "ledger", Path(__file__).parent.parent / "evals/ledger.py"
+    )
+    ledger = importlib.util.module_from_spec(ledger_spec)
+    ledger_spec.loader.exec_module(ledger)
+    folder = tmp_path / "2026-12-25-tier1"
+    folder.mkdir()
+    candidate = run("sheru", {"a": [1, 1], "b": [0, 1]})
+    baseline = run("pi", {"a": [1, 0], "b": [0, 0]})
+    data = report.results("tier1", "2026-12-25", candidate, baseline, {}, "feature on")
+    (folder / "results.json").write_text(json.dumps(data))
+    text = ledger.ledger(tmp_path)
+    assert "[tier1](reports/2026-12-25-tier1/summary.md) | feature on" in text
+    assert "| 75.0% | 25.0% | +50.0 (" in text

@@ -4,14 +4,23 @@
 
 The first folder is the candidate (Sheru), the second the baseline (Pi). Each folder can hold
 one Harbor job or several, such as interleaved rounds. Writes
-evals/reports/<date>-<name>/summary.md and copies the raw results next to it.
+evals/reports/<date>-<name>/summary.md for people, results.json for scripts, and copies the raw
+results next to them. evals/ledger.py collects every results.json into evals/ledger.md.
+
+To add results.json to an older report without rewriting its summary:
+
+    R=evals/reports/2026-12-25-tier1-qwen2/raw
+    uv run evals/report.py --results-only --name tier1-qwen2 $R/qwen2-sheru $R/qwen2-pi
 """
 
 import argparse
 import json
 import random
+import re
 import shutil
 import statistics
+import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -19,6 +28,7 @@ from pathlib import Path
 TARGET = -0.05  # the interval for (candidate - baseline) must stay above this
 RESAMPLES = 10_000
 SEED = 2026
+ROOT = Path(__file__).resolve().parent.parent
 
 
 @dataclass
@@ -237,6 +247,96 @@ def summary(
     return "\n".join(lines) + "\n"
 
 
+def fixed_tokens(version: str) -> dict | None:
+    """Tokens sent with every request by the Sheru version that ran, measured at its commit.
+
+    A `-dirty` version is measured at its commit; spec 08 says to note what was uncommitted.
+    """
+    commit = version.removesuffix("-dirty")
+    if not re.fullmatch(r"[0-9a-f]{7,40}", commit):
+        return None
+    with tempfile.TemporaryDirectory() as folder:
+        checkout = Path(folder) / "sheru"
+        git = ["git", "-C", str(ROOT)]
+        try:
+            subprocess.run(
+                [*git, "worktree", "add", "--detach", str(checkout), commit],
+                check=True,
+                capture_output=True,
+            )
+            measured = subprocess.run(
+                ["uv", "run", "-q", "--project", str(checkout), "python"]
+                + [str(ROOT / "scripts/fixed_tokens.py")],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            return json.loads(measured.stdout) | {"commit": commit}
+        except (subprocess.CalledProcessError, ValueError):
+            return None
+        finally:
+            subprocess.run(
+                [*git, "worktree", "remove", "--force", str(checkout)], capture_output=True
+            )
+
+
+def run_results(run: Run) -> dict:
+    def total(name: str) -> int:
+        return sum(getattr(a, name) for a in run.attempts)
+
+    def mean(values: list) -> float | None:
+        present = [v for v in values if v is not None]
+        return statistics.fmean(present) if present else None
+
+    used = [a for a in run.attempts if a.input_tokens or a.output_tokens]
+    priced = not any(a.cost is None for a in used)
+    return {
+        "agent": run.agent,
+        "version": run.version,
+        "model": run.model,
+        "tasks": len(run.by_task()),
+        "attempts": len(run.attempts),
+        "success": success(run),
+        "tokens_per_solved": tokens_per_solved(run),
+        "input_tokens": total("input_tokens"),
+        "cached_tokens": total("cached_tokens"),
+        "output_tokens": total("output_tokens"),
+        "cost_usd": sum(a.cost or 0 for a in used) if priced else None,
+        "mean_seconds": mean([a.seconds for a in run.attempts]),
+        "mean_turns": mean([a.turns for a in run.attempts]),
+        "exceptions": sum(1 for a in run.attempts if a.exception),
+        "per_task": {
+            task.split("/")[-1]: [a.reward for a in attempts]
+            for task, attempts in sorted(run.by_task().items())
+        },
+    }
+
+
+def results(
+    name: str,
+    day: str,
+    candidate: Run,
+    baseline: Run,
+    excluded: dict[str, str],
+    change: str | None,
+) -> dict:
+    """Everything summary.md says, for scripts. The ledger and ablation studies read this."""
+    mean, low, high, n = paired_difference(candidate, baseline)
+    tokens = [tokens_per_solved(r) for r in (candidate, baseline)]
+    return {
+        "name": name,
+        "date": day,
+        "change": change,  # what this run tests, for ablations
+        "candidate": run_results(candidate),
+        "baseline": run_results(baseline),
+        "difference": {"mean": mean, "low": low, "high": high, "tasks": n},
+        "verdict": verdict(low, high),
+        "token_ratio": tokens[0] / tokens[1] if all(tokens) else None,
+        "fixed_tokens": fixed_tokens(candidate.version),
+        "excluded": excluded,
+    }
+
+
 def redact(folder: Path) -> None:
     """Replace every environment value in copied configurations. Harbor masks keys only partly."""
 
@@ -266,6 +366,12 @@ def main() -> None:
     parser.add_argument("baseline", type=Path)
     parser.add_argument("--name", required=True)
     parser.add_argument("--out", type=Path, default=Path(__file__).parent / "reports")
+    parser.add_argument("--change", help="what this run tests, such as 'compaction on'")
+    parser.add_argument(
+        "--results-only",
+        action="store_true",
+        help="write only results.json, into an existing report; summary.md is kept",
+    )
     parser.add_argument(
         "--exclude",
         action="append",
@@ -278,7 +384,15 @@ def main() -> None:
     excluded = dict(item.split("=", 1) for item in args.exclude)
     candidate = exclude(load(args.candidate), set(excluded))
     baseline = exclude(load(args.baseline), set(excluded))
-    folder = args.out / f"{date.today().isoformat()}-{args.name}"
+    if args.results_only:  # the job folders are a report's raw/ copies
+        folder = args.candidate.resolve().parent.parent
+        day = folder.name[:10]
+        data = results(args.name, day, candidate, baseline, excluded, args.change)
+        (folder / "results.json").write_text(json.dumps(data, indent=2) + "\n")
+        print(f"Written to {folder / 'results.json'}")
+        return
+    day = date.today().isoformat()
+    folder = args.out / f"{day}-{args.name}"
     folder.mkdir(parents=True, exist_ok=True)
     for job in (args.candidate, args.baseline):
         target = folder / "raw" / job.name
@@ -286,6 +400,8 @@ def main() -> None:
         redact(target)
     text = summary(candidate, baseline, [args.candidate, args.baseline], excluded)
     (folder / "summary.md").write_text(text)
+    data = results(args.name, day, candidate, baseline, excluded, args.change)
+    (folder / "results.json").write_text(json.dumps(data, indent=2) + "\n")
     print(text)
     print(f"Written to {folder}")
 

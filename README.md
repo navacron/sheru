@@ -117,6 +117,8 @@ These are early numbers. The local tasks are small, and eight Terminal-Bench tas
 | [Subagents and MCP](docs/specs/05-subagents-and-mcp.md) | Delegation and external tools at low token cost |
 | [sheru-cli](docs/specs/06-cli.md) | Commands, configuration, output modes |
 | [Tour of the packages](docs/codebase.md) | How the chapters map to the code, and how to add a feature |
+| [Ledger](evals/ledger.md) and [ablations](evals/ablations/README.md) | Every eval run in one table, and what each feature costs and changes |
+| [Outreach](docs/outreach.md) | The planned blog posts and video, and their rules |
 | [Chapters](docs/specs/07-chapters.md) | The learning path, and how chapters are written |
 | [Evals](docs/specs/08-evals.md) | Benchmarks, fairness rules, spending limits |
 | [Roadmap](docs/specs/09-roadmap.md) | Build order, status and exit criteria |
