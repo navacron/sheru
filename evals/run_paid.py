@@ -51,6 +51,23 @@ def tasks_in(dataset: str) -> list[str]:
     return found
 
 
+def warm(dataset: str, env: dict[str, str]) -> None:
+    """Fetch every task and image once with the `nop` agent, which costs nothing.
+
+    Otherwise the two harnesses race to fill Harbor's task cache (one crashed that way), and the
+    first to start also pays for pulling the image inside its attempt.
+    """
+    print("Fetching tasks and images with the nop agent", flush=True)
+    folder = ROOT / "evals/jobs/warm"
+    subprocess.run(
+        ["harbor", "run", "-d", dataset, "-a", "nop", "-n", "2", "-q", "-o", str(folder)],
+        cwd=ROOT,
+        env=env,
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+
+
 def worst_case_cost(job: Path) -> float:
     total = 0.0
     for path in job.glob("**/result.json"):
@@ -91,9 +108,13 @@ def main() -> int:
         print(f"Set ANTHROPIC_API_KEY, or put it in {SECRETS}", file=sys.stderr)
         return 2
     env = os.environ | {"PYTHONPATH": str(ROOT)}
+    tasks = tasks_in(args.dataset)
+    warm(args.dataset, env)
     jobs = [ROOT / f"evals/jobs/{args.name}-{h}" for h in ("sheru", "pi")]
+    # Money spent by earlier, stopped runs with this name still counts against the limit.
+    jobs += sorted((ROOT / "evals/jobs/aborted").glob(f"{args.name}-*"))
     largest_pair = 0.0
-    for task in tasks_in(args.dataset):
+    for task in tasks:
         spent = sum(worst_case_cost(job) for job in jobs)
         if spent + largest_pair > args.limit:
             print(f"Stopping before {task}: ${spent:.2f} spent (worst case) of ${args.limit:.2f}")
