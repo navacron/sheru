@@ -128,6 +128,14 @@ def tokens_per_solved(run: Run) -> float | None:
     return total / solved if solved else None
 
 
+def cost(run: Run) -> str:
+    """Unknown only if an attempt that used tokens has no price. Unused attempts cost nothing."""
+    used = [a for a in run.attempts if a.input_tokens or a.output_tokens]
+    if any(a.cost is None for a in used):
+        return "unknown"
+    return f"${sum(a.cost or 0 for a in used):.3f}"
+
+
 def table(runs: list[Run]) -> list[str]:
     def number(value: float | None, digits: int = 0) -> str:
         return "n/a" if value is None else f"{value:,.{digits}f}"
@@ -151,11 +159,7 @@ def table(runs: list[Run]) -> list[str]:
         ("Output tokens", lambda r: f"{total(r, 'output_tokens'):,}"),
         (
             "Cost",
-            lambda r: (
-                "unknown"
-                if any(a.cost is None for a in r.attempts)
-                else f"${sum(a.cost for a in r.attempts):.2f}"
-            ),
+            cost,
         ),
         ("Mean agent time", lambda r: number(mean([a.seconds for a in r.attempts]), 1) + " s"),
         ("Mean turns", lambda r: number(mean([a.turns for a in r.attempts]), 1)),
@@ -166,7 +170,26 @@ def table(runs: list[Run]) -> list[str]:
     return lines
 
 
-def summary(candidate: Run, baseline: Run, jobs: list[Path]) -> str:
+def exclude(run: Run, tasks: set[str]) -> Run:
+    kept = [a for a in run.attempts if a.task.split("/")[-1] not in tasks]
+    return Run(run.label, run.agent, run.version, run.model, kept)
+
+
+def excluded_section(excluded: dict[str, str]) -> list[str]:
+    if not excluded:
+        return []
+    lines = [
+        "## Excluded",
+        "",
+        "Failures of the setup itself, for both harnesses (fairness rule 6):",
+        "",
+    ]
+    return [*lines, *(f"- {task}: {why}" for task, why in excluded.items()), ""]
+
+
+def summary(
+    candidate: Run, baseline: Run, jobs: list[Path], excluded: dict[str, str] | None = None
+) -> str:
     mean, low, high, n = paired_difference(candidate, baseline)
     tokens = [tokens_per_solved(r) for r in (candidate, baseline)]
     ratio = f"{tokens[0] / tokens[1]:.2f}" if all(tokens) else "n/a"
@@ -180,12 +203,13 @@ def summary(candidate: Run, baseline: Run, jobs: list[Path]) -> str:
         "## Result",
         "",
         f"Success difference over {n} tasks: **{100 * mean:+.1f} points**, "
-        f"95% interval {100 * low:+.1f} to {100 * high:+.1f}. This {verdict(low, high)}.",
+        f"95% interval {100 * low:+.1f} to {100 * high:+.1f}. Verdict: {verdict(low, high)}.",
         "",
         f"Tokens per solved attempt: {ratio} times the baseline (target: at most 1.10).",
         "",
         *table([candidate, baseline]),
         "",
+        *excluded_section(excluded or {}),
         "## Per task",
         "",
         f"| Task | {candidate.label} | {baseline.label} |",
@@ -242,16 +266,25 @@ def main() -> None:
     parser.add_argument("baseline", type=Path)
     parser.add_argument("--name", required=True)
     parser.add_argument("--out", type=Path, default=Path(__file__).parent / "reports")
+    parser.add_argument(
+        "--exclude",
+        action="append",
+        default=[],
+        metavar="TASK=REASON",
+        help="leave out a task whose setup failed for both harnesses",
+    )
     args = parser.parse_args()
 
-    candidate, baseline = load(args.candidate), load(args.baseline)
+    excluded = dict(item.split("=", 1) for item in args.exclude)
+    candidate = exclude(load(args.candidate), set(excluded))
+    baseline = exclude(load(args.baseline), set(excluded))
     folder = args.out / f"{date.today().isoformat()}-{args.name}"
     folder.mkdir(parents=True, exist_ok=True)
     for job in (args.candidate, args.baseline):
         target = folder / "raw" / job.name
         shutil.copytree(job, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.log"))
         redact(target)
-    text = summary(candidate, baseline, [args.candidate, args.baseline])
+    text = summary(candidate, baseline, [args.candidate, args.baseline], excluded)
     (folder / "summary.md").write_text(text)
     print(text)
     print(f"Written to {folder}")
