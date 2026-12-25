@@ -12,6 +12,7 @@
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-3776ab">
   <img alt="Status: milestone 3 of 6" src="https://img.shields.io/badge/status-milestone%203%20of%206-d4a017">
   <img alt="Tests run offline" src="https://img.shields.io/badge/tests-offline-2da44e">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
 <p align="center">
@@ -119,3 +120,7 @@ These are early numbers. The local tasks are small, and eight Terminal-Bench tas
 ## Credits
 
 Sheru learns from [learn-claude-code](https://github.com/shareAI-lab/learn-claude-code), which teaches one mechanism at a time, and from [Pi](https://github.com/earendil-works/pi), for layering and economy. Both are MIT licensed. Sheru's text and code are written from scratch.
+
+## License
+
+[MIT](LICENSE).
