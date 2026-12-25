@@ -17,6 +17,20 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
 
 ## Status
 
+**M3: in progress.** The baseline exists, and [proposal 01](../proposals/01-after-m3-baseline.md) was approved on 2026-12-25. Its order:
+
+1. Image input in `read`, with spec changes to 01, 02, 03, 04, 06 and 07.
+2. Three new tier 1 tasks: an image, and two that need more context than a 32K window.
+3. A tier 1 run, then tier 2b on Claude Haiku 5.5, after you approve its spending limit.
+4. M4. It starts with chapters 6 and 7 (context budget, compaction) if the new tier 1 tasks show that Sheru fails where Pi compacts and continues.
+
+| Run | Sheru | Pi 1.12.0 | Tokens per solved attempt | Report |
+|---|---|---|---|---|
+| Tier 1, `qwen-local`, 10 tasks × 3 | 30 / 30 | 30 / 30 | Sheru 0.58 × Pi | [tier1-qwen2](../../evals/reports/2026-12-25-tier1-qwen2/summary.md) |
+| Tier 2a, Haiku 5.5, 8 tasks × 1 | 6 / 8 | 6 / 8 | Sheru 0.71 × Pi | [2a-haiku](../../evals/reports/2026-12-25-2a-haiku/summary.md) |
+
+The one gap with a clear cause was image input. Total spend so far: $0.11.
+
 **M2: done.** `sheru-coding` and `sheru-cli` exist, with chapter 5. All offline tests pass.
 
 - **Real change to its own repo.** On a fresh clone, `sheru --json -p` with `qwen-local` added `sheru --version` and a test for it, in 10 turns. Its patch passed the tests and lint unchanged, and is commit `c734ee2`. Print mode denied every attempt to run tests, as it should, so they were run afterwards.
@@ -58,8 +72,8 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
 | Question | Settled in |
 |---|---|
 | Which local model is reliable enough at tool calls on 24 GB? | M2, with `doctor`. `qwen-local` (Qwen4-35B-A3B, UD-Q4_K_M) passes. Its memory size has not been checked against 24 GB |
-| Which hosted model for tier 2? Cheaper models allow more attempts | Before M3, your choice |
-| Do benchmark images run acceptably on an ARM Mac? | M3, with 2a |
+| Which hosted model for tier 2? Cheaper models allow more attempts | Claude Haiku 5.5, chosen before M3 |
+| Do benchmark images run acceptably on an ARM Mac? | M3, with 2a. Yes, under emulation: the 10 tasks took about 20 minutes, with both harnesses running at once. Two QEMU tasks failed setup for both, because a Debian mirror returned 404s |
 | Is one replacement per `edit` call enough, or are several better? | M3, from transcripts |
 | Should `task` be on by default? | M5 |
 

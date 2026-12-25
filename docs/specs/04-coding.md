@@ -49,7 +49,7 @@ class CodingAgent:
 
 | Tool | Arguments | Behavior |
 |---|---|---|
-| `read` | `path`, `offset?`, `limit?` | Returns text from a line offset. Says how to continue if cut short. Rejects binary files |
+| `read` | `path`, `offset?`, `limit?` | Returns text from a line offset. Says how to continue if cut short. Returns PNG, JPEG, GIF and WebP files as images. Rejects other binary files |
 | `write` | `path`, `content` | Creates or replaces a file, creating parent folders |
 | `edit` | `path`, `old`, `new` | Replaces one exact match. Zero or several matches is an error that says how many were found |
 | `bash` | `command`, `timeout?` | Runs in the project folder, streams output, returns the exit code. Default timeout is 120 seconds |
@@ -59,6 +59,14 @@ class CodingAgent:
 - `write` and `edit` replace files atomically and keep line endings and permissions.
 - Editing a file that changed on disk since it was last read fails with a request to read it again.
 - A shell timeout or cancellation stops the whole process group.
+
+**Images.** `read` recognizes the four formats Claude accepts by their first bytes, not by file name. The result is one line naming the file, its format and size, plus the image, so the model can tell several images apart.
+
+- **Over 5 MB:** refused, with a suggestion to shrink the file with a command first. Claude's own limit is 10 MB in base64, and it scales large images down itself, so Sheru needs no image library.
+- **Model without image input:** `read` says that this model cannot see images, as a plain result, not an error. Then the model can look for another way, such as text in the file's metadata, instead of retrying.
+- **Cost:** Claude counts about one token per 28×28-pixel patch, so a 640×640 image costs about 530 tokens. The output cap does not apply to images.
+
+Pi's `read` (`coding-agent/src/core/tools/read.ts`) works the same way, but also resizes images, because it supports providers with stricter limits.
 
 ## Token budget
 
@@ -166,6 +174,7 @@ There is no automatic extraction or vector search in v1. Notes are off by defaul
 ## Acceptance tests
 
 - Each tool: normal use, missing file, binary file, long output, unusual text encodings.
+- `read` returns each image format as an image, refuses an image over 5 MB, and tells a model without image input that it cannot see the file.
 - `edit` rejects zero matches, several matches and stale files.
 - Permissions: a table of at least 60 commands and paths with expected decisions, including symlink escapes, `..`, substitution, redirection and unparseable input.
 - Compaction: thousands of random transcripts never separate a call from its result, and the result fits the limit.

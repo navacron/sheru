@@ -23,9 +23,12 @@ If the interval is too wide to decide, the result is "inconclusive", not "matche
 | 2c | Before claiming parity | All 89 `terminal-bench@2.0` tasks, 3 attempts, Sheru and Pi | Paid |
 | 2d | After 2c | A fixed sample of `swebench-verified@1.0` | Paid |
 
-Tier 1 tasks cover finding a bug, a multi-file change, a refactor, a long log, a failing test, and a task that needs more context than the window holds. Each has a hidden test that decides success.
+Tier 1 tasks cover finding a bug, a multi-file change, a refactor, a long log, a failing test, an image, and work that needs more context than the window holds. Each has a hidden test that decides success.
 
-The first local candidate is Qwen3.5-9B at 4-bit, chosen for memory headroom on a 24 GB Mac. It is adopted only if it passes `sheru doctor`. A small model may solve too few tasks to separate harnesses, so tier 1 is mainly for catching regressions.
+- **Context beyond the window:** `grep` must not be enough to solve these. long-log does not qualify, because `grep` finds its answer.
+- **The image task** runs with image input on for both harnesses. Harbor writes Pi's settings for a custom server without image input, so `evals/pi_agent.py` adds it. The report says so, as rule 7 asks.
+
+The local model used so far is `qwen-local` (Qwen4-35B-A3B, UD-Q4_K_M), which passes `sheru doctor` and accepts images. The first candidate was Qwen3.5-9B at 4-bit, for memory headroom on a 24 GB Mac. A small model may solve too few tasks to separate harnesses, so tier 1 is mainly for catching regressions.
 
 ## Harbor
 
@@ -98,7 +101,9 @@ A feature that adds tokens without a benefit is off by default. MCP ablations co
 ## Spending
 
 - No paid run starts without an estimate and your approval.
-- Estimates come from the latest 2a run. Before that, one [published figure](../research.md#published-measurements) is $0.67 per attempt for Pi with Claude Fable 5 on SWE-bench Lite. At that rate, 2b is 180 attempts, or about $120, and 2c is 534 attempts, or about $360. Other models and tasks will differ.
+- Estimates come from the latest 2a run. On 2026-12-25 it averaged $0.005 per attempt with Claude Haiku 5.5.
+- Tasks studied while tuning do not count in a later tier. 2b leaves out the 10 tasks of the 2a sample.
+- Estimates before 2a used other figures. Before that, one [published figure](../research.md#published-measurements) is $0.67 per attempt for Pi with Claude Fable 5 on SWE-bench Lite. At that rate, 2b is 180 attempts, or about $120, and 2c is 534 attempts, or about $360. Other models and tasks will differ.
 - The runner stops launching attempts when it reaches the approved limit. Attempts already running may go slightly over.
 
 ## Known risks

@@ -1,6 +1,6 @@
 # Proposal 01: changes after the M3 baseline
 
-**Status:** waiting for review. Nothing here is built yet. Specs change only after approval.
+**Status:** A, B and C approved on 2026-12-25. D, the tier 2b spending limit, is asked for separately.
 
 ## The goal, stated plainly
 

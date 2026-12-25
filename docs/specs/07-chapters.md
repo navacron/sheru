@@ -53,6 +53,10 @@ After chapter 5 you have a usable agent. Chapters 6 to 9 make it last through lo
 - **Honest numbers.** Token costs in READMEs come from a script in the repo, not from estimates.
 - **Safety note.** Chapters 1 to 4 run commands without asking. Each says so at the top, and by default works in a temporary folder.
 
+## Images in chapter 4
+
+Chapter 4 adds one section and one exercise about images, because they show its idea well. Sheru keeps one message format, and each adapter maps it to its vendor. Anthropic accepts an image inside a tool result. OpenAI-style APIs do not, so that adapter sends the image in a user message after the tool results. The chapter's agent stays text only; the exercise adds images to `read`. Chapters 1 to 3 do not change.
+
 ## Acceptance tests
 
 - Every chapter test passes offline.

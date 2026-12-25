@@ -87,4 +87,4 @@ Python 3.12+, uv, asyncio, Pydantic, Typer, Rich, SQLite (standard library), the
 
 ## Not in v1
 
-Cron, agent teams, worktrees, a workflow engine, a full-screen UI, MCP sign-in with OAuth, image input, Windows support, and third-party plugin packaging.
+Cron, agent teams, worktrees, a workflow engine, a full-screen UI, MCP sign-in with OAuth, images in user messages (pasting a screenshot), Windows support, and third-party plugin packaging.

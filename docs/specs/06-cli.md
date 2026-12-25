@@ -87,6 +87,7 @@ Runs these checks in order and says how to fix each failure:
 3. A request with one tool returns a real tool call, 5 times out of 5.
 4. The context is as large as configured.
 5. A repeated prompt is faster or reports cached tokens (information only).
+6. A request with a small image is answered correctly (information only). If it is, and the profile says the model is text only, `doctor` says how to turn on `image_input`.
 
 It asks before using a paid provider.
 
