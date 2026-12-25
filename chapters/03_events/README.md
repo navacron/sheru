@@ -56,6 +56,6 @@ uv run chapters/03_events/agent.py
 
 ## Where this lives in production
 
-[`sheru_agent/events.py`](../../packages/sheru-agent/src/sheru_agent/events.py) defines the full set, and [`openai_compat.py`](../../packages/sheru-ai/src/sheru_ai/openai_compat.py) joins the pieces, including for servers that number their calls incorrectly. The production terminal arrives with `sheru-cli` in milestone 2.
+[`sheru_agent/events.py`](../../packages/sheru-agent/src/sheru_agent/events.py) defines the full set, and [`openai_compat.py`](../../packages/sheru-ai/src/sheru_ai/openai_compat.py) joins the pieces, including for servers that number their calls incorrectly. The production terminal is [`sheru_cli/render.py`](../../packages/sheru-cli/src/sheru_cli/render.py).
 
 Next: [Providers and local models](../04_providers/README.md)

@@ -30,7 +30,7 @@ Each README has the same sections:
 | # | Chapter | New idea | Production home |
 |---|---|---|---|
 | 1 | The loop | A model, one `bash` tool and a `while` loop make an agent | `sheru_agent/loop.py` |
-| 2 | Four tools | Adding a tool means adding a function and a schema; errors are results | `sheru_coding/tools/` |
+| 2 | Four tools | Adding a tool means adding a function and a schema; errors are results | `sheru_coding/files.py`, `sheru_coding/shell.py` |
 | 3 | Streaming and events | The loop reports; the screen listens | `sheru_agent/events.py`, `sheru_cli/` |
 | 4 | Providers and local models | One message format, many vendors | `sheru_ai/` |
 | 5 | Hooks and permissions | Change behavior around the loop, not inside it | `sheru_agent/hooks.py`, `sheru_coding/permissions.py` |

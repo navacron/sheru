@@ -70,4 +70,4 @@ SHERU_PROVIDER=anthropic SHERU_MODEL=claude-haiku-5-5 uv run chapters/04_provide
 
 The [`sheru_ai`](../../packages/sheru-ai/src/sheru_ai/__init__.py) package. The format is in [`types.py`](../../packages/sheru-ai/src/sheru_ai/types.py), with one file for each adapter. It adds streaming, prompt cache points, costs, and errors sorted by what you can do about them. It keeps signed reasoning inside the message, which solves exercise 3.
 
-Next: hooks and permissions, planned for [milestone 2](../../docs/specs/09-roadmap.md).
+Next: [Hooks and permissions](../05_hooks/README.md)

@@ -17,22 +17,47 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
 
 ## Status
 
-**M1: done.** The offline tests pass, and the live check passed on a local and a hosted model.
+**M2: done.** `sheru-coding` and `sheru-cli` exist, with chapter 5. All offline tests pass.
+
+- **Real change to its own repo.** On a fresh clone, `sheru --json -p` with `qwen-local` added `sheru --version` and a test for it, in 10 turns. Its patch passed the tests and lint unchanged, and is commit `c734ee2`. Print mode denied every attempt to run tests, as it should, so they were run afterwards.
+- **Fixed prompt.** The system prompt and four core tools are 510 tokens (159 prompt, 351 tools), checked by `test_agent.py` against the 1,500 limit.
+- **`sheru doctor` on `qwen-local`:** endpoint, plain request, 5 of 5 tool calls and a 20,536-token context all pass. 1,024 tokens were served from the prompt cache.
+
+**Left for later milestones**, although specs 04 and 06 describe them:
+
+| Missing | Arrives with |
+|---|---|
+| Sessions, `--resume`, `sheru sessions`, `/tree` | M4 |
+| Compaction, `/compact`, `/context`; elision instead of the plain output cap | M4 |
+| Project `.sheru/config.toml` and folder trust | M4 |
+| Skills and notes, with their `--no-*` options | M4 |
+| `/model`, and messages typed while the agent works | M4 |
+| Subagents, MCP, `sheru mcp list` | M5 |
+| Streamed Markdown. Answers stream as plain text for now | When it is needed |
+
+**Choices made while building M2:**
+
+- `doctor` skips the context check for paid providers, because filling a large window costs real money.
+- An OpenAI-compatible provider counts as paid only if its configuration says `paid = true`. Paid providers show costs, and `doctor` asks before using them.
+- A bare model name, or `SHERU_MODEL`, refers to the `local` provider at `SHERU_BASE_URL`, which defaults to Ollama. That matches the chapters.
+- When nothing can approve (print and JSON modes), the denial tells the model not to retry in another form. On the self-change task this cut 19 turns to 10, and denied attempts from 9 to 3.
+
+### M1
 
 | Date | Model | Server | Result |
 |---|---|---|---|
 | 2026-12-25 | `qwen-local` (Qwen4-35B-A3B, UD-Q4_K_M GGUF) | OpenAI-compatible at `127.0.0.1:8000/v1` | 3 of 3 passed, about 1.4 s and 90 output tokens each |
 | 2026-12-25 | `claude-haiku-5-5` | Anthropic API | 1 of 1 passed, 2.0 s, 1,157 new + 565 cached tokens in, 142 out |
 
-Still worth doing by hand: each chapter's "Try it" prompts once. Chapters read `SHERU_BASE_URL` and `SHERU_MODEL` from the environment, not command-line flags.
-
 `--server` and `OpenAICompatProvider` take either the base URL (`.../v1`) or the full endpoint (`.../v1/chat/completions`).
+
+**Still to do by hand:** each chapter's "Try it" prompts once. Chapters read `SHERU_BASE_URL` and `SHERU_MODEL` from the environment, not command-line flags.
 
 ## Open questions
 
 | Question | Settled in |
 |---|---|
-| Which local model is reliable enough at tool calls on 24 GB? | M2, with `doctor` |
+| Which local model is reliable enough at tool calls on 24 GB? | M2, with `doctor`. `qwen-local` (Qwen4-35B-A3B, UD-Q4_K_M) passes. Its memory size has not been checked against 24 GB |
 | Which hosted model for tier 2? Cheaper models allow more attempts | Before M3, your choice |
 | Do benchmark images run acceptably on an ARM Mac? | M3, with 2a |
 | Is one replacement per `edit` call enough, or are several better? | M3, from transcripts |

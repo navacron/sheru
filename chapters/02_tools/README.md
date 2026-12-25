@@ -59,6 +59,6 @@ uv run chapters/02_tools/agent.py
 
 ## Where this lives in production
 
-[`sheru_agent/tools.py`](../../packages/sheru-agent/src/sheru_agent/tools.py) has `FunctionTool` and `ToolRegistry`, the same idea as `describe` and `REGISTRY`. The production versions of the four tools arrive in milestone 2, in `sheru_coding/tools/`. They will add safe file replacement, detection of files that changed since they were read, and live output.
+[`sheru_agent/tools.py`](../../packages/sheru-agent/src/sheru_agent/tools.py) has `FunctionTool` and `ToolRegistry`, the same idea as `describe` and `REGISTRY`. The production versions of the four tools are in [`sheru_coding/files.py`](../../packages/sheru-coding/src/sheru_coding/files.py) and [`shell.py`](../../packages/sheru-coding/src/sheru_coding/shell.py). They add safe file replacement, detection of files that changed since they were read, line endings and encodings, and live output.
 
 Next: [Streaming and events](../03_events/README.md)

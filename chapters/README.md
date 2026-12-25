@@ -8,10 +8,11 @@ Each chapter is one file you can read from top to bottom. It adds one idea to th
 | 2 | [Four tools](02_tools/README.md) | Adding a tool means adding a function and a schema |
 | 3 | [Streaming and events](03_events/README.md) | The loop reports; the screen listens |
 | 4 | [Providers and local models](04_providers/README.md) | One message format, many vendors |
+| 5 | [Hooks and permissions](05_hooks/README.md) | Change behavior around the loop, not inside it |
 
-Chapters 5 to 12 are [planned](../docs/specs/07-chapters.md).
+Chapters 6 to 12 are [planned](../docs/specs/07-chapters.md).
 
-> **Safety.** Chapters 1 to 4 run commands written by a model, without asking you. They start in an empty temporary folder, but that does not confine them. Permissions arrive in chapter 5.
+> **Safety.** Chapters 1 to 4 run commands written by a model, without asking you. They start in an empty temporary folder, but that does not confine them. Chapter 5 asks before risky actions, and works in the folder you start it from.
 
 ## Setup
 
