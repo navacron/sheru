@@ -1,0 +1,53 @@
+"""The coding agent: the loop, with the coding tools, permissions and prompt attached."""
+
+from pathlib import Path
+
+from sheru_agent import AgentConfig, AgentEnd, Emit, Hooks, ToolRegistry, run_agent
+from sheru_ai import Message, ModelProfile, Provider
+
+from .files import FileState, file_tools
+from .output import OutputCap
+from .permissions import Approver, Permissions
+from .prompt import system_prompt
+from .shell import shell_tool
+
+
+def core_tools() -> ToolRegistry:
+    return ToolRegistry([*file_tools(FileState()), shell_tool()])
+
+
+class CodingAgent:
+    """One conversation in one project folder.
+
+    Sessions and compaction arrive in M4. Until then a full context ends the run with an error.
+    """
+
+    def __init__(
+        self,
+        provider: Provider,
+        model: ModelProfile,
+        cwd: Path,
+        approver: Approver | None,  # None: anything that would ask is denied
+        emit: Emit,
+        *,
+        yolo: bool = False,
+        max_turns: int = 200,
+        system: str | None = None,
+    ) -> None:
+        cwd = cwd.resolve()
+        self.permissions = Permissions(cwd, approver, yolo=yolo)
+        hooks: list[Hooks] = [self.permissions, OutputCap()]
+        self.config = AgentConfig(
+            provider=provider,
+            model=model,
+            system=system if system is not None else system_prompt(cwd),
+            tools=core_tools(),
+            cwd=cwd,
+            hooks=hooks,
+            max_turns=max_turns,
+        )
+        self.messages: list[Message] = []
+        self._emit = emit
+
+    async def prompt(self, text: str) -> AgentEnd:
+        return await run_agent(self.config, self.messages, text, self._emit)
