@@ -10,13 +10,7 @@ The obvious fix is an `if` inside the loop: "if the command looks dangerous, ask
 
 Leave the loop alone. Give it fixed points where other code can step in, called hooks. The loop calls every hook at each point, without knowing what any of them is for.
 
-```text
-model asks for a tool
-  → before_tool hooks   (permissions: may refuse)
-  → the tool runs
-  → after_tool hooks    (output cap: may shorten)
-  → result goes back to the model
-```
+![before_tool hooks may refuse, the tool runs, then after_tool hooks may shorten the result](images/hooks.svg)
 
 A feature is a class that overrides the hooks it needs. To remove a feature, leave it out of the list.
 

@@ -8,13 +8,7 @@ Ask a model "how many Python files are here?" and it can tell you which command 
 
 Let the program do the copying and pasting.
 
-```text
-you ──▶ model ──▶ wants a tool? ── no ──▶ answer
-          ▲             │
-          │            yes
-          │             ▼
-          └── result ── run it
-```
+![The loop: your prompt goes to the model; if it asks for a tool, your code runs it and appends the result, then asks again; otherwise its text is the answer](images/loop.svg)
 
 The model cannot do anything by itself. It writes a request to use a tool, your code carries it out, and the result goes into the next request.
 

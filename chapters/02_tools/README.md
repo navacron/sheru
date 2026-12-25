@@ -8,9 +8,7 @@ With only `bash`, the model edits files with commands like `sed` and `cat <<EOF`
 
 Give it a few tools that match the work: `read`, `write`, `edit` and `bash`. The loop does not change. Only the lookup from tool name to function is new.
 
-```text
-"edit" ──▶ REGISTRY ──▶ Edit (checks arguments) ──▶ edit() ──▶ text
-```
+![A tool call is looked up in the registry, its arguments are checked by a Pydantic class, then its function runs. Success and errors both go back as text](images/tools.svg)
 
 Why only four? Every tool's description is sent with every request, and `bash` can already search and list files.
 

@@ -5,8 +5,10 @@ temporary folder, but nothing stops a command from reaching the rest of your com
 
     uv run chapters/04_providers/agent.py                    # a local server
     SHERU_PROVIDER=anthropic SHERU_MODEL=... uv run chapters/04_providers/agent.py
+    SHERU_IMAGES=1 uv run chapters/04_providers/agent.py     # add the `look` tool
 """
 
+import base64
 import json
 import os
 import subprocess
@@ -46,6 +48,7 @@ class Assistant:
 class ToolResult:
     call_id: str
     text: str
+    images: list[str] = field(default_factory=list)  # PNG files, base64-encoded
 
 
 @dataclass
@@ -69,17 +72,24 @@ TOOLS = [
         },
     )
 ]
+LOOK = Tool(
+    name="look",
+    description="Look at a PNG image file.",
+    parameters={"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]},
+)
+if os.environ.get("SHERU_IMAGES") == "1":  # only for models that can see images
+    TOOLS.append(LOOK)
 
 
 # --- Adapter 1: OpenAI's format, which most local servers also speak ------------------------
 
 
 def openai_provider(client: Any, model: str) -> Provider:
-    def convert(message: Message) -> dict:
+    def convert_one(message: Message) -> dict:
         match message:
             case User(text):
                 return {"role": "user", "content": text}
-            case ToolResult(call_id, text):
+            case ToolResult(call_id=call_id, text=text):
                 return {"role": "tool", "tool_call_id": call_id, "content": text}
             case Assistant(text, calls):
                 result: dict = {"role": "assistant", "content": text}
@@ -94,10 +104,29 @@ def openai_provider(client: Any, model: str) -> Provider:
                     ]
                 return result
 
+    def convert(messages: list[Message]) -> list[dict]:
+        # A tool message can hold only text. The images of a turn's results wait, then follow
+        # the last result as one user message.
+        result: list[dict] = []
+        waiting: list[dict] = []
+        for message in messages:
+            if waiting and not isinstance(message, ToolResult):
+                result.append({"role": "user", "content": waiting})
+                waiting = []
+            result.append(convert_one(message))
+            if isinstance(message, ToolResult):
+                waiting += [
+                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}}
+                    for data in message.images
+                ]
+        if waiting:
+            result.append({"role": "user", "content": waiting})
+        return result
+
     def ask(system: str, messages: list[Message], tools: list[Tool]) -> Assistant:
         response = client.chat.completions.create(
             model=model,
-            messages=[{"role": "system", "content": system}, *map(convert, messages)],
+            messages=[{"role": "system", "content": system}, *convert(messages)],
             tools=[{"type": "function", "function": vars(tool)} for tool in tools],
         )
         reply = response.choices[0].message
@@ -140,8 +169,18 @@ def anthropic_provider(client: Any, model: str) -> Provider:
                     result.append({"role": "user", "content": [{"type": "text", "text": text}]})
                 case Assistant():
                     result.append({"role": "assistant", "content": originals[id(message)]})
-                case ToolResult(call_id, text):
-                    block = {"type": "tool_result", "tool_use_id": call_id, "content": text}
+                case ToolResult(call_id, text, images):
+                    # Here images may go inside the result, next to its text.
+                    content: Any = text
+                    if images:
+                        content = [{"type": "text", "text": text}] + [
+                            {
+                                "type": "image",
+                                "source": {"type": "base64", "media_type": "image/png", "data": d},
+                            }
+                            for d in images
+                        ]
+                    block = {"type": "tool_result", "tool_use_id": call_id, "content": content}
                     # All results of one turn go together in a single user message.
                     if result[-1]["role"] == "user":
                         result[-1]["content"].append(block)
@@ -188,7 +227,22 @@ def agent_loop(ask: Provider, messages: list[Message], cwd: Path) -> Assistant:
         if not reply.calls:
             return reply
         for call in reply.calls:
-            messages.append(ToolResult(call.id, run_bash(call.arguments, cwd)))
+            if call.name == "look":
+                messages.append(look(call.id, call.arguments, cwd))
+            else:
+                messages.append(ToolResult(call.id, run_bash(call.arguments, cwd)))
+
+
+def look(call_id: str, arguments: dict[str, Any], cwd: Path) -> ToolResult:
+    path = cwd / str(arguments.get("path", ""))
+    print(f"look {path}")
+    try:
+        data = path.read_bytes()
+    except OSError as error:
+        return ToolResult(call_id, f"Error: {error}")
+    if not data.startswith(b"\x89PNG"):
+        return ToolResult(call_id, "Error: this is not a PNG file")
+    return ToolResult(call_id, f"Image {path.name}", [base64.b64encode(data).decode()])
 
 
 def run_bash(arguments: dict[str, Any], cwd: Path) -> str:

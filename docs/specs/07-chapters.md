@@ -55,7 +55,22 @@ After chapter 5 you have a usable agent. Chapters 6 to 9 make it last through lo
 
 ## Images in chapter 4
 
-Chapter 4 adds one section and one exercise about images, because they show its idea well. Sheru keeps one message format, and each adapter maps it to its vendor. Anthropic accepts an image inside a tool result. OpenAI-style APIs do not, so that adapter sends the image in a user message after the tool results. The chapter's agent stays text only; the exercise adds images to `read`. Chapters 1 to 3 do not change.
+Chapter 4 uses images to show its idea, because there the two vendors really differ. With `SHERU_IMAGES=1` its agent gets a `look` tool for PNG files, and `ToolResult` gets an `images` field. Anthropic accepts an image inside a tool result. OpenAI-style APIs do not, so that adapter sends the image in a user message after the turn's tool results. The loop does not change. Chapters 1 to 3 do not change.
+
+## Diagrams
+
+Each chapter's main diagram is an SVG file in its `images/` folder, linked from the README with alt text that says what it shows.
+
+- **Panel:** each is drawn on a white panel with rounded corners, so it reads the same on light and dark pages.
+- **Accessibility:** each has a `<title>` and `<desc>` for screen readers.
+- **Colours** follow one key:
+  - blue: the model and what goes to it
+  - yellow: the part the chapter adds
+  - grey: everything else
+  - red: refusals and errors
+  - green: answers
+- **Size:** at most 760 pixels wide, so it fits a README without scaling.
+- **Text art** stays only where it shows data, such as streamed JSON in chapter 3.
 
 ## Acceptance tests
 

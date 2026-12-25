@@ -51,3 +51,39 @@ def test_invalid_json_becomes_an_error_result(agent, fake, tmp_path):
     messages = [agent.User("go")]
     agent.agent_loop(agent.openai_provider(client, "m"), messages, tmp_path)
     assert "expected arguments like" in messages[2].text
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 8
+
+
+def test_look_returns_a_png_and_refuses_anything_else(agent, tmp_path):
+    (tmp_path / "shot.png").write_bytes(PNG)
+    (tmp_path / "notes.txt").write_text("hello")
+    image = agent.look("c1", {"path": "shot.png"}, tmp_path)
+    assert image.text == "Image shot.png" and len(image.images) == 1
+    assert agent.look("c2", {"path": "notes.txt"}, tmp_path).images == []
+
+
+def test_openai_sends_images_after_the_tool_messages(agent, fake, call):
+    client = fake("I see it")
+    messages = [
+        agent.User("look"),
+        agent.Assistant("", [agent.ToolCall("a", "look", {}), agent.ToolCall("b", "bash", {})]),
+        agent.ToolResult("a", "Image shot.png", ["UE5H"]),
+        agent.ToolResult("b", "(exit code 0)"),
+    ]
+    agent.openai_provider(client, "m")(agent.SYSTEM, messages, agent.TOOLS)
+    sent = client.requests[0]["messages"]
+    assert [m["role"] for m in sent] == ["system", "user", "assistant", "tool", "tool", "user"]
+    assert sent[3]["content"] == "Image shot.png"  # the tool message keeps only text
+    assert sent[5]["content"][0]["image_url"]["url"] == "data:image/png;base64,UE5H"
+
+
+def test_anthropic_puts_images_inside_the_result(agent, tmp_path):
+    (tmp_path / "shot.png").write_bytes(PNG)
+    use = Obj(type="tool_use", id="a", name="look", input={"path": "shot.png"})
+    client = FakeAnthropic([use], [Obj(type="text", text="I see it")])
+    agent.agent_loop(agent.anthropic_provider(client, "m"), [agent.User("look")], tmp_path)
+    result = client.requests[1]["messages"][2]["content"][0]
+    assert result["content"][0] == {"type": "text", "text": "Image shot.png"}
+    assert result["content"][1]["source"]["media_type"] == "image/png"

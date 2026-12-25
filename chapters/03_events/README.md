@@ -8,11 +8,7 @@ A local model can take a minute to answer, and until then the screen shows nothi
 
 The loop never prints. It reports what happened, and someone else decides what to do about it.
 
-```text
-              ┌──▶ terminal printer
-loop ── events ──▶ a list, in tests
-              └──▶ anything you write
-```
+![The loop calls emit with events in order; a terminal printer, a test's list or anything else can listen](images/events.svg)
 
 ## Code
 
