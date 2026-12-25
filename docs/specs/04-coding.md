@@ -1,0 +1,171 @@
+# 04. sheru-coding
+
+This package turns the general loop into a coding agent. Subagents and MCP are in [05](05-subagents-and-mcp.md).
+
+```python
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+from pydantic import BaseModel
+from sheru_agent import AgentEvent
+from sheru_ai import ModelProfile, Provider
+
+
+class ApprovalRequest(BaseModel):
+    tool_name: str
+    summary: str          # for example, the full shell command
+    reason: str           # why Sheru is asking
+    remember_key: str | None = None  # None means "always" is not offered
+
+
+class ApprovalReply(BaseModel):
+    allow: bool
+    remember_for_session: bool = False
+
+
+Approver = Callable[[ApprovalRequest], Awaitable[ApprovalReply]]
+
+
+class CodingAgent:
+    """Joins the loop, tools, permissions, context manager and session store."""
+
+    def __init__(
+        self,
+        provider: Provider,
+        model: ModelProfile,
+        cwd: Path,
+        approver: Approver | None,  # None: anything that would ask is denied
+        emit: Callable[[AgentEvent], Awaitable[None]],
+        session_id: str | None = None,
+        yolo: bool = False,
+    ) -> None: ...
+
+    async def prompt(self, text: str) -> None: ...
+
+    async def compact(self, instructions: str = "") -> None: ...
+```
+
+## Core tools
+
+| Tool | Arguments | Behavior |
+|---|---|---|
+| `read` | `path`, `offset?`, `limit?` | Returns text from a line offset. Says how to continue if cut short. Rejects binary files |
+| `write` | `path`, `content` | Creates or replaces a file, creating parent folders |
+| `edit` | `path`, `old`, `new` | Replaces one exact match. Zero or several matches is an error that says how many were found |
+| `bash` | `command`, `timeout?` | Runs in the project folder, streams output, returns the exit code. Default timeout is 120 seconds |
+
+- `read` calls can run in parallel; the other three are sequential.
+- Search uses `rg` through `bash`, falling back to `grep`. There is no separate search tool.
+- `write` and `edit` replace files atomically and keep line endings and permissions.
+- Editing a file that changed on disk since it was last read fails with a request to read it again.
+- A shell timeout or cancellation stops the whole process group.
+
+## Token budget
+
+| Part | Limit |
+|---|---|
+| System prompt and four core tools | 1,500 tokens |
+| Each optional feature, when enabled | 200 tokens |
+| Each skill, MCP server or agent type listed | One line, cut at 200 characters |
+
+A test counts these with `tiktoken`'s `o200k_base` and fails if a limit is exceeded. That is a fixed ruler for catching growth. Actual vendor counts differ and are recorded by evals. Your `AGENTS.md` is not in the budget, but the CLI shows its size.
+
+The system prompt contains, in order: role (one sentence), a few working rules, the project folder and operating system, `AGENTS.md`, then lists of skills, MCP servers and agent types. It has no clock time or other changing values. It does not repeat what tool descriptions already say.
+
+## Context
+
+Three steps, cheapest first.
+
+1. **Cap output as it arrives.** A result keeps at most 2,000 lines or 50 KB, or one eighth of the usable context if that is smaller. `bash` keeps the end, since errors usually appear there; `read` keeps the beginning. The full shell output is saved to a file, and the result names it.
+2. **Elide old results.** When context passes the limit, tool results older than the recent window become a line such as `[read src/app.py: 412 lines elided]`. This needs no model call.
+3. **Summarize.** If still above 60% of the limit, the model summarizes the older part under fixed headings: goal, constraints, done, in progress, decisions, next steps, files touched. A later compaction updates the existing summary.
+
+```text
+reserve = min(max_output_tokens, 16384, context_window / 4)
+usable  = context_window - reserve
+trigger = context > usable
+recent  = min(20000, usable / 3)
+```
+
+For a 32,768-token local model, usable context is at least 24,576 tokens and the recent window about 8,000.
+
+- **Elision happens in one batch.** Changing old messages invalidates the prompt cache, so doing it a little each turn would cost more than it saves.
+- **Tool calls and results stay together** on the same side of any cut.
+- **Size estimate:** the last reported usage plus characters divided by four for anything newer.
+- **A failed or cut-off summary is discarded.** The original messages stay.
+
+## Permissions
+
+| Action | Default |
+|---|---|
+| Read inside the project | Allow |
+| Write or edit inside the project | Allow |
+| Write inside `.git/` or `.sheru/` | Ask: these can cause code to run later |
+| Read or write outside the project | Ask |
+| Shell command on the read-only list | Allow |
+| Any other shell command | Ask |
+| MCP tool call | Ask, unless allowed in user configuration |
+
+- **Paths** are resolved, including symlinks, before checking.
+- **The read-only list** covers commands such as `ls`, `cat`, `head`, `wc`, `rg`, `grep`, `pwd`, `git status`, `git log` and `git diff`. Commands may be joined with `|` or `&&` if every part qualifies. Redirection, substitution, background jobs, path arguments outside the project, and known unsafe options (such as `rg --pre` or `git diff --output`) all ask. If a command cannot be parsed, Sheru asks.
+- **"Always" lasts for the session** and covers one exact command or one MCP tool.
+- **`--yolo`** allows everything. It is meant for containers and shows a constant warning.
+- **No one to ask means no.** Print and JSON modes deny anything that would ask.
+
+> **This is a guardrail, not a sandbox.** An approved command runs with all your user permissions, and approving `pytest` runs whatever the project's tests contain. For untrusted code, use a container.
+
+### Project trust
+
+A cloned repository can contain instructions and configuration written by someone else. Project MCP servers, agent definitions and skills load only after you trust the folder. Trust is stored in your user folder and asked again when those files change. `AGENTS.md` loads without trust because it is only text, but it cannot loosen permissions.
+
+## Sessions
+
+Sessions live in one SQLite file, `~/.local/share/sheru/sessions.db`, readable only by you.
+
+```sql
+CREATE TABLE sessions (
+    id          TEXT PRIMARY KEY,
+    cwd         TEXT NOT NULL,
+    title       TEXT,
+    created_at  TEXT NOT NULL,
+    head_id     TEXT,               -- current end of the conversation
+    parent_session_id TEXT          -- set for subagents
+);
+
+CREATE TABLE entries (
+    id          TEXT PRIMARY KEY,
+    session_id  TEXT NOT NULL REFERENCES sessions(id),
+    parent_id   TEXT REFERENCES entries(id),
+    kind        TEXT NOT NULL,      -- message | compaction | usage | model_change
+    data        TEXT NOT NULL,      -- JSON
+    created_at  TEXT NOT NULL
+);
+```
+
+- **Entries are only added, never changed.** The conversation is the path from `head_id` back to the start.
+- **Branching** moves `head_id` to an earlier entry. The old branch remains.
+- **Compaction** adds an entry with the replacement messages, so the original history is still available.
+- **After a crash,** tool calls without results get a synthetic "interrupted" result when the session loads.
+- Sessions can contain secrets that tools printed. `sheru sessions delete` removes one.
+
+## Skills
+
+A skill is a folder with a `SKILL.md` file: a name and description at the top, instructions below. Locations are `~/.config/sheru/skills/` and `.sheru/skills/`.
+
+Only the name, description and path go in the prompt. The model uses `read` to load a skill when a task matches, so there is no skill tool. Skill folders in the lists above may be read without asking.
+
+## Memory
+
+- **`AGENTS.md`** in the project, plus an optional user-wide one. You maintain these.
+- **`.sheru/notes.md`** for facts worth keeping between sessions. The model changes it with `edit`, which asks because it is under `.sheru/`. The prompt includes the path and at most the first 100 lines.
+
+There is no automatic extraction or vector search in v1. Notes are off by default until [evals](08-evals.md) show a benefit.
+
+## Acceptance tests
+
+- Each tool: normal use, missing file, binary file, long output, unusual text encodings.
+- `edit` rejects zero matches, several matches and stale files.
+- Permissions: a table of at least 60 commands and paths with expected decisions, including symlink escapes, `..`, substitution, redirection and unparseable input.
+- Compaction: thousands of random transcripts never separate a call from its result, and the result fits the limit.
+- A session killed mid-tool loads and continues.
+- The token budget test passes with every feature off, and with each one on.

@@ -1,0 +1,127 @@
+# 05. Subagents and MCP
+
+Both features can fill the context they are meant to extend. Each therefore uses one small, fixed tool. Both live in `sheru-coding`, and the loop knows nothing about either.
+
+## Subagents
+
+A subagent is another call to `run_agent` with an empty history. The benefit is isolation: a child can read thirty files, and the parent receives one paragraph.
+
+```python
+from typing import Literal
+
+from pydantic import BaseModel
+
+
+class TaskArgs(BaseModel):
+    """Arguments of the `task` tool."""
+
+    agent: Literal["explore", "worker"]
+    prompt: str
+```
+
+`agent` also accepts the names of any custom agent types, fixed at startup.
+
+| Type | Tools | Use |
+|---|---|---|
+| `explore` | `read`, and `bash` limited to the read-only list | Finding things in the codebase |
+| `worker` | All core tools | A self-contained change |
+
+### Rules
+
+- **One level.** Children do not get the `task` tool.
+- **Fresh context.** The child sees its system prompt and the task text, not the parent's conversation. The tool description tells the model to include everything the child needs.
+- **Capped answer.** The final answer is limited to about 2,000 tokens. The full transcript is saved as a linked session.
+- **Permissions carry over.** A child asks through the parent's approver and can never do more than the parent. `explore` is denied instead of asking.
+- **Parallelism.** `explore` tasks may run in parallel, up to the model's `max_parallel_requests`, which is 1 for local models. `worker` tasks run one at a time because they share the working folder. So `is_sequential` returns true for a `worker` call and false for `explore`.
+- **Limits.** 50 turns by default. Reaching the limit returns an error with the child's last text.
+- **Cost is visible.** Child usage is added to the parent's total and shown separately.
+- **Cancelling** the parent cancels its children.
+
+### Custom types
+
+A Markdown file in `~/.config/sheru/agents/` or, in a trusted project, `.sheru/agents/`:
+
+```markdown
+---
+name: reviewer
+description: Reviews a diff for bugs
+tools: [read, bash]
+model: inherit
+---
+Review the change described in the task. Report only problems you can explain.
+```
+
+## MCP
+
+MCP servers often offer dozens of tools. Declaring them all can cost more than the rest of the prompt. Sheru declares one `mcp` tool and lets the model look up what it needs.
+
+```python
+from typing import Any, Literal
+
+from pydantic import BaseModel
+
+
+class McpArgs(BaseModel):
+    """Arguments of the `mcp` tool."""
+
+    action: Literal["search", "describe", "call"]
+    server: str | None = None
+    tool: str | None = None
+    query: str | None = None
+    arguments: dict[str, Any] | None = None
+```
+
+| Action | Returns |
+|---|---|
+| `search` | Up to 10 matching tools: server, name, one-line description |
+| `describe` | One tool's full description and argument schema |
+| `call` | The tool's result, under the usual output cap |
+
+The system prompt has one line per configured server, taken from configuration. It does not depend on whether the server has connected, so the prefix stays stable.
+
+**Why not add tools to the list as they are found?** Tool definitions come at the front of the request, so changing them can invalidate the cached conversation. A fixed tool avoids that and works the same on every vendor and local server.
+
+**The cost of this choice** is an extra step or two before the first call to a tool, and the vendor cannot enforce argument schemas. Sheru validates arguments itself and, on failure, returns the error with the schema. If a server has a few tools that you use constantly, mark it `direct` to declare them normally. Evals compare the two approaches.
+
+### Configuration
+
+The common `mcpServers` format, so existing entries can be copied:
+
+```json
+{
+  "mcpServers": {
+    "docs": {
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer ${DOCS_TOKEN}" },
+      "description": "Search the product documentation"
+    },
+    "db": {
+      "command": "uvx",
+      "args": ["example-db-mcp"],
+      "exposure": "direct",
+      "allow": ["list_tables"]
+    }
+  }
+}
+```
+
+User file: `~/.config/sheru/mcp.json`. Project file: `.sheru/mcp.json`, loaded only for trusted projects, because a server entry is a command that runs on your machine. `allow` is honored only in the user file.
+
+### Behavior
+
+- Uses the official SDK's `Client` over stdio or streamable HTTP. The SDK handles both protocol generations.
+- Servers connect on first use. `direct` servers connect at startup, with a 10-second limit.
+- A failed server produces a clear tool error. Other servers keep working.
+- Server processes stop when the session ends.
+- Tool descriptions and results are untrusted text. A server's claim that a tool is read-only does not grant permission.
+- Not supported in v1: OAuth sign-in, resources, prompts, sampling and elicitation.
+
+## Acceptance tests
+
+- **Isolation:** the parent transcript gains exactly one tool result per task.
+- **Limits:** no nesting, a turn limit, and an answer cap.
+- **Permissions:** `explore` cannot write, including through shell redirection.
+- **Usage:** parent total equals its own usage plus its children's.
+- **Fixed cost:** the prompt and tool definitions are the same size with a 5-tool server and a 100-tool server.
+- **MCP over both transports,** using a small in-repo test server: search, describe, call, bad arguments, server crash, timeout.
+- **Trust:** a project server does not start in an untrusted folder.

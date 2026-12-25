@@ -1,0 +1,100 @@
+# 06. sheru-cli
+
+A thin layer that turns events into terminal output and keystrokes into prompts. It contains no agent logic.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `sheru` | Start a chat in the current folder |
+| `sheru "fix the failing test"` | Start with a first message |
+| `sheru -p "..."` | Print mode: run once, write only the final answer to stdout |
+| `sheru --json -p "..."` | Write one JSON event per line |
+| `sheru --resume [ID]` | Continue the latest or a given session |
+| `sheru sessions list\|show\|delete` | Manage sessions |
+| `sheru models` | List configured models |
+| `sheru doctor` | Check the endpoint, context size and tool calling |
+| `sheru mcp list` | Connect to servers and list their tools |
+
+Common options: `--model provider/name`, `--yolo`, `--no-subagents`, `--no-mcp`, `--no-skills`, `--no-notes`, `--max-turns N`. The `--no-*` options are also how evals run ablations.
+
+## In a chat
+
+| Input | Effect |
+|---|---|
+| `/help`, `/quit` | Help, exit |
+| `/model NAME` | Change model. Warns that the prompt cache restarts |
+| `/compact [focus]` | Compact now |
+| `/tree` | Pick an earlier message and branch from it |
+| `/usage` | Tokens and cost, by turn and subagent |
+| `/context` | What is using the context window now |
+| Enter while working | Queue a message for the next turn |
+| Ctrl+C | Stop the current run. Press again at an empty prompt to exit |
+
+`/context` is also a teaching tool. It shows the sizes of the system prompt, tool definitions, project instructions, conversation and tool results.
+
+## Display
+
+- Streamed Markdown for answers; dimmed, collapsible text for thinking.
+- One line per tool call, such as `edit src/app.py (+4 −1)`, with a short preview. Edits show a colored diff.
+- Footer: model, context used, input, cached and output tokens, cost.
+- Unknown cost shows as `cost unknown`, not `$0.00`. Local models show `local`.
+- Approval prompts show the full command and the reason, with `y` (once), `a` (always this session, when offered) and `n`. The default is `n`.
+- Control characters in model and tool output are removed, so output cannot rewrite the screen.
+- With `NO_COLOR` or no terminal, output is plain text.
+
+## Configuration
+
+```toml
+# ~/.config/sheru/config.toml
+model = "ollama/my-model"
+
+[providers.ollama]
+kind = "openai-compat"
+base_url = "http://localhost:11434/v1"
+
+[providers.openrouter]
+kind = "openai-compat"
+base_url = "https://openrouter.ai/api/v1"
+api_key_env = "OPENROUTER_API_KEY"
+
+[models."ollama/my-model"]
+context_window = 32768
+max_output_tokens = 4096
+max_parallel_requests = 1
+```
+
+Order of precedence: command options, environment variables, project file (`.sheru/config.toml`), user file, defaults. The project file is read only in trusted folders and cannot set provider addresses, key names or permissions. Otherwise a repository could send your key to another server.
+
+## Machine-readable output
+
+`--json` writes the events defined in [03](03-agent.md#events), one per line, followed by a final `result` line with the answer, end reason, turn count and total usage. Logs and errors go to stderr. Evals depend on this format, so changes to it are listed in the changelog.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Finished normally |
+| 1 | Provider or internal error |
+| 2 | Bad options or configuration |
+| 3 | Turn limit reached |
+| 130 | Cancelled |
+
+## `sheru doctor`
+
+Runs these checks in order and says how to fix each failure:
+
+1. The endpoint responds and the model exists.
+2. A plain request returns text.
+3. A request with one tool returns a real tool call, 5 times out of 5.
+4. The context is as large as configured.
+5. A repeated prompt is faster or reports cached tokens (information only).
+
+It asks before using a paid provider.
+
+## Acceptance tests
+
+- Print mode writes only the answer to stdout.
+- Every JSON line parses, and the last is `result`.
+- Each exit code is produced by a matching scenario.
+- Denied actions in print mode do not hang.
+- A project configuration file cannot change a provider address.
+- Snapshot tests cover the main displays using `FakeProvider`.
