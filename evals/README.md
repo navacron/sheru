@@ -39,7 +39,7 @@ uv run --group evals harbor run -p evals/local -k 3 -n 1 \
   -o evals/jobs --job-name pi-tier1
 ```
 
-Pin Pi's version: Harbor installs npm's `latest` otherwise, and that changed in the middle of one run. The context window and output limit match what Sheru assumes for a local model ([`local_profile`](../packages/sheru-ai/src/sheru_ai/openai_compat.py)), as fairness rule 1 requires.
+Pin Pi's version: Harbor installs npm's `latest` otherwise, and that changed in the middle of one run. `evals/run_tier1.sh` also turns image input on for both: `SHERU_IMAGE_INPUT=1` for Sheru, and [`pi_agent.py`](pi_agent.py) for Pi, because Harbor's settings for a custom server leave it off. The context window and output limit match what Sheru assumes for a local model ([`local_profile`](../packages/sheru-ai/src/sheru_ai/openai_compat.py)), as fairness rule 1 requires.
 
 **Compare:**
 
