@@ -1,0 +1,32 @@
+[project]
+name = "sheru-workspace"
+version = "0.1.0"
+description = "Workspace root for the Sheru coding harness"
+requires-python = ">=3.12"
+dependencies = ["sheru-ai", "sheru-agent"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+sheru-ai = { workspace = true }
+sheru-agent = { workspace = true }
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=1", "ruff>=0.12", "rich>=15", "tiktoken>=0.12"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests", "packages", "chapters"]
+addopts = "--import-mode=importlib"
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC"]
