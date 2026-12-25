@@ -4,8 +4,8 @@
         -a evals.harbor_agent:SheruAgent -m local/qwen-local \\
         --ae SHERU_BASE_URL=http://host.docker.internal:8000/v1
 
-Sheru finds its model server through its own variables (SHERU_BASE_URL, SHERU_API_KEY,
-ANTHROPIC_API_KEY), passed with --ae, so Harbor's endpoint options are not used.
+Sheru finds its model server through SHERU_BASE_URL, passed with --ae, so Harbor's endpoint
+options are not used. ANTHROPIC_API_KEY and SHERU_API_KEY are taken from the host environment.
 """
 
 import asyncio
@@ -26,6 +26,7 @@ UV_VERSION = "0.14.0"
 WHEELS = "/installed-agent/sheru-wheels"
 PATH = 'export PATH="$HOME/.local/bin:$PATH"'
 EVENTS = "sheru.jsonl"
+KEY_NAMES = ("ANTHROPIC_API_KEY", "SHERU_API_KEY")
 
 
 def commit() -> str:
@@ -95,8 +96,14 @@ class SheruAgent(BaseInstalledAgent):
                 # 1 is a provider or internal error: report it. Hitting a limit is a result.
                 '[ "$code" != 1 ]'
             ),
-            env={variable: self.render_instruction(instruction)},
+            env={variable: self.render_instruction(instruction), **self.keys()},
         )
+
+    def keys(self) -> dict[str, str]:
+        """API keys from the host, read as Harbor's own agents do, so none is on a command line
+        or in a saved job configuration."""
+        found = {name: self._get_env(name) for name in KEY_NAMES}
+        return {name: value for name, value in found.items() if value}
 
     @override
     def populate_context_post_run(self, context: AgentContext) -> None:

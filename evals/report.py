@@ -213,6 +213,29 @@ def summary(candidate: Run, baseline: Run, jobs: list[Path]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def redact(folder: Path) -> None:
+    """Replace every environment value in copied configurations. Harbor masks keys only partly."""
+
+    def scrub(value):
+        if isinstance(value, dict):
+            return {
+                k: {name: "<redacted>" for name in v}
+                if k == "env" and isinstance(v, dict)
+                else scrub(v)
+                for k, v in value.items()
+            }
+        if isinstance(value, list):
+            return [scrub(item) for item in value]
+        return value
+
+    for path in folder.glob("**/*.json"):
+        try:
+            data = json.loads(path.read_text())
+        except ValueError:
+            continue
+        path.write_text(json.dumps(scrub(data), indent=2))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("candidate", type=Path)
@@ -227,6 +250,7 @@ def main() -> None:
     for job in (args.candidate, args.baseline):
         target = folder / "raw" / job.name
         shutil.copytree(job, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.log"))
+        redact(target)
     text = summary(candidate, baseline, [args.candidate, args.baseline])
     (folder / "summary.md").write_text(text)
     print(text)

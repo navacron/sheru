@@ -53,16 +53,24 @@ This writes `evals/reports/<date>-tier1-qwen/` with `summary.md` and the raw res
 
 No paid run starts without a cost estimate and your approval ([spending rules](../docs/specs/08-evals.md#spending)). Tier 2a is 10 tasks, 1 attempt each, for both harnesses: 20 attempts.
 
+Put the key in a private file once, in your own terminal:
+
 ```bash
-PYTHONPATH=. uv run --group evals harbor run -d terminal-bench-sample@2.0 -n 2 \
-  -a evals.harbor_agent:SheruAgent -m anthropic/claude-haiku-5-5 \
-  --ae ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" -o evals/jobs --job-name sheru-2a
-uv run --group evals harbor run -d terminal-bench-sample@2.0 -n 2 \
-  -a pi -m anthropic/claude-haiku-5-5 -o evals/jobs --job-name pi-2a
-uv run evals/report.py --name 2a-haiku evals/jobs/sheru-2a evals/jobs/pi-2a
+printf 'export ANTHROPIC_API_KEY=%s\n' 'sk-ant-...' > ~/.config/sheru/secrets.env
+chmod 600 ~/.config/sheru/secrets.env
 ```
 
-Run the two jobs one after the other at the same concurrency, or interleave them, so a slow provider affects both (fairness rule 2).
+Then run with the approved limit:
+
+```bash
+uv run --group evals evals/run_paid.py --name 2a-haiku --limit 15 \
+  --dataset terminal-bench-sample@2.0 --model anthropic/claude-haiku-5-5
+uv run evals/report.py --name 2a-haiku evals/jobs/2a-haiku-sheru evals/jobs/2a-haiku-pi
+```
+
+For each task, `run_paid.py` starts Sheru and Pi together, so a slow provider affects both (fairness rule 2). Before each task it prices the finished attempts at the model's highest rates, and stops if the next pair could pass the limit. The key is read from the environment by both agents, so it is never on a command line or in a saved job file. `report.py` also replaces every environment value in the copies it makes.
+
+Terminal-Bench images are built for x86. On an ARM Mac they run under emulation: slower, but equally for both harnesses.
 
 ## How the adapter works
 

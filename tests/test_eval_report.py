@@ -44,3 +44,14 @@ def test_a_wide_interval_is_inconclusive():
 def test_tokens_per_solved_counts_failed_attempts_too():
     assert report.tokens_per_solved(run("a", {"t": [1, 0, 0, 1]}, tokens=90)) == 200
     assert report.tokens_per_solved(run("a", {"t": [0]})) is None
+
+
+def test_copied_configurations_lose_environment_values(tmp_path):
+    config = {
+        "agent": {"env": {"ANTHROPIC_API_KEY": "sk-a****xyz"}},
+        "trials": [{"env": {"A": "1"}}],
+    }
+    (tmp_path / "config.json").write_text(__import__("json").dumps(config))
+    report.redact(tmp_path)
+    text = (tmp_path / "config.json").read_text()
+    assert "sk-a" not in text and '"A": "<redacted>"' in text

@@ -23,11 +23,13 @@ USER_FILE = Path("~/.config/sheru/config.toml")
 DEFAULT_SERVER = LOCAL_SERVERS["ollama"]
 
 
-# USD per million tokens, from the vendor's price list on 2026-12-25. Configured prices win.
-# Haiku 5.5 charges 5 times these rates for prompts over 100,000 tokens, so costs reported for
-# very long prompts are too low.
-KNOWN_PRICES: dict[str, dict[str, float]] = {
+# Vendor figures from its model page on 2026-12-25; prices are USD per million tokens. Settings in
+# the config file win. Haiku 5.5 charges 5 times these rates for prompts over 100,000 tokens, so
+# costs reported for very long prompts are too low.
+KNOWN_MODELS: dict[str, dict[str, float]] = {
     "anthropic/claude-haiku-5-5": {
+        "context_window": 1_000_000,
+        "max_output_tokens": 128_000,
         "input_price": 0.10,
         "cache_read_price": 0.01,
         "cache_write_price": 0.125,
@@ -113,7 +115,7 @@ def profile(config: dict[str, Any], provider_name: str, model_id: str, paid: boo
     settings = config.get("models", {}).get(f"{provider_name}/{model_id}", {})
     if paid:
         defaults: dict[str, Any] = {"context_window": 200_000, "max_output_tokens": 16_384}
-        defaults |= KNOWN_PRICES.get(f"{provider_name}/{model_id}", {})
+        defaults |= KNOWN_MODELS.get(f"{provider_name}/{model_id}", {})
     else:
         defaults = local_profile(model_id).model_dump(exclude={"id"})
     try:
