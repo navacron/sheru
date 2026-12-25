@@ -93,10 +93,11 @@ def run_once(
     assert resolved.model is not None
     answer = ""
     usage = Usage()
+    cost: float | None = 0.0  # None once any request's cost is unknown
     turn_count = 0
 
     async def emit(event: AgentEvent) -> None:
-        nonlocal answer, turn_count
+        nonlocal answer, turn_count, cost
         if isinstance(event, MessageAdded) and isinstance(event.message, AssistantMessage):
             answer = event.message.text
         if isinstance(event, TurnEnd):
@@ -108,6 +109,11 @@ def run_once(
                 "output_tokens",
             ):
                 setattr(usage, field, getattr(usage, field) + getattr(event.usage, field))
+            cost = (
+                None
+                if cost is None or event.usage.cost_usd is None
+                else cost + event.usage.cost_usd
+            )
         if json_mode:
             print(event.model_dump_json(), flush=True)
 
@@ -125,7 +131,9 @@ def run_once(
             "reason": end.reason,
             "error": end.error,
             "turns": turn_count,
-            "usage": usage.model_dump(),
+            "usage": usage.model_copy(
+                update={"cost_usd": cost if turn_count else None}
+            ).model_dump(),
         }
         print(json.dumps(result), flush=True)
     else:

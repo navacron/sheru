@@ -73,6 +73,22 @@ def test_json_lines_parse_and_end_with_result(script):
     }
 
 
+def test_json_result_adds_up_known_costs(script):
+    priced = reply("ok")
+    priced.usage.cost_usd = 0.25
+    script(reply(call("bash", command="ls")), priced)
+    result = json.loads(run("--json", "-p", "go").stdout.splitlines()[-1])
+    assert result["usage"]["cost_usd"] is None  # the first request had no price
+    script(priced.model_copy(deep=True))
+    result = json.loads(run("--json", "-p", "go").stdout.splitlines()[-1])
+    assert result["usage"]["cost_usd"] == 0.25
+
+
+def test_haiku_has_known_prices():
+    model = resolve("anthropic/claude-haiku-5-5", {}).model
+    assert model.cost(Usage(input_tokens=1_000_000, output_tokens=1_000_000)) == 0.60
+
+
 def test_denied_actions_in_print_mode_do_not_hang(script, tmp_path):
     script(reply(call("write", path="../outside.txt", content="x")), reply("Could not."))
     result = run("-p", "go")
