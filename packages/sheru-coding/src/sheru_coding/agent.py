@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from sheru_agent import AgentConfig, AgentEnd, Emit, Hooks, ToolRegistry, run_agent
-from sheru_ai import Message, ModelProfile, Provider
+from sheru_ai import ImageBlock, Message, ModelProfile, Provider
 
 from .files import FileState, file_tools
 from .output import OutputCap
@@ -49,5 +49,5 @@ class CodingAgent:
         self.messages: list[Message] = []
         self._emit = emit
 
-    async def prompt(self, text: str) -> AgentEnd:
-        return await run_agent(self.config, self.messages, text, self._emit)
+    async def prompt(self, text: str, images: list[ImageBlock] | None = None) -> AgentEnd:
+        return await run_agent(self.config, self.messages, text, self._emit, images)

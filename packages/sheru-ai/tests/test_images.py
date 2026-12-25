@@ -76,3 +76,15 @@ def test_images_stay_out_of_requests_for_models_without_image_input():
     for convert in (anthropic, openai):
         sent = str(convert(BLIND, result("a", "Image a.png", [PNG])))
         assert "cG5n" not in sent and "Image a.png" in sent
+
+
+def test_user_images_come_before_the_text_for_both_vendors():
+    message = UserMessage(text="what is this?", images=[PNG])
+    request = ModelRequest(model=SEES, system="", messages=[message])
+    blocks = anthropic_provider.to_params(request)["messages"][0]["content"]
+    assert [b["type"] for b in blocks] == ["image", "text"]
+    parts = openai_compat.to_params(request)["messages"][0]["content"]
+    assert [p["type"] for p in parts] == ["image_url", "text"]
+    blind = request.model_copy(update={"model": BLIND})
+    assert openai_compat.to_params(blind)["messages"][0]["content"] == "what is this?"
+    assert "cG5n" not in str(anthropic_provider.to_params(blind))

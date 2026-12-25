@@ -14,9 +14,11 @@ from .errors import (
     TransientError,
     looks_like_overflow,
 )
+from .local import normalize_base_url
 from .types import (
     AssistantMessage,
     ContentBlock,
+    ImageBlock,
     Message,
     MessageDone,
     ModelProfile,
@@ -33,31 +35,6 @@ from .types import (
     UserMessage,
     caption,
 )
-
-LOCAL_SERVERS = {
-    "ollama": "http://localhost:11434/v1",
-    "lmstudio": "http://localhost:1234/v1",
-    "mlx": "http://localhost:8080/v1",
-}
-
-
-def normalize_base_url(url: str) -> str:
-    """Accept a full endpoint URL too: the client adds /chat/completions itself."""
-    url = url.rstrip("/")
-    for suffix in ("/chat/completions", "/completions", "/models"):
-        if url.endswith(suffix):
-            return url.removesuffix(suffix)
-    return url
-
-
-def local_profile(model_id: str, *, context_window: int = 32_768) -> ModelProfile:
-    """Cautious assumptions for a local model we know nothing about."""
-    return ModelProfile(
-        id=model_id,
-        context_window=context_window,
-        max_output_tokens=4_096,
-        max_parallel_requests=1,
-    )
 
 
 class OpenAICompatProvider:
@@ -126,22 +103,30 @@ def _to_messages(messages: list[Message], images: bool) -> list[dict[str, Any]]:
         if pending and not isinstance(message, ToolResultMessage):
             result.append({"role": "user", "content": pending})
             pending = []
-        if converted := _to_message(message):
+        if converted := _to_message(message, images):
             result.append(converted)
         if images and isinstance(message, ToolResultMessage) and message.images:
-            pending.append({"type": "text", "text": caption(message)})
-            pending.extend(
-                {"type": "image_url", "image_url": {"url": f"data:{i.mime_type};base64,{i.data}"}}
-                for i in message.images
-            )
+            pending.append(_text(caption(message)))
+            pending.extend(map(_image_part, message.images))
     if pending:
         result.append({"role": "user", "content": pending})
     return result
 
 
-def _to_message(message: Message) -> dict[str, Any] | None:
+def _image_part(image: ImageBlock) -> dict[str, Any]:
+    url = f"data:{image.mime_type};base64,{image.data}"
+    return {"type": "image_url", "image_url": {"url": url}}
+
+
+def _text(text: str) -> dict[str, Any]:
+    return {"type": "text", "text": text}
+
+
+def _to_message(message: Message, images: bool) -> dict[str, Any] | None:
     if isinstance(message, UserMessage):
-        return {"role": "user", "content": message.text}
+        if not (images and message.images):
+            return {"role": "user", "content": message.text}
+        return {"role": "user", "content": [*map(_image_part, message.images), _text(message.text)]}
     if isinstance(message, ToolResultMessage):
         # This API has no error flag, so the text has to say it.
         text = f"Error: {message.text}" if message.is_error else message.text

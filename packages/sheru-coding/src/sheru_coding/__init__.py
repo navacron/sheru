@@ -1,7 +1,7 @@
 """Turn the general loop into a coding agent."""
 
 from .agent import CodingAgent, core_tools
-from .files import FileState, file_tools
+from .files import MAX_IMAGE_BYTES, FileState, file_tools, image_type, load_image
 from .output import OutputCap, cap
 from .permissions import (
     ApprovalReply,
@@ -15,6 +15,7 @@ from .prompt import project_instructions, system_prompt
 from .shell import shell_tool
 
 __all__ = [
+    "MAX_IMAGE_BYTES",
     "ApprovalReply",
     "ApprovalRequest",
     "Approver",
@@ -27,6 +28,8 @@ __all__ = [
     "check_path",
     "core_tools",
     "file_tools",
+    "image_type",
+    "load_image",
     "project_instructions",
     "shell_tool",
     "system_prompt",

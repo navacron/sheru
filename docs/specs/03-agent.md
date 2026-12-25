@@ -189,6 +189,7 @@ async def run_agent(
     messages: list[Message],
     prompt: str,
     emit: Callable[[AgentEvent], Awaitable[None]],
+    images: list[ImageBlock] | None = None,  # attached to the prompt
 ) -> AgentEnd:
     """Add `prompt` to `messages` and work until the model stops calling tools."""
     ...

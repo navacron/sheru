@@ -62,6 +62,17 @@ def image_type(data: bytes) -> ImageType | None:
     return None
 
 
+def load_image(path: Path) -> ImageBlock:
+    """Load an image file to attach to a message. Raises ValueError saying what is wrong."""
+    data = path.read_bytes()
+    mime_type = image_type(data)
+    if mime_type is None:
+        raise ValueError(f"{path.name} is not a PNG, JPEG, GIF or WebP image")
+    if len(data) > MAX_IMAGE_BYTES:
+        raise ValueError(f"{path.name} is over {MAX_IMAGE_BYTES // 1_000_000} MB")
+    return ImageBlock(mime_type=mime_type, data=base64.b64encode(data).decode())
+
+
 def read_image(
     path: Path, data: bytes, mime_type: ImageType, model_sees_images: bool
 ) -> ToolOutput:

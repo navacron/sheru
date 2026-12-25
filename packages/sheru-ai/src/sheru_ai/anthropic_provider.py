@@ -125,7 +125,8 @@ def _image(image: ImageBlock) -> dict[str, Any]:
 
 def _to_blocks(message: Message, images: bool) -> list[dict[str, Any]]:
     if isinstance(message, UserMessage):
-        return [{"type": "text", "text": message.text}]
+        pictures = [_image(image) for image in message.images] if images else []
+        return [*pictures, {"type": "text", "text": message.text}]  # images first, as advised
     if isinstance(message, ToolResultMessage):
         result: dict[str, Any] = {
             "type": "tool_result",

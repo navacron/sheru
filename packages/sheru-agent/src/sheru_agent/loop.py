@@ -9,6 +9,7 @@ from pathlib import Path
 from sheru_ai import (
     AssistantMessage,
     ContextOverflowError,
+    ImageBlock,
     Message,
     MessageDone,
     ModelProfile,
@@ -51,16 +52,21 @@ class AgentConfig:
 
 
 async def run_agent(
-    config: AgentConfig, messages: list[Message], prompt: str, emit: Emit
+    config: AgentConfig,
+    messages: list[Message],
+    prompt: str,
+    emit: Emit,
+    images: list[ImageBlock] | None = None,
 ) -> AgentEnd:
-    """Add `prompt` to `messages` and work until the model stops calling tools.
+    """Add `prompt`, with any attached images, to `messages`, and work until the model stops
+    calling tools.
 
     `messages` is updated in place. It stays a valid conversation even if the run fails or is
     cancelled, so it can always be continued.
     """
     await emit(AgentStart())
     try:
-        await _add(messages, [UserMessage(text=prompt)], emit)
+        await _add(messages, [UserMessage(text=prompt, images=images or [])], emit)
         end = await _loop(config, messages, emit)
     except ProviderError as error:
         end = AgentEnd(reason="error", error=str(error))

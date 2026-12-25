@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import subprocess
 import sys
 from importlib.metadata import version as package_version
 from pathlib import Path
@@ -11,9 +12,10 @@ import typer
 from rich.console import Console
 from rich.text import Text
 from sheru_agent import AgentEnd, AgentEvent, MessageAdded, TurnEnd
-from sheru_ai import AssistantMessage, OpenAICompatProvider, ProviderError, Usage
+from sheru_ai import AssistantMessage, ImageBlock, OpenAICompatProvider, ProviderError, Usage
 from sheru_coding import CodingAgent
 
+from . import attach
 from . import doctor as doctor_checks
 from .config import ConfigError, Resolved, load_file, resolve, with_model
 from .render import ChatDisplay, Totals, clean, stderr_console
@@ -22,9 +24,12 @@ EXIT_CODES = {"done": 0, "error": 1, "length": 3, "max_turns": 3, "cancelled": 1
 SUBCOMMANDS = {"doctor", "models"}
 HELP = """\
 /help     show this
+/paste    attach the clipboard's image to your next message
 /usage    tokens and cost so far
 /quit     exit (or Ctrl+D)
+To attach an image file, drop it on the terminal, or write its full path or @path.
 Ctrl+C stops the current run. Press it again at an empty prompt to exit."""
+COMMANDS = {"/help", "/paste", "/usage", "/quit", "/exit"}
 
 ModelOption = Annotated[
     str | None, typer.Option("--model", "-m", help="provider/name, or a name on the local server")
@@ -169,6 +174,7 @@ def run_chat(
     )
     interrupted = False
     pending = first
+    pasted: list[ImageBlock] = []
     while True:
         if yolo:
             console.print(Text("--yolo: every action runs without asking", style="bold red"))
@@ -187,14 +193,60 @@ def run_chat(
         text = text.strip()
         if not text:
             continue
-        if text.startswith("/"):
+        if text.split()[0] == "/paste":
+            pasted += paste(console, resolved.model.image_input)
+            continue
+        if is_command(text):
             if handle_command(text, console, display):
                 return
             continue
+        images = pasted + attached(text, console, resolved.model.image_input)
+        pasted = []
         try:
-            runner.run(agent.prompt(text))
+            runner.run(agent.prompt(text, images))
         except KeyboardInterrupt:
             console.print(Text("\nStopped.", style="yellow"))
+
+
+def is_command(text: str) -> bool:
+    """A dropped file's path also starts with "/", so a known command name decides."""
+    first = text.split()[0]
+    return first in COMMANDS or (first.startswith("/") and not Path(first).expanduser().exists())
+
+
+CANNOT_SEE = (
+    "This model cannot see images, so none was attached. If it can, set image_input = true "
+    "for it in the config file; `sheru doctor` checks."
+)
+
+
+def attached(text: str, console: Console, sees_images: bool) -> list[ImageBlock]:
+    paths = attach.image_paths(text, Path.cwd())
+    if not paths:
+        return []
+    if not sees_images:
+        console.print(Text(CANNOT_SEE, style="yellow"))
+        return []
+    images, notes = attach.load(paths)
+    for note in notes:
+        console.print(Text(note, style="dim" if note.startswith("Attached") else "yellow"))
+    return images
+
+
+def paste(console: Console, sees_images: bool) -> list[ImageBlock]:
+    if not sees_images:
+        console.print(Text(CANNOT_SEE, style="yellow"))
+        return []
+    try:
+        image = attach.clipboard_image()
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        console.print(Text(str(error), style="yellow"))
+        return []
+    size = len(image.data) * 3 // 4 // 1000
+    console.print(
+        Text(f"Attached the clipboard image ({size} KB) to your next message", style="dim")
+    )
+    return [image]
 
 
 def handle_command(text: str, console: Console, display: ChatDisplay) -> bool:

@@ -3,12 +3,8 @@
 from .anthropic_provider import AnthropicProvider
 from .errors import AuthError, ContextOverflowError, ProviderError, TransientError
 from .fake import FakeProvider, reply
-from .openai_compat import (
-    LOCAL_SERVERS,
-    OpenAICompatProvider,
-    local_profile,
-    normalize_base_url,
-)
+from .local import LOCAL_SERVERS, local_profile, normalize_base_url
+from .openai_compat import OpenAICompatProvider
 from .types import (
     AssistantMessage,
     ContentBlock,

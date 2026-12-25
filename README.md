@@ -27,6 +27,8 @@ uv run sheru                        # chat in the current folder
 uv run sheru -p "explain main.py"   # run once, print only the answer
 ```
 
+In a chat, drop an image file on the terminal, or type `/paste`, to show the model a screenshot. This works if the model accepts images: Claude models do, and `sheru doctor` checks a local one.
+
 Run it from another folder with `uv run --project /path/to/sheru sheru`. For a hosted model, pass `--model anthropic/claude-haiku-5-5`. Models and servers can also be set in `~/.config/sheru/config.toml` ([format](docs/specs/06-cli.md#configuration)).
 
 Then read the [chapters](chapters/README.md).

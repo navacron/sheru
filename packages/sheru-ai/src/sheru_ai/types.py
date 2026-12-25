@@ -58,6 +58,7 @@ ContentBlock = TextBlock | ThinkingBlock | ToolCall
 class UserMessage(BaseModel):
     role: Literal["user"] = "user"
     text: str
+    images: list[ImageBlock] = []  # attached by the user; sent only with image_input
 
 
 class AssistantMessage(BaseModel):

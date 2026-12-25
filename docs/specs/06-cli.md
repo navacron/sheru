@@ -23,6 +23,8 @@ Common options: `--model provider/name`, `--yolo`, `--no-subagents`, `--no-mcp`,
 | Input | Effect |
 |---|---|
 | `/help`, `/quit` | Help, exit |
+| `/paste` | Attach the clipboard's image to the next message |
+| A full path or `@path` to an image | Attaches it to the message. Dropping a file on most terminals types its full path |
 | `/model NAME` | Change model. Warns that the prompt cache restarts |
 | `/compact [focus]` | Compact now |
 | `/tree` | Pick an earlier message and branch from it |
@@ -30,6 +32,15 @@ Common options: `--model provider/name`, `--yolo`, `--no-subagents`, `--no-mcp`,
 | `/context` | What is using the context window now |
 | Enter while working | Queue a message for the next turn |
 | Ctrl+C | Stop the current run. Press again at an empty prompt to exit |
+
+**Attaching images.** A terminal sends a program text only, so it cannot paste a picture. Two ways round that:
+
+- **Dropped files:** most terminals type a dropped file's full path, quoted or with backslashes before spaces. Sheru attaches words in the message that are full paths (`/…`, `~/…`) or `@path`s to PNG, JPEG, GIF or WebP files. A bare file name such as `shot.png` is not attached, because it is often just a mention. A message may start with a dropped path; only known command names are commands.
+- **`/paste`:** reads the clipboard with the system's own tool: `osascript` on macOS, `wl-paste` or `xclip` on Linux.
+
+Each attachment prints one line, such as `Attached shot.png (120 KB)`, or why it was not attached. The 5 MB limit of `read` applies. If the model cannot see images, nothing is attached, and Sheru says how to turn on `image_input` if the model can. Print and JSON modes never attach: in them a path in the prompt stays text, and the model reads the file with `read` if it needs to. This also keeps eval runs unchanged.
+
+Ctrl+V needs a line editor that can watch keys, which `input()` cannot do. It may come with a full-screen UI.
 
 `/context` is also a teaching tool. It shows the sizes of the system prompt, tool definitions, project instructions, conversation and tool results.
 
@@ -99,3 +110,4 @@ It asks before using a paid provider.
 - Denied actions in print mode do not hang.
 - A project configuration file cannot change a provider address.
 - Snapshot tests cover the main displays using `FakeProvider`.
+- Attachments: dropped paths with spaces and quotes, `@path`, a bare name that is not attached, a model without image input, `/paste`, and a message that starts with a path.
