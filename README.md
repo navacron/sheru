@@ -1,76 +1,121 @@
-# Sheru
+<p align="center">
+  <img src="docs/images/sheru.png" alt="Sheru, a lion cub wearing a glowing AI collar" width="200">
+</p>
 
-A small coding-agent harness in Python that you can read, learn from and change.
+<h1 align="center">Sheru</h1>
+
+<p align="center">
+  <strong>A small coding agent in Python that you can read, learn from and change.</strong>
+</p>
+
+<p align="center">
+  <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-3776ab">
+  <img alt="Status: milestone 3 of 6" src="https://img.shields.io/badge/status-milestone%203%20of%206-d4a017">
+  <img alt="Tests run offline" src="https://img.shields.io/badge/tests-offline-2da44e">
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="chapters/README.md">Chapters</a> ·
+  <a href="#results-so-far">Results</a> ·
+  <a href="#documentation">Docs</a> ·
+  <a href="docs/specs/09-roadmap.md">Roadmap</a>
+</p>
+
+---
 
 Sheru has two halves:
 
-- **Chapters:** twelve short, runnable lessons. Each adds one idea to an agent, starting from a loop with a single tool.
-- **Packages:** the full version, split into four layers, with local models, subagents, MCP, permissions and a terminal UI.
+- **Chapters:** short, runnable lessons. Each adds one idea to an agent, starting from a loop with a single tool. Five of twelve are written.
+- **Packages:** the full agent, in four layers. It works with local models as well as hosted ones, asks before risky actions, and keeps its fixed prompt and tool definitions to about 510 tokens.
 
-> **Status: milestone 2 of 6.** All four layers and chapters 1 to 5 exist. `sheru` can chat, run once in print or JSON mode, and check a model server with `sheru doctor`. Sessions, compaction, skills, subagents and MCP come later. See the [roadmap](docs/specs/09-roadmap.md#status).
+Sheru is first a teaching project, then a useful tool. "Useful" has a measured meaning here: with the same model and tasks, it should solve about as many tasks as [Pi](https://github.com/earendil-works/pi), a mature coding agent, using no more tokens.
 
-## Start here
+## Quick start
 
-You need [uv](https://docs.astral.sh/uv/).
-
-```bash
-uv run pytest                       # everything offline, no model needed
-uv run chapters/01_loop/agent.py    # needs a local model server
-```
-
-To use the agent on a project, with a local server:
+You need [uv](https://docs.astral.sh/uv/) and a model: a local server such as Ollama, LM Studio or `mlx_lm.server`, or an Anthropic API key.
 
 ```bash
+git clone https://github.com/navacron/sheru.git && cd sheru
+uv run pytest                                     # everything offline, no model needed
+
 export SHERU_BASE_URL=http://localhost:11434/v1   # your server; Ollama by default
-uv run sheru doctor                 # can this model run an agent?
-uv run sheru                        # chat in the current folder
-uv run sheru -p "explain main.py"   # run once, print only the answer
+uv run sheru doctor                               # can this model run an agent?
+uv run sheru                                      # chat in the current folder
+uv run sheru -p "explain main.py"                 # run once, print only the answer
 ```
 
-In a chat, drop an image file on the terminal, or type `/paste`, to show the model a screenshot. This works if the model accepts images: Claude models do, and `sheru doctor` checks a local one.
+To use a hosted model, pass `--model anthropic/claude-haiku-5-5`. To work on another project, run Sheru from that folder with `uv run --project /path/to/sheru sheru`. Models and servers can be set in `~/.config/sheru/config.toml` ([format](docs/specs/06-cli.md#configuration)).
 
-Run it from another folder with `uv run --project /path/to/sheru sheru`. For a hosted model, pass `--model anthropic/claude-haiku-5-5`. Models and servers can also be set in `~/.config/sheru/config.toml` ([format](docs/specs/06-cli.md#configuration)).
+**Images:** in a chat, drop a screenshot on the terminal or type `/paste`, and the model sees it. The agent's `read` tool also returns image files. Claude models accept images. For a local model, `sheru doctor` checks whether it can see them, and `image_input = true` turns them on.
 
-Then read the [chapters](chapters/README.md).
+## What works today
 
-## Goals
+| | |
+|---|---|
+| **Chat, print and JSON modes** | Streamed answers, tool lines, diffs, and a token and cost footer. `-p` for scripts, `--json` for one event per line |
+| **Four core tools** | `read`, `write`, `edit` and `bash`. Edits are atomic, keep line endings, and refuse stale files |
+| **Permissions** | Read-only commands run freely. Anything else asks first, and `.git/` and `.sheru/` are protected. `--yolo` is for sandboxes |
+| **Local and hosted models** | Anthropic, and any OpenAI-compatible server. `sheru doctor` checks tool calling, context size, caching and image input |
+| **Images** | From `read`, dropped files and the clipboard, for models that accept them |
 
-1. **Easy to understand.** The agent loop fits in one file under 300 lines.
-2. **Easy to change.** Features attach to the loop and can be removed without editing it.
-3. **Light on context.** At most 1,500 tokens of prompt and core tool definitions.
-4. **Good with local models**, not only hosted ones.
-5. **Competitive.** Measured against Pi with the same model on the same tasks.
+**Coming next:** compaction, sessions and project settings (milestone 4), then subagents and MCP (milestone 5). See the [roadmap](docs/specs/09-roadmap.md#status).
 
-## Layers
+## Learn by building
 
-```text
-sheru-cli      Typer + Rich: commands, rendering, approval prompts
-    ↓
-sheru-coding   tools · permissions · context · sessions · skills · memory · subagents · MCP
-    ↓
-sheru-agent    agent loop · events · hooks · tool registry
-    ↓
-sheru-ai       messages · streaming · Anthropic · OpenAI-compatible (OpenRouter, Ollama, LM Studio, MLX)
-```
+The chapters build an agent one idea at a time. Each is a single file that runs on its own, with a README, a diagram and offline tests.
 
-All four exist, with the features milestone 2 needs. Each layer may import only from the layers below it.
+| # | Chapter | The idea |
+|---|---|---|
+| 1 | [The loop](chapters/01_loop/README.md) | A model, one `bash` tool and a `while` loop make an agent |
+| 2 | [Four tools](chapters/02_tools/README.md) | Adding a tool means adding a function and a schema; errors are results |
+| 3 | [Streaming and events](chapters/03_events/README.md) | The loop reports; the screen listens |
+| 4 | [Providers and local models](chapters/04_providers/README.md) | One message format, many vendors, shown with text and images |
+| 5 | [Hooks and permissions](chapters/05_hooks/README.md) | Change behavior around the loop, not inside it |
 
-## Specs
+<p align="center">
+  <img src="chapters/01_loop/images/loop.svg" alt="The agent loop: the prompt goes to the model; if it asks for a tool, your code runs it and appends the result, then asks again; otherwise its text is the answer" width="640">
+</p>
+
+Chapters 6 to 12 cover the context budget, compaction, sessions, skills, subagents, MCP and evals. They are written with the milestones that build them.
+
+## How it is built
+
+<p align="center">
+  <img src="docs/images/layers.svg" alt="Four layers: sheru-cli on sheru-coding on sheru-agent on sheru-ai" width="680">
+</p>
+
+- **The loop names no feature.** Permissions and output caps are hooks around it, so any feature can be removed by not registering it.
+- **The loop is short:** it is under 300 lines.
+- **Vendor SDKs stay in `sheru-ai`.** The other layers see one message format.
+- **The fixed prompt and core tools fit in 1,500 tokens.** They are about 510 today, or 523 when the model can see images, and a test fails if they pass the limit.
+
+## Results so far
+
+Each comparison uses the same model, tasks and limits for both harnesses, with [published fairness rules](docs/specs/08-evals.md#fairness-rules). Pi version 1.12.0 ran with its defaults.
+
+| Run | Sheru | Pi | Sheru's tokens per solved task |
+|---|---|---|---|
+| 13 local tasks × 3 attempts, Qwen on a laptop | 39 / 39 | 38 / 39 | 0.67 × Pi |
+| 8 Terminal-Bench tasks × 1, Claude Haiku 5.5 | 6 / 8 | 6 / 8 | 0.71 × Pi |
+
+These are early numbers. The local tasks are small, and eight Terminal-Bench tasks cannot tell two harnesses apart: the 95% interval for that difference is ±50 points. The larger run, 30 tasks × 3 attempts, comes next. The [reports](evals/reports) include every transcript and how each failure was classified.
+
+## Documentation
 
 | Read | For |
 |---|---|
-| [Architecture](docs/specs/01-architecture.md) | Start here: layers, data flow, repo layout, requirements |
-| [sheru-ai](docs/specs/02-ai.md) | Messages, providers, local models |
+| [Architecture](docs/specs/01-architecture.md) | Start here: layers, data flow, requirements |
+| [sheru-ai](docs/specs/02-ai.md) | Messages, providers, local models, images |
 | [sheru-agent](docs/specs/03-agent.md) | The loop, events and hooks |
 | [sheru-coding](docs/specs/04-coding.md) | Tools, permissions, context, sessions, skills, memory |
 | [Subagents and MCP](docs/specs/05-subagents-and-mcp.md) | Delegation and external tools at low token cost |
 | [sheru-cli](docs/specs/06-cli.md) | Commands, configuration, output modes |
-| [Chapters](docs/specs/07-chapters.md) | The learning path |
+| [Chapters](docs/specs/07-chapters.md) | The learning path, and how chapters are written |
 | [Evals](docs/specs/08-evals.md) | Benchmarks, fairness rules, spending limits |
-| [Roadmap](docs/specs/09-roadmap.md) | Build order and exit criteria |
-| [Research](docs/research.md) | Evidence behind these choices, with sources |
-| [References](docs/references.md) | The repositories studied, exact commits, and where to look |
+| [Roadmap](docs/specs/09-roadmap.md) | Build order, status and exit criteria |
+| [Research](docs/research.md) and [references](docs/references.md) | The evidence behind these choices, and the repositories studied |
 
 ## Credits
 
-Sheru learns from [learn-claude-code](https://github.com/shareAI-lab/learn-claude-code) (teaching one mechanism at a time) and [Pi](https://github.com/earendil-works/pi) (layering and economy). Both are MIT licensed. Sheru's text and code are written from scratch.
+Sheru learns from [learn-claude-code](https://github.com/shareAI-lab/learn-claude-code), which teaches one mechanism at a time, and from [Pi](https://github.com/earendil-works/pi), for layering and economy. Both are MIT licensed. Sheru's text and code are written from scratch.
