@@ -12,7 +12,7 @@ fetch() {  # name url commit
   git init -q "$1" && git -C "$1" fetch -q --depth 1 "$2" "$3" && git -C "$1" checkout -q FETCH_HEAD
 }
 fetch learn-claude-code https://github.com/shareAI-lab/learn-claude-code 448c75bb596917ad196cc1fb7558f459c5c50fdd
-fetch pi https://github.com/earendil-works/pi b4e3aa901eaa274b69bb87f3300a1bf64e6a71b7
+fetch pi https://github.com/earendil-works/pi 145f6b3a1f9239e82e587ad60a17290227ae1b55  # v1.12.0, the version evals pin
 fetch mcp-python-sdk https://github.com/modelcontextprotocol/python-sdk 528341bdd3b0a60b68823050865b18243e6c49ac
 fetch harbor https://github.com/harbor-framework/harbor 40e942491c849dadf9316b6e8ea66e7735ab33ad
 ```
@@ -37,7 +37,7 @@ Python tutorials, MIT. Studied at `448c75b` (2026-11-15). The current track is t
 
 ## Pi
 
-TypeScript coding agent, MIT. Studied at `b4e3aa9` (2026-12-25). Paths are under `packages/`.
+TypeScript coding agent, MIT. Studied at `b4e3aa9` (2026-12-25, version 1.11.0), and updated to `145f6b3` (tag v1.12.0, the version the evals pin). The files below did not change between them. Paths are under `packages/`.
 
 | Look at | For | Sheru spec |
 |---|---|---|
