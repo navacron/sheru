@@ -137,7 +137,7 @@ async def test_no_approver_means_deny(project):
     hook = Permissions(project, None)
     assert await hook.before_tool(call("bash", command="ls"), None) is None
     reason = await hook.before_tool(call("bash", command="rm x"), None)
-    assert reason and "no one is available" in reason
+    assert reason and "No one can approve" in reason
 
 
 async def test_yolo_allows_everything(project):

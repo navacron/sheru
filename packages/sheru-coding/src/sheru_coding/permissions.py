@@ -158,7 +158,10 @@ class Permissions(Hooks):
         if decision == "allow" or key in self.always:
             return None
         if self.approver is None:
-            return f"Denied: {reason}, and no one is available to approve it."
+            return (
+                f"Denied: {reason}. No one can approve actions in this run, so do not try it "
+                "again in another form. Tell the user what to run instead."
+            )
         async with self._one_at_a_time:
             if key in self.always:  # approved while this call waited
                 return None
