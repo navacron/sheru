@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+PI_VERSION = "1.12.0"  # pinned: npm's "latest" changed during a run once (fairness rule 3)
 SECRETS = Path("~/.config/sheru/secrets.env").expanduser()
 
 # The highest rates Haiku 5.5 can charge (prompts over 100,000 tokens), in USD per million
@@ -72,8 +73,9 @@ def command(harness: str, args: argparse.Namespace, task: str) -> list[str]:
     common = ["harbor", "run", "-d", args.dataset, "-i", task, "-n", "1", "-q", "-m", args.model]
     out = ["-o", str(ROOT / f"evals/jobs/{args.name}-{harness}"), "--job-name", task]
     # Both agents read the key from the environment, so it is never on a command line.
-    agent = "evals.harbor_agent:SheruAgent" if harness == "sheru" else "pi"
-    return [*common, "-a", agent, *out]
+    if harness == "sheru":
+        return [*common, "-a", "evals.harbor_agent:SheruAgent", *out]
+    return [*common, "-a", "pi", "--ak", f"version={PI_VERSION}", *out]
 
 
 def main() -> int:

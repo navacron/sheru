@@ -8,13 +8,14 @@ NAME=$1
 ROUNDS=${2:-3}
 URL=${SHERU_BASE_URL_DOCKER:-http://host.docker.internal:8000/v1}
 MODEL=${MODEL:-qwen-local}
+PI_VERSION=1.12.0  # pinned: npm's "latest" changed during a run once (fairness rule 3)
 export LOCAL_KEY=not-needed PYTHONPATH=.
 for round in $(seq 1 "$ROUNDS"); do
   uv run --group evals harbor run -p evals/local -n 1 -q \
     -a evals.harbor_agent:SheruAgent -m "local/$MODEL" --ae SHERU_BASE_URL="$URL" \
     -o "evals/jobs/$NAME-sheru" --job-name "round-$round"
   uv run --group evals harbor run -p evals/local -n 1 -q \
-    -a pi -m "openai/$MODEL" --base-url "$URL" --api-format openai_chat_completions \
+    -a pi --ak version="$PI_VERSION" -m "openai/$MODEL" --base-url "$URL" --api-format openai_chat_completions \
     --api-key-name LOCAL_KEY --ak context_window=32768 --ak max_output_tokens=4096 \
     -o "evals/jobs/$NAME-pi" --job-name "round-$round"
 done

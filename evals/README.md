@@ -33,13 +33,13 @@ PYTHONPATH=. uv run --group evals harbor run -p evals/local -k 3 -n 1 \
 ```bash
 export LOCAL_KEY=not-needed
 uv run --group evals harbor run -p evals/local -k 3 -n 1 \
-  -a pi -m openai/qwen-local \
+  -a pi --ak version=1.12.0 -m openai/qwen-local \
   --base-url http://host.docker.internal:8000/v1 --api-format openai_chat_completions \
   --api-key-name LOCAL_KEY --ak context_window=32768 --ak max_output_tokens=4096 \
   -o evals/jobs --job-name pi-tier1
 ```
 
-The context window and output limit match what Sheru assumes for a local model ([`local_profile`](../packages/sheru-ai/src/sheru_ai/openai_compat.py)), as fairness rule 1 requires.
+Pin Pi's version: Harbor installs npm's `latest` otherwise, and that changed in the middle of one run. The context window and output limit match what Sheru assumes for a local model ([`local_profile`](../packages/sheru-ai/src/sheru_ai/openai_compat.py)), as fairness rule 1 requires.
 
 **Compare:**
 
