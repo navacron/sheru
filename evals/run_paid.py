@@ -2,10 +2,13 @@
 
     uv run --group evals evals/run_paid.py --name 2a-haiku --limit 15 \\
         --dataset terminal-bench-sample@2.0 --model anthropic/claude-haiku-5-5
+    uv run --group evals evals/run_paid.py --name 2b-haiku --limit 10 --attempts 3 \\
+        --dataset terminal-bench@2.0 --tasks evals/tier2b-tasks.txt \\
+        --model anthropic/claude-haiku-5-5
 
 For each task, Sheru and Pi run at the same time, so a slow provider affects both (fairness
-rule 2). Before each task the runner adds up what finished attempts cost, priced pessimistically,
-and stops if the next pair could pass the limit. Attempts already running may go slightly over.
+rule 2). Before each task the runner adds up what finished attempts cost, priced cautiously,
+and stops if the next task could pass the limit. Attempts already running may go slightly over.
 
 The key comes from ANTHROPIC_API_KEY, or from ~/.config/sheru/secrets.env, a file of
 `export NAME=value` lines. It is never printed.
@@ -24,8 +27,11 @@ SECRETS = Path("~/.config/sheru/secrets.env").expanduser()
 
 # The highest rates Haiku 5.5 can charge (prompts over 100,000 tokens), in USD per million
 # tokens. Harbor does not separate cache writes from other uncached input, so all uncached input
-# is priced as a cache write, the dearest kind.
+# is priced as a cache write, the dearest kind. Used only when an attempt reports no cost.
 WORST_CASE = {"uncached": 0.625, "cached": 0.05, "output": 2.50}
+# Both harnesses report cost at the normal rates. Doubling it allows for some requests at the
+# long-prompt rate. In 2a, the highest rates gave five times the real spend.
+REPORTED_MARGIN = 2.0
 
 
 def load_secrets() -> None:
@@ -51,7 +57,7 @@ def tasks_in(dataset: str) -> list[str]:
     return found
 
 
-def warm(dataset: str, env: dict[str, str]) -> None:
+def warm(dataset: str, tasks: list[str], env: dict[str, str]) -> None:
     """Fetch every task and image once with the `nop` agent, which costs nothing.
 
     Otherwise the two harnesses race to fill Harbor's task cache (one crashed that way), and the
@@ -60,7 +66,8 @@ def warm(dataset: str, env: dict[str, str]) -> None:
     print("Fetching tasks and images with the nop agent", flush=True)
     folder = ROOT / "evals/jobs/warm"
     subprocess.run(
-        ["harbor", "run", "-d", dataset, "-a", "nop", "-n", "2", "-q", "-o", str(folder)],
+        ["harbor", "run", "-d", dataset, *_each("-i", tasks), "-a", "nop", "-n", "2", "-q"]
+        + ["-o", str(folder)],
         cwd=ROOT,
         env=env,
         check=True,
@@ -68,12 +75,19 @@ def warm(dataset: str, env: dict[str, str]) -> None:
     )
 
 
-def worst_case_cost(job: Path) -> float:
+def _each(flag: str, values: list[str]) -> list[str]:
+    return [part for value in values for part in (flag, value)]
+
+
+def cautious_cost(job: Path) -> float:
     total = 0.0
     for path in job.glob("**/result.json"):
         data = json.loads(path.read_text())
         usage = data.get("agent_result") or {}
         if "task_name" not in data:
+            continue
+        if usage.get("cost_usd") is not None:
+            total += usage["cost_usd"] * REPORTED_MARGIN
             continue
         cached = usage.get("n_cache_tokens") or 0
         uncached = (usage.get("n_input_tokens") or 0) - cached
@@ -86,9 +100,12 @@ def worst_case_cost(job: Path) -> float:
     return total
 
 
-def command(harness: str, args: argparse.Namespace, task: str) -> list[str]:
+def command(harness: str, args: argparse.Namespace, task: str, attempt: int) -> list[str]:
     common = ["harbor", "run", "-d", args.dataset, "-i", task, "-n", "1", "-q", "-m", args.model]
-    out = ["-o", str(ROOT / f"evals/jobs/{args.name}-{harness}"), "--job-name", task]
+    job = ROOT / f"evals/jobs/{args.name}-{harness}"
+    if args.attempts > 1:
+        job /= f"round-{attempt}"
+    out = ["-o", str(job), "--job-name", task]
     # Both agents read the key from the environment, so it is never on a command line.
     if harness == "sheru":
         return [*common, "-a", "evals.harbor_agent:SheruAgent", *out]
@@ -101,6 +118,8 @@ def main() -> int:
     parser.add_argument("--dataset", required=True)
     parser.add_argument("--model", required=True)
     parser.add_argument("--limit", type=float, required=True, help="USD, as approved")
+    parser.add_argument("--attempts", type=int, default=1, help="attempts per task, per harness")
+    parser.add_argument("--tasks", type=Path, help="a file of task names, one per line")
     args = parser.parse_args()
 
     load_secrets()
@@ -109,26 +128,40 @@ def main() -> int:
         return 2
     env = os.environ | {"PYTHONPATH": str(ROOT)}
     tasks = tasks_in(args.dataset)
-    warm(args.dataset, env)
+    if args.tasks:
+        chosen = [t.strip() for t in args.tasks.read_text().splitlines()]
+        chosen = [t for t in chosen if t and not t.startswith("#")]
+        if missing := sorted(set(chosen) - set(tasks)):
+            raise SystemExit(f"Not in {args.dataset}: {', '.join(missing)}")
+        tasks = chosen
+    warm(args.dataset, tasks, env)
     jobs = [ROOT / f"evals/jobs/{args.name}-{h}" for h in ("sheru", "pi")]
     # Money spent by earlier, stopped runs with this name still counts against the limit.
     jobs += sorted((ROOT / "evals/jobs/aborted").glob(f"{args.name}-*"))
     largest_pair = 0.0
-    for task in tasks:
-        spent = sum(worst_case_cost(job) for job in jobs)
+    # Each round runs every task once, so if the limit stops the run, no task has two more
+    # attempts than another.
+    plan = [(attempt, task) for attempt in range(1, args.attempts + 1) for task in tasks]
+    for attempt, task in plan:
+        spent = sum(cautious_cost(job) for job in jobs)
         if spent + largest_pair > args.limit:
-            print(f"Stopping before {task}: ${spent:.2f} spent (worst case) of ${args.limit:.2f}")
+            print(f"Stopping before {task}: ${spent:.2f} of ${args.limit:.2f} (cautious)")
             break
-        print(f"{task}: starting. ${spent:.2f} spent so far (worst case)", flush=True)
+        print(
+            f"Round {attempt}, {task}: starting. ${spent:.2f} spent so far (cautious estimate)",
+            flush=True,
+        )
         running = [
-            subprocess.Popen(command(h, args, task), cwd=ROOT, env=env, stdout=subprocess.DEVNULL)
+            subprocess.Popen(
+                command(h, args, task, attempt), cwd=ROOT, env=env, stdout=subprocess.DEVNULL
+            )
             for h in ("sheru", "pi")
         ]
         for process in running:
             process.wait()
-        largest_pair = max(largest_pair, sum(worst_case_cost(j) for j in jobs) - spent)
-    spent = sum(worst_case_cost(job) for job in jobs)
-    print(f"Done. ${spent:.2f} spent at worst-case prices")
+        largest_pair = max(largest_pair, sum(cautious_cost(j) for j in jobs) - spent)
+    spent = sum(cautious_cost(job) for job in jobs)
+    print(f"Done. ${spent:.2f} spent (cautious estimate)")
     return 0
 
 
