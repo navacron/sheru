@@ -1,0 +1,46 @@
+"""The statistics in evals/report.py."""
+
+import importlib.util
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location(
+    "report", Path(__file__).parent.parent / "evals/report.py"
+)
+report = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(report)
+
+
+def run(label: str, outcomes: dict[str, list[float]], tokens: int = 100) -> "report.Run":
+    attempts = [
+        report.Attempt(task, reward, tokens, 0, 10, None, 1.0, 3, None)
+        for task, rewards in outcomes.items()
+        for reward in rewards
+    ]
+    return report.Run(label, label, "v", "m", attempts)
+
+
+def test_identical_runs_have_a_zero_interval():
+    same = {f"t{n}": [1, 0, 1] for n in range(10)}
+    mean, low, high, n = report.paired_difference(run("a", same), run("b", same))
+    assert (mean, low, high, n) == (0, 0, 0, 10)
+    assert report.verdict(low, high).startswith("meets")
+
+
+def test_difference_is_paired_by_task():
+    candidate = run("a", {"easy": [1, 1], "hard": [0, 0]})
+    baseline = run("b", {"easy": [1, 1], "hard": [1, 0], "only-here": [1]})
+    mean, low, high, n = report.paired_difference(candidate, baseline)
+    assert n == 2 and mean == -0.25
+    assert low <= mean <= high
+
+
+def test_a_wide_interval_is_inconclusive():
+    candidate = run("a", {f"t{n}": [n % 2] for n in range(6)})
+    baseline = run("b", {f"t{n}": [1 - n % 2] for n in range(6)})
+    _, low, high, _ = report.paired_difference(candidate, baseline)
+    assert report.verdict(low, high).startswith("inconclusive")
+
+
+def test_tokens_per_solved_counts_failed_attempts_too():
+    assert report.tokens_per_solved(run("a", {"t": [1, 0, 0, 1]}, tokens=90)) == 200
+    assert report.tokens_per_solved(run("a", {"t": [0]})) is None

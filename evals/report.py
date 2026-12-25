@@ -1,0 +1,235 @@
+"""Compare Harbor runs of two harnesses, as docs/specs/08-evals.md describes.
+
+    uv run evals/report.py --name tier1-qwen evals/jobs/sheru-tier1 evals/jobs/pi-tier1
+
+The first job is the candidate (Sheru), the second the baseline (Pi). Writes
+evals/reports/<date>-<name>/summary.md and copies the raw results next to it.
+"""
+
+import argparse
+import json
+import random
+import shutil
+import statistics
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+
+TARGET = -0.05  # the interval for (candidate - baseline) must stay above this
+RESAMPLES = 10_000
+SEED = 2026
+
+
+@dataclass
+class Attempt:
+    task: str
+    reward: float
+    input_tokens: int  # including cached, as Harbor counts them
+    cached_tokens: int
+    output_tokens: int
+    cost: float | None
+    seconds: float | None
+    turns: int | None
+    exception: str | None
+
+
+@dataclass
+class Run:
+    label: str
+    agent: str
+    version: str
+    model: str
+    attempts: list[Attempt] = field(default_factory=list)
+
+    def by_task(self) -> dict[str, list[Attempt]]:
+        tasks: dict[str, list[Attempt]] = {}
+        for attempt in self.attempts:
+            tasks.setdefault(attempt.task, []).append(attempt)
+        return tasks
+
+
+def seconds(stage: dict | None) -> float | None:
+    if not stage or not stage.get("started_at") or not stage.get("finished_at"):
+        return None
+    start, end = (datetime.fromisoformat(stage[k]) for k in ("started_at", "finished_at"))
+    return (end - start).total_seconds()
+
+
+def load(job: Path) -> Run:
+    results = sorted(job.glob("*/result.json"))
+    if not results:
+        raise SystemExit(f"No trial results in {job}")
+    run: Run | None = None
+    for path in results:
+        data = json.loads(path.read_text())
+        info = data.get("agent_info") or {}
+        if run is None:
+            run = Run(
+                label=info.get("name", job.name),
+                agent=info.get("name", "?"),
+                version=info.get("version") or "?",
+                model=(info.get("model_info") or {}).get("name") or "?",
+            )
+        agent = data.get("agent_result") or {}
+        rewards = (data.get("verifier_result") or {}).get("rewards") or {}
+        exception = (data.get("exception_info") or {}).get("exception_type")
+        run.attempts.append(
+            Attempt(
+                task=data["task_name"],
+                reward=float(rewards.get("reward", 0.0)),  # every attempt counts, crashes too
+                input_tokens=agent.get("n_input_tokens") or 0,
+                cached_tokens=agent.get("n_cache_tokens") or 0,
+                output_tokens=agent.get("n_output_tokens") or 0,
+                cost=agent.get("cost_usd"),
+                seconds=seconds(data.get("agent_execution")),
+                turns=(agent.get("metadata") or {}).get("turns"),
+                exception=exception,
+            )
+        )
+    assert run is not None
+    return run
+
+
+def success(run: Run) -> float:
+    return statistics.fmean(a.reward for a in run.attempts)
+
+
+def paired_difference(candidate: Run, baseline: Run) -> tuple[float, float, float, int]:
+    """Mean of per-task (candidate - baseline) success, and a 95% interval by resampling tasks."""
+    a, b = candidate.by_task(), baseline.by_task()
+    tasks = sorted(set(a) & set(b))
+    if not tasks:
+        raise SystemExit("The two runs have no tasks in common")
+    differences = [
+        statistics.fmean(x.reward for x in a[t]) - statistics.fmean(x.reward for x in b[t])
+        for t in tasks
+    ]
+    rng = random.Random(SEED)
+    means = sorted(
+        statistics.fmean(rng.choices(differences, k=len(differences))) for _ in range(RESAMPLES)
+    )
+    low, high = means[int(0.025 * RESAMPLES)], means[int(0.975 * RESAMPLES) - 1]
+    return statistics.fmean(differences), low, high, len(tasks)
+
+
+def verdict(low: float, high: float) -> str:
+    if low > TARGET:
+        return "meets the target: the whole interval is above -5 points"
+    if high < TARGET:
+        return "misses the target: the whole interval is below -5 points"
+    return "inconclusive: the interval crosses -5 points"
+
+
+def tokens_per_solved(run: Run) -> float | None:
+    solved = sum(a.reward for a in run.attempts)
+    total = sum(a.input_tokens + a.output_tokens for a in run.attempts)
+    return total / solved if solved else None
+
+
+def table(runs: list[Run]) -> list[str]:
+    def number(value: float | None, digits: int = 0) -> str:
+        return "n/a" if value is None else f"{value:,.{digits}f}"
+
+    def total(run: Run, name: str) -> int:
+        return sum(getattr(a, name) for a in run.attempts)
+
+    def mean(values: list) -> float | None:
+        present = [v for v in values if v is not None]
+        return statistics.fmean(present) if present else None
+
+    rows = [
+        ("Attempts", lambda r: str(len(r.attempts))),
+        ("Success", lambda r: f"{100 * success(r):.1f}%"),
+        ("Tokens per solved attempt", lambda r: number(tokens_per_solved(r))),
+        (
+            "Uncached input tokens",
+            lambda r: f"{total(r, 'input_tokens') - total(r, 'cached_tokens'):,}",
+        ),
+        ("Cached input tokens", lambda r: f"{total(r, 'cached_tokens'):,}"),
+        ("Output tokens", lambda r: f"{total(r, 'output_tokens'):,}"),
+        (
+            "Cost",
+            lambda r: (
+                "unknown"
+                if any(a.cost is None for a in r.attempts)
+                else f"${sum(a.cost for a in r.attempts):.2f}"
+            ),
+        ),
+        ("Mean agent time", lambda r: number(mean([a.seconds for a in r.attempts]), 1) + " s"),
+        ("Mean turns", lambda r: number(mean([a.turns for a in r.attempts]), 1)),
+        ("Exceptions", lambda r: str(sum(1 for a in r.attempts if a.exception))),
+    ]
+    lines = ["| | " + " | ".join(r.label for r in runs) + " |", "|---" * (len(runs) + 1) + "|"]
+    lines += [f"| {name} | " + " | ".join(cell(r) for r in runs) + " |" for name, cell in rows]
+    return lines
+
+
+def summary(candidate: Run, baseline: Run, jobs: list[Path]) -> str:
+    mean, low, high, n = paired_difference(candidate, baseline)
+    tokens = [tokens_per_solved(r) for r in (candidate, baseline)]
+    ratio = f"{tokens[0] / tokens[1]:.2f}" if all(tokens) else "n/a"
+    lines = [
+        f"# {candidate.label} vs {baseline.label}",
+        "",
+        f"- **Candidate:** {candidate.agent} `{candidate.version}`, model `{candidate.model}`",
+        f"- **Baseline:** {baseline.agent} `{baseline.version}`, model `{baseline.model}`",
+        f"- **Jobs:** {', '.join(f'`{j}`' for j in jobs)}",
+        "",
+        "## Result",
+        "",
+        f"Success difference over {n} tasks: **{100 * mean:+.1f} points**, "
+        f"95% interval {100 * low:+.1f} to {100 * high:+.1f}. This {verdict(low, high)}.",
+        "",
+        f"Tokens per solved attempt: {ratio} times the baseline (target: at most 1.10).",
+        "",
+        *table([candidate, baseline]),
+        "",
+        "## Per task",
+        "",
+        f"| Task | {candidate.label} | {baseline.label} |",
+        "|---|---|---|",
+    ]
+    a, b = candidate.by_task(), baseline.by_task()
+    for task in sorted(set(a) | set(b)):
+        cells = [
+            " ".join("✓" if x.reward >= 1 else "✗" for x in run.get(task, [])) or "-"
+            for run in (a, b)
+        ]
+        lines.append(f"| {task} | {cells[0]} | {cells[1]} |")
+    problems = [
+        (run.label, x) for run in (candidate, baseline) for x in run.attempts if x.exception
+    ]
+    if problems:
+        lines += [
+            "",
+            "## Exceptions",
+            "",
+            "Counted as failures. Read each transcript before rerunning anything.",
+            "",
+        ]
+        lines += [f"- {label}: {x.task}: {x.exception}" for label, x in problems]
+    return "\n".join(lines) + "\n"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("candidate", type=Path)
+    parser.add_argument("baseline", type=Path)
+    parser.add_argument("--name", required=True)
+    parser.add_argument("--out", type=Path, default=Path(__file__).parent / "reports")
+    args = parser.parse_args()
+
+    candidate, baseline = load(args.candidate), load(args.baseline)
+    folder = args.out / f"{date.today().isoformat()}-{args.name}"
+    folder.mkdir(parents=True, exist_ok=True)
+    for job in (args.candidate, args.baseline):
+        target = folder / "raw" / job.name
+        shutil.copytree(job, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.log"))
+    text = summary(candidate, baseline, [args.candidate, args.baseline])
+    (folder / "summary.md").write_text(text)
+    print(text)
+    print(f"Written to {folder}")
+
+
+if __name__ == "__main__":
+    main()
