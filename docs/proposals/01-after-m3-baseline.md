@@ -1,6 +1,6 @@
 # Proposal 01: changes after the M3 baseline
 
-**Status:** A, B and C approved on 2026-12-25. D, the tier 2b spending limit, is asked for separately.
+**Status:** A, B and C approved and built on 2026-12-25. B did not decide C: see the [roadmap](../specs/09-roadmap.md#status). D, the tier 2b spending limit, is asked for separately.
 
 ## The goal, stated plainly
 

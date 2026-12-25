@@ -28,8 +28,15 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
 |---|---|---|---|---|
 | Tier 1, `qwen-local`, 10 tasks × 3 | 30 / 30 | 30 / 30 | Sheru 0.58 × Pi | [tier1-qwen2](../../evals/reports/2026-12-25-tier1-qwen2/summary.md) |
 | Tier 2a, Haiku 5.5, 8 tasks × 1 | 6 / 8 | 6 / 8 | Sheru 0.71 × Pi | [2a-haiku](../../evals/reports/2026-12-25-2a-haiku/summary.md) |
+| Tier 1, `qwen-local` with images, 13 tasks × 3 | 39 / 39 | 38 / 39 | Sheru 0.67 × Pi | [tier1-qwen3](../../evals/reports/2026-12-25-tier1-qwen3/summary.md) |
 
-The one gap with a clear cause was image input. Total spend so far: $0.11.
+The one gap with a clear cause in 2a was image input. Steps 1 and 2 are done:
+
+- **Images:** `read` returns images, and chat attaches dropped files and `/paste`. Both harnesses solved `screenshot-error` 3 of 3.
+- **Pi's one tier 1 failure** came from an unclear task instruction, since fixed.
+- **Compaction stays in M4, but the question is not settled.** The two long-context tasks did not fill the window. The models pulled out the parts they needed with `awk` and `sed`, and Sheru's largest request was about 17,000 of 32,768 tokens. So the tasks show that a model with shell tools can often avoid a full window. They do not show what Sheru does when it cannot. M4 needs a task that cannot be cut down that way, such as reports with no common structure, before chapter 7 is written.
+
+Total spend so far: $0.11, plus about $0.001 of live checks.
 
 **M2: done.** `sheru-coding` and `sheru-cli` exist, with chapter 5. All offline tests pass.
 
