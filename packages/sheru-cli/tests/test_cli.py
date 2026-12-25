@@ -88,6 +88,12 @@ def test_exit_codes(script, items, args, code):
     assert run(*args).exit_code == code
 
 
+def test_version_flag_prints_version_and_exits(script):
+    result = run("--version")
+    assert result.exit_code == 0
+    assert result.stdout == "sheru 0.1.0\n"
+
+
 def test_bad_configuration_exits_with_2(monkeypatch, tmp_path):
     bad = tmp_path / "config.toml"
     bad.write_text("model = [")

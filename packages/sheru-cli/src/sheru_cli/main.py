@@ -3,6 +3,7 @@
 import asyncio
 import json
 import sys
+from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -60,8 +61,14 @@ def chat(
     model: ModelOption = None,
     yolo: Annotated[bool, typer.Option("--yolo", help="Allow every action without asking")] = False,
     max_turns: Annotated[int, typer.Option("--max-turns", min=1)] = 200,
+    show_version: Annotated[
+        bool, typer.Option("--version", help="Print the version and exit")
+    ] = False,
 ) -> None:
     """Start a coding agent in the current folder."""
+    if show_version:
+        print(f"sheru {package_version('sheru-cli')}")
+        raise typer.Exit(0)
     if json_mode and print_prompt is None:
         stderr_console().print("--json needs -p PROMPT")
         raise typer.Exit(2)
