@@ -77,6 +77,13 @@ class OpenAICompatProvider:
         )
         self._max_tokens_field = max_tokens_field
 
+    async def list_models(self) -> list[str]:
+        """The model ids the server offers."""
+        try:
+            return [model.id for model in (await self._client.models.list()).data]
+        except openai.OpenAIError as error:
+            raise _translate(error) from error
+
     async def stream(self, request: ModelRequest) -> AsyncGenerator[StreamEvent, None]:
         reply = _Reply()
         params = to_params(request, self._max_tokens_field)

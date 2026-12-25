@@ -1,0 +1,148 @@
+"""Turn agent events into terminal output. No agent logic lives here."""
+
+import re
+import sys
+
+from rich.console import Console
+from rich.text import Text
+from sheru_agent import (
+    AgentEnd,
+    AgentEvent,
+    ModelDelta,
+    ToolEnd,
+    ToolStart,
+    TurnEnd,
+)
+from sheru_ai import ModelProfile, TextDelta, ThinkingDelta, ToolCall, Usage
+from sheru_coding import ApprovalReply, ApprovalRequest
+
+# Escape sequences and control characters, except newline and tab. Model and tool output must not
+# be able to move the cursor or rewrite the screen.
+CONTROL = re.compile(
+    r"\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|.)|[\x00-\x08\x0b-\x1f\x7f]"
+)
+PREVIEW_LINES = 3
+
+
+def clean(text: str) -> str:
+    return CONTROL.sub("", text)
+
+
+def describe(call: ToolCall) -> str:
+    """One line per tool call, such as `edit src/app.py`."""
+    args = call.arguments
+    match call.name:
+        case "bash":
+            return f"$ {args.get('command', '')}"
+        case "read" | "write" | "edit":
+            return f"{call.name} {args.get('path', '')}"
+    return f"{call.name} {args}"
+
+
+class Totals:
+    """Usage across a whole chat."""
+
+    def __init__(self, model: ModelProfile) -> None:
+        self.model = model
+        self.usage = Usage()
+        self.cost: float | None = 0.0
+        self.context = 0  # size of the conversation at the last request
+
+    def add(self, used: Usage) -> None:
+        self.usage.input_tokens += used.input_tokens
+        self.usage.cache_read_tokens += used.cache_read_tokens
+        self.usage.cache_write_tokens += used.cache_write_tokens
+        self.usage.output_tokens += used.output_tokens
+        cost = used.cost_usd if used.cost_usd is not None else self.model.cost(used)
+        self.cost = None if cost is None or self.cost is None else self.cost + cost
+        self.context = used.total_input + used.output_tokens
+
+    def footer(self, local: bool) -> str:
+        u = self.usage
+        price = "local" if local else "cost unknown" if self.cost is None else f"${self.cost:.4f}"
+        share = 100 * self.context / self.model.context_window
+        return (
+            f"{self.model.id} · context {self.context:,} ({share:.0f}%) · "
+            f"in {u.input_tokens + u.cache_write_tokens:,} · cached {u.cache_read_tokens:,} · "
+            f"out {u.output_tokens:,} · {price}"
+        )
+
+
+class ChatDisplay:
+    def __init__(self, console: Console, totals: Totals, local: bool) -> None:
+        self.console = console
+        self.totals = totals
+        self.local = local
+        self._in_text = False
+        self._in_thinking = False
+
+    def _end_line(self) -> None:
+        if self._in_text or self._in_thinking:
+            self.console.print()
+        self._in_text = self._in_thinking = False
+
+    async def emit(self, event: AgentEvent) -> None:
+        match event:
+            case ModelDelta(delta=TextDelta(text=text)):
+                if self._in_thinking:
+                    self._end_line()
+                self._in_text = True
+                self.console.print(Text(clean(text)), end="")
+            case ModelDelta(delta=ThinkingDelta(text=text)):
+                if self._in_text:
+                    self._end_line()
+                self._in_thinking = True
+                self.console.print(Text(clean(text), style="dim italic"), end="")
+            case ToolStart(call=call):
+                self._end_line()
+                self.console.print(Text("▸ " + clean(describe(call)), style="bold cyan"))
+            case ToolEnd(output=output):
+                diff = output.details.get("diff")
+                if diff:
+                    self._show_diff(diff)
+                style = "red" if output.is_error else "dim"
+                lines = clean(output.text).strip("\n").splitlines()
+                for line in lines[:PREVIEW_LINES]:
+                    self.console.print(Text("  " + line[:200], style=style))
+                if len(lines) > PREVIEW_LINES:
+                    self.console.print(
+                        Text(f"  … {len(lines) - PREVIEW_LINES} more lines", style="dim")
+                    )
+            case TurnEnd(usage=used):
+                self.totals.add(used)
+            case AgentEnd(reason=reason, error=error):
+                self._end_line()
+                if reason != "done":
+                    message = f"Stopped: {reason}" + (f" ({clean(error)})" if error else "")
+                    self.console.print(Text(message, style="yellow"))
+                self.console.print(Text(self.totals.footer(self.local), style="dim"))
+
+    def _show_diff(self, diff: str) -> None:
+        for line in clean(diff).splitlines()[2:]:  # skip the ---/+++ header
+            style = "green" if line.startswith("+") else "red" if line.startswith("-") else "dim"
+            self.console.print(Text("  " + line, style=style))
+
+    async def approve(self, request: ApprovalRequest) -> ApprovalReply:
+        """Ask on the terminal. The default is no."""
+        self._end_line()
+        self.console.print(
+            Text(f"Allow {request.tool_name}? It asks because {request.reason}.", style="yellow")
+        )
+        self.console.print(Text("  " + clean(request.summary), style="bold"))
+        choices = (
+            "[y] once, [a] always this session, [N] no"
+            if request.remember_key
+            else "[y] yes, [N] no"
+        )
+        try:
+            # Blocking on purpose: nothing else should happen while the user decides.
+            answer = input(f"  {choices}: ").strip().lower()  # noqa: ASYNC250
+        except EOFError:
+            answer = ""
+        if answer == "a" and request.remember_key:
+            return ApprovalReply(allow=True, remember_for_session=True)
+        return ApprovalReply(allow=answer in ("y", "yes"))
+
+
+def stderr_console() -> Console:
+    return Console(file=sys.stderr, highlight=False)
