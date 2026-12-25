@@ -47,7 +47,7 @@ Pin Pi's version: Harbor installs npm's `latest` otherwise, and that changed in 
 uv run evals/report.py --name tier1-qwen evals/jobs/sheru-tier1 evals/jobs/pi-tier1
 ```
 
-This writes `evals/reports/<date>-tier1-qwen/` with `summary.md` and the raw results, including each attempt's transcript. Ten tasks are too few to show a small difference, so tier 1 mostly catches regressions.
+This writes `evals/reports/<date>-tier1-qwen/` with `summary.md` and the raw results, including each attempt's transcript. Thirteen tasks are too few to show a small difference, so tier 1 mostly catches regressions.
 
 ## Tier 2: Terminal-Bench, hosted model, paid
 
