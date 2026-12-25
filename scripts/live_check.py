@@ -36,6 +36,7 @@ from sheru_ai import (
     TextDelta,
     Usage,
     local_profile,
+    normalize_base_url,
 )
 
 PROMPT = (
@@ -125,7 +126,7 @@ async def main() -> int:
         provider = AnthropicProvider()
         model = ModelProfile(id=args.anthropic, context_window=200_000, max_output_tokens=8_000)
     else:
-        url = LOCAL_SERVERS.get(args.server, args.server)
+        url = normalize_base_url(LOCAL_SERVERS.get(args.server, args.server))
         key = os.environ.get("SHERU_API_KEY")
         name = args.model
         if not name:

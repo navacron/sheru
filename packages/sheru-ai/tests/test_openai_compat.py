@@ -192,3 +192,12 @@ async def test_unreachable_server():
     with pytest.raises(TransientError, match="running"):
         async for _ in provider.stream(request()):
             pass
+
+
+def test_normalize_base_url_accepts_endpoint_urls():
+    from sheru_ai import normalize_base_url
+
+    assert normalize_base_url("http://h:8000/v1") == "http://h:8000/v1"
+    assert normalize_base_url("http://h:8000/v1/") == "http://h:8000/v1"
+    assert normalize_base_url("http://h:8000/v1/chat/completions") == "http://h:8000/v1"
+    assert normalize_base_url("http://h:8000/v1/models") == "http://h:8000/v1"

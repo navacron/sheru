@@ -40,6 +40,15 @@ LOCAL_SERVERS = {
 }
 
 
+def normalize_base_url(url: str) -> str:
+    """Accept a full endpoint URL too: the client adds /chat/completions itself."""
+    url = url.rstrip("/")
+    for suffix in ("/chat/completions", "/completions", "/models"):
+        if url.endswith(suffix):
+            return url.removesuffix(suffix)
+    return url
+
+
 def local_profile(model_id: str, *, context_window: int = 32_768) -> ModelProfile:
     """Cautious assumptions for a local model we know nothing about."""
     return ModelProfile(
@@ -62,7 +71,9 @@ class OpenAICompatProvider:
         # Always pass a key. Otherwise the SDK would read OPENAI_API_KEY from the environment
         # and send it to whatever server this is.
         self._client = openai.AsyncOpenAI(
-            base_url=base_url, api_key=api_key or "not-needed", max_retries=max_retries
+            base_url=normalize_base_url(base_url),
+            api_key=api_key or "not-needed",
+            max_retries=max_retries,
         )
         self._max_tokens_field = max_tokens_field
 

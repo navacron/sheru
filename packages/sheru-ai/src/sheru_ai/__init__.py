@@ -3,7 +3,12 @@
 from .anthropic_provider import AnthropicProvider
 from .errors import AuthError, ContextOverflowError, ProviderError, TransientError
 from .fake import FakeProvider, reply
-from .openai_compat import LOCAL_SERVERS, OpenAICompatProvider, local_profile
+from .openai_compat import (
+    LOCAL_SERVERS,
+    OpenAICompatProvider,
+    local_profile,
+    normalize_base_url,
+)
 from .types import (
     AssistantMessage,
     ContentBlock,
@@ -28,6 +33,7 @@ from .types import (
 
 __all__ = [
     "LOCAL_SERVERS",
+    "normalize_base_url",
     "AnthropicProvider",
     "AssistantMessage",
     "AuthError",

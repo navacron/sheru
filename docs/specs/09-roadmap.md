@@ -17,16 +17,16 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
 
 ## Status
 
-**M1: built, live check pending.** The offline tests pass. `run_agent` has completed the check task against a stub server, but not yet against a real local or hosted model. To finish M1, run on a machine with a model:
+**M1: done.** The offline tests pass, and the live check passed on a local and a hosted model.
 
-```bash
-uv sync
-uv run pytest
-uv run scripts/live_check.py --server ollama      # or lmstudio, mlx, or a URL
-uv run scripts/live_check.py --anthropic claude-haiku-5-5   # hosted, paid
-```
+| Date | Model | Server | Result |
+|---|---|---|---|
+| 2026-12-25 | `qwen-local` (Qwen4-35B-A3B, UD-Q4_K_M GGUF) | OpenAI-compatible at `127.0.0.1:8000/v1` | 3 of 3 passed, about 1.4 s and 90 output tokens each |
+| 2026-12-25 | `claude-haiku-5-5` | Anthropic API | 1 of 1 passed, 2.0 s, 1,157 new + 565 cached tokens in, 142 out |
 
-Record the model, server and result here. Also run each chapter's "Try it" prompts once.
+Still worth doing by hand: each chapter's "Try it" prompts once. Chapters read `SHERU_BASE_URL` and `SHERU_MODEL` from the environment, not command-line flags.
+
+`--server` and `OpenAICompatProvider` take either the base URL (`.../v1`) or the full endpoint (`.../v1/chat/completions`).
 
 ## Open questions
 
