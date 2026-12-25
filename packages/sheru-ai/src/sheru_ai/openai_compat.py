@@ -31,6 +31,7 @@ from .types import (
     ToolResultMessage,
     Usage,
     UserMessage,
+    caption,
 )
 
 LOCAL_SERVERS = {
@@ -102,7 +103,7 @@ def to_params(request: ModelRequest, max_tokens_field: str = "max_tokens") -> di
     messages: list[dict[str, Any]] = []
     if request.system:
         messages.append({"role": "system", "content": request.system})
-    messages.extend(m for message in request.messages if (m := _to_message(message)))
+    messages.extend(_to_messages(request.messages, request.model.image_input))
     params: dict[str, Any] = {
         "model": request.model.id,
         "messages": messages,
@@ -115,6 +116,27 @@ def to_params(request: ModelRequest, max_tokens_field: str = "max_tokens") -> di
     if request.model.extra_body:
         params["extra_body"] = request.model.extra_body
     return params
+
+
+def _to_messages(messages: list[Message], images: bool) -> list[dict[str, Any]]:
+    """Tool messages hold only text here, so a turn's images follow its last result."""
+    result: list[dict[str, Any]] = []
+    pending: list[dict[str, Any]] = []
+    for message in messages:
+        if pending and not isinstance(message, ToolResultMessage):
+            result.append({"role": "user", "content": pending})
+            pending = []
+        if converted := _to_message(message):
+            result.append(converted)
+        if images and isinstance(message, ToolResultMessage) and message.images:
+            pending.append({"type": "text", "text": caption(message)})
+            pending.extend(
+                {"type": "image_url", "image_url": {"url": f"data:{i.mime_type};base64,{i.data}"}}
+                for i in message.images
+            )
+    if pending:
+        result.append({"role": "user", "content": pending})
+    return result
 
 
 def _to_message(message: Message) -> dict[str, Any] | None:

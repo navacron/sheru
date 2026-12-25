@@ -148,3 +148,49 @@ async def test_edit_through_a_symlink_changes_the_target(files, tmp_path):
     await files("edit", path="link.txt", old="a", new="b")
     assert (tmp_path / "link.txt").is_symlink()
     assert (tmp_path / "real.txt").read_text() == "b\n"
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 20
+
+
+@pytest.mark.parametrize(
+    "data, mime_type",
+    [
+        (PNG, "image/png"),
+        (b"\xff\xd8\xff\xe0" + b"\x00" * 20, "image/jpeg"),
+        (b"GIF89a" + b"\x00" * 20, "image/gif"),
+        (b"RIFF\x10\x00\x00\x00WEBPVP8 " + b"\x00" * 20, "image/webp"),
+    ],
+)
+async def test_read_returns_images_by_their_bytes(tmp_path, data, mime_type):
+    (tmp_path / "picture.dat").write_bytes(data)  # the name does not decide
+    out = await seeing(tmp_path)("read", path="picture.dat")
+    assert not out.is_error
+    assert [i.mime_type for i in out.images] == [mime_type]
+    assert "picture.dat" in out.text
+
+
+async def test_read_refuses_an_image_over_the_limit(tmp_path):
+    (tmp_path / "big.png").write_bytes(PNG + b"\x00" * 5_000_001)
+    out = await seeing(tmp_path)("read", path="big.png")
+    assert out.is_error and not out.images
+    assert "smaller copy" in out.text
+
+
+async def test_read_tells_a_text_only_model_it_cannot_see_the_image(files, tmp_path):
+    (tmp_path / "board.png").write_bytes(PNG)
+    out = await files("read", path="board.png")
+    assert not out.is_error and not out.images
+    assert "cannot see images" in out.text
+
+
+async def test_other_binary_files_are_still_rejected_when_images_are_on(tmp_path):
+    (tmp_path / "x.bin").write_bytes(b"\x00\x01\x02abc")
+    with pytest.raises(ValueError, match="binary"):
+        await seeing(tmp_path)("read", path="x.bin")
+
+
+def seeing(cwd: Path) -> Files:
+    files = Files(cwd)
+    files.tools = {t.spec.name: t for t in file_tools(FileState(), images=True)}
+    return files

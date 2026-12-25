@@ -26,7 +26,7 @@ DEFAULT_SERVER = LOCAL_SERVERS["ollama"]
 # Vendor figures from its model page on 2026-12-25; prices are USD per million tokens. Settings in
 # the config file win. Haiku 5.5 charges 5 times these rates for prompts over 100,000 tokens, so
 # costs reported for very long prompts are too low.
-KNOWN_MODELS: dict[str, dict[str, float]] = {
+KNOWN_MODELS: dict[str, dict[str, Any]] = {
     "anthropic/claude-haiku-5-5": {
         "context_window": 1_000_000,
         "max_output_tokens": 128_000,
@@ -118,6 +118,10 @@ def profile(config: dict[str, Any], provider_name: str, model_id: str, paid: boo
         defaults |= KNOWN_MODELS.get(f"{provider_name}/{model_id}", {})
     else:
         defaults = local_profile(model_id).model_dump(exclude={"id"})
+    if _providers(config)[provider_name].get("kind") == "anthropic":
+        defaults["image_input"] = True  # every Claude model accepts images
+    if provider_name == "local" and os.environ.get("SHERU_IMAGE_INPUT") == "1":
+        defaults["image_input"] = True
     try:
         return ModelProfile(id=model_id, **(defaults | settings))
     except ValueError as error:

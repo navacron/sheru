@@ -1,5 +1,6 @@
 """The `read`, `write` and `edit` tools."""
 
+import base64
 import difflib
 import os
 import tempfile
@@ -8,10 +9,12 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 from sheru_agent import FunctionTool, ToolContext, ToolOutput
+from sheru_ai import ImageBlock, ImageType
 
 from .output import MAX_BYTES, MAX_LINES
 
 BOMS = [("utf-8-sig", b"\xef\xbb\xbf"), ("utf-16", b"\xff\xfe"), ("utf-16", b"\xfe\xff")]
+MAX_IMAGE_BYTES = 5_000_000  # Claude takes 10 MB of base64, which is 7.5 MB of file
 
 
 @dataclass
@@ -44,6 +47,38 @@ def decode(data: bytes) -> tuple[str, str]:
 
 def is_binary(data: bytes) -> bool:
     return not any(data.startswith(bom) for _, bom in BOMS) and b"\0" in data[:8192]
+
+
+def image_type(data: bytes) -> ImageType | None:
+    """Recognize the image formats models accept by their first bytes, not the file name."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def read_image(
+    path: Path, data: bytes, mime_type: ImageType, model_sees_images: bool
+) -> ToolOutput:
+    about = f"{path} [{mime_type}, {len(data) // 1000} KB]"
+    if not model_sees_images:
+        return ToolOutput(
+            text=f"{about} is an image, and this model cannot see images. "
+            "Find another way to learn what it shows, or tell the user."
+        )
+    if len(data) > MAX_IMAGE_BYTES:
+        return ToolOutput(
+            text=f"{about} is over {MAX_IMAGE_BYTES // 1_000_000} MB. "
+            "Make a smaller copy with a command, then read that.",
+            is_error=True,
+        )
+    image = ImageBlock(mime_type=mime_type, data=base64.b64encode(data).decode())
+    return ToolOutput(text=f"Image {about}", images=[image])
 
 
 def load(path: Path) -> tuple[str, str]:
@@ -92,14 +127,20 @@ class EditArgs(BaseModel):
     new: str
 
 
-def file_tools(state: FileState | None = None) -> list[FunctionTool]:
+def file_tools(state: FileState | None = None, *, images: bool = False) -> list[FunctionTool]:
+    """`images`: whether the model can see images, so `read` can return them."""
     state = state or FileState()
 
     async def read(args: ReadArgs, ctx: ToolContext) -> ToolOutput:
         path = resolve(ctx, args.path)
         if path.is_dir():
             return ToolOutput(text=f"{path} is a folder. Use `ls` to list it.", is_error=True)
-        text, _ = load(path)
+        data = path.read_bytes()
+        if mime_type := image_type(data):
+            return read_image(path, data, mime_type, images)
+        if is_binary(data):
+            raise ValueError(f"{path} looks like a binary file, so it was not read")
+        text, _ = decode(data)
         state.record(path)
         lines = text.splitlines(keepends=True)
         if not lines:
@@ -170,7 +211,8 @@ def file_tools(state: FileState | None = None) -> list[FunctionTool]:
     return [
         FunctionTool(
             "read",
-            "Read a text file, up to 2,000 lines at a time.",
+            "Read a text file, up to 2,000 lines at a time."
+            + (" PNG, JPEG, GIF and WebP files are shown as images." if images else ""),
             ReadArgs,
             read,
             sequential=False,

@@ -1,15 +1,22 @@
 """`sheru doctor`: is this model server fit to run an agent?"""
 
+import base64
+import struct
 import time
+import zlib
 from collections.abc import Callable
 from contextlib import aclosing
 
 from sheru_ai import (
     AssistantMessage,
+    ImageBlock,
+    Message,
     MessageDone,
     ModelRequest,
     OpenAICompatProvider,
     ProviderError,
+    ToolCall,
+    ToolResultMessage,
     ToolSpec,
     UserMessage,
 )
@@ -25,17 +32,42 @@ TOOL = ToolSpec(
         "required": ["a", "b"],
     },
 )
+READ_TOOL = ToolSpec(
+    name="read",
+    description="Read a file.",
+    parameters={"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]},
+)
 CODE_WORD = "PELICAN-42"
 
 
+def solid_png(width: int, height: int, rgb: tuple[int, int, int]) -> bytes:
+    """A one-colour PNG, built by hand so doctor needs no image library."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    rows = b"".join(b"\0" + bytes(rgb) * width for _ in range(height))
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)  # 8-bit RGB
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
+
+
 async def ask(
-    resolved: Resolved, text: str, tools: list[ToolSpec] | None = None
+    resolved: Resolved,
+    text: str,
+    tools: list[ToolSpec] | None = None,
+    history: list[Message] | None = None,
 ) -> AssistantMessage:
     assert resolved.model is not None
     request = ModelRequest(
         model=resolved.model,
         system="You are a helpful assistant.",
-        messages=[UserMessage(text=text)],
+        messages=[UserMessage(text=text), *(history or [])],
         tools=tools or [],
         max_output_tokens=1024,
     )
@@ -105,7 +137,47 @@ async def run_checks(resolved: Resolved, say: Callable[[bool | None, str, str], 
     cached = reply.usage.cache_read_tokens
     detail = f"{cached:,} cached tokens" if cached else f"{times[0]:.1f}s, then {times[1]:.1f}s"
     say(None, "Prompt cache", detail)
+
+    # 6. A small image is described correctly. Information only.
+    say(None, "Image input", await check_images(resolved))
     return passed
+
+
+async def check_images(resolved: Resolved) -> str:
+    """Send a red square as a `read` result, with images on whatever the profile says."""
+    assert resolved.model is not None
+    configured = resolved.model.image_input
+    trial = Resolved(
+        resolved.provider_name,
+        resolved.provider,
+        resolved.model.model_copy(update={"image_input": True}),
+        resolved.paid,
+    )
+    call = ToolCall(id="call_1", name="read", arguments={"path": "swatch.png"})
+    data = base64.b64encode(solid_png(64, 64, (220, 20, 20))).decode()
+    history: list[Message] = [
+        AssistantMessage(content=[call], stop_reason="tool_calls", model=resolved.model.id),
+        ToolResultMessage(
+            call_id="call_1",
+            tool_name="read",
+            text="Image swatch.png [image/png, 0 KB]",
+            images=[ImageBlock(mime_type="image/png", data=data)],
+        ),
+    ]
+    question = "Read swatch.png, then answer with one word: what colour is it?"
+    try:
+        reply = await ask(trial, question, [READ_TOOL], history)
+    except ProviderError as error:
+        sees = False
+        detail = f"the server refused an image ({error})"
+    else:
+        sees = "red" in reply.text.lower()
+        detail = "the model named the colour" if sees else f"the model answered {reply.text[:40]!r}"
+    if sees and not configured:
+        return f"{detail}. Set image_input = true for this model to use it"
+    if not sees and configured:
+        return f"{detail}, but image_input is on. Turn it off for this model"
+    return f"{detail}; image_input is {'on' if configured else 'off'}"
 
 
 async def check_context(resolved: Resolved, say: Callable[[bool | None, str, str], None]) -> bool:

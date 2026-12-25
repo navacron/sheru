@@ -12,8 +12,8 @@ from .prompt import system_prompt
 from .shell import shell_tool
 
 
-def core_tools() -> ToolRegistry:
-    return ToolRegistry([*file_tools(FileState()), shell_tool()])
+def core_tools(*, images: bool = False) -> ToolRegistry:
+    return ToolRegistry([*file_tools(FileState(), images=images), shell_tool()])
 
 
 class CodingAgent:
@@ -41,7 +41,7 @@ class CodingAgent:
             provider=provider,
             model=model,
             system=system if system is not None else system_prompt(cwd),
-            tools=core_tools(),
+            tools=core_tools(images=model.image_input),
             cwd=cwd,
             hooks=hooks,
             max_turns=max_turns,

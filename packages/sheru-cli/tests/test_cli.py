@@ -144,6 +144,11 @@ def test_model_names_and_providers(monkeypatch):
     assert str(local.provider._client.base_url).rstrip("/") == "http://127.0.0.1:8000/v1"
     assert resolve("anthropic/claude-haiku-5-5", {}).paid
     assert resolve("ollama/llama", {}).model.max_parallel_requests == 1
+    assert resolve("anthropic/claude-haiku-5-5", {}).model.image_input
+    assert not local.model.image_input  # unknown local models are text only, as in Pi
+    monkeypatch.setenv("SHERU_IMAGE_INPUT", "1")
+    assert resolve("unsloth/Qwen4", {}).model.image_input
+    assert not resolve("ollama/llama", {}).model.image_input  # the variable is for `local` only
     config = {"models": {"local/big": {"context_window": 131072}}}
     assert resolve("big", config).model.context_window == 131072
     with pytest.raises(ConfigError, match="unknown kind"):

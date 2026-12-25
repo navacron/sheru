@@ -20,6 +20,15 @@ class ThinkingBlock(BaseModel):
     redacted: bool = False  # the provider hid the text; `signature` holds its encrypted form
 
 
+ImageType = Literal["image/png", "image/jpeg", "image/gif", "image/webp"]
+
+
+class ImageBlock(BaseModel):
+    type: Literal["image"] = "image"
+    mime_type: ImageType
+    data: str  # base64
+
+
 class ToolCall(BaseModel):
     type: Literal["tool_call"] = "tool_call"
     id: str
@@ -73,9 +82,19 @@ class ToolResultMessage(BaseModel):
     tool_name: str
     text: str
     is_error: bool = False
+    images: list[ImageBlock] = []  # sent only to models with image_input
 
 
 Message = UserMessage | AssistantMessage | ToolResultMessage
+
+
+def caption(result: ToolResultMessage) -> str:
+    """Text to put before a result's images when they must travel apart from it.
+
+    The first line of the result names the file for `read`, so several images stay distinct.
+    """
+    first = result.text.split("\n", 1)[0][:200]
+    return f"Images from the {result.tool_name} result ({first}):"
 
 
 class ToolSpec(BaseModel):
@@ -91,6 +110,7 @@ class ModelProfile(BaseModel):
     context_window: int
     max_output_tokens: int
     max_parallel_requests: int = 4  # 1 for local models
+    image_input: bool = False  # the model accepts images
     extra_body: dict[str, Any] = {}  # passed through to the server
     input_price: float | None = None  # USD per million tokens
     cache_read_price: float | None = None

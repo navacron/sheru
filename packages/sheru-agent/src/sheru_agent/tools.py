@@ -6,12 +6,13 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from pydantic import BaseModel, ValidationError
-from sheru_ai import ToolSpec
+from sheru_ai import ImageBlock, ToolSpec
 
 
 class ToolOutput(BaseModel):
     text: str
     is_error: bool = False
+    images: list[ImageBlock] = []  # copied into the ToolResultMessage
     details: dict[str, Any] = {}  # for the UI; never sent to the model
 
 

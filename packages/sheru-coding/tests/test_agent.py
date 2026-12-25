@@ -2,6 +2,7 @@
 
 import json
 
+import pytest
 import tiktoken
 from sheru_agent import ToolEnd
 from sheru_ai import FakeProvider, ModelProfile, ToolCall, reply
@@ -14,9 +15,10 @@ def tokens(text: str) -> int:
     return len(tiktoken.get_encoding("o200k_base").encode(text))
 
 
-def test_fixed_prompt_fits_the_budget(tmp_path):
+@pytest.mark.parametrize("images", [False, True])
+def test_fixed_prompt_fits_the_budget(tmp_path, images):
     """System prompt and the four core tools: at most 1,500 tokens. AGENTS.md is not counted."""
-    tools = json.dumps([spec.model_dump() for spec in core_tools().specs()])
+    tools = json.dumps([spec.model_dump() for spec in core_tools(images=images).specs()])
     used = tokens(system_prompt(tmp_path, instructions=[])) + tokens(tools)
     assert used <= 1_500, used
 
@@ -68,3 +70,17 @@ async def test_print_mode_denies_without_hanging(tmp_path):
     assert (await agent.prompt("go")).reason == "done"
     assert "Denied" in agent.messages[2].text
     assert not (tmp_path / "made.txt").exists()
+
+
+async def test_an_image_reaches_the_model_only_when_it_can_see(tmp_path):
+    (tmp_path / "shot.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 20)
+
+    async def emit(event):
+        pass
+
+    for sees in (True, False):
+        provider = FakeProvider(reply(call("read", path="shot.png")), reply("It is blank."))
+        model = MODEL.model_copy(update={"image_input": sees})
+        await CodingAgent(provider, model, tmp_path, None, emit).prompt("look at shot.png")
+        result = provider.requests[1].messages[-1]
+        assert bool(result.images) is sees

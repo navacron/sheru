@@ -153,7 +153,11 @@ async def _run_tools(
         # Providers reject a conversation with an unanswered call, so this runs even on cancel.
         results = [
             ToolResultMessage(
-                call_id=call.id, tool_name=call.name, text=output.text, is_error=output.is_error
+                call_id=call.id,
+                tool_name=call.name,
+                text=output.text,
+                is_error=output.is_error,
+                images=output.images,
             )
             for call, output in zip(calls, outputs, strict=True)
         ]

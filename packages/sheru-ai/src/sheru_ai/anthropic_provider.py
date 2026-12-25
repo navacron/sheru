@@ -16,6 +16,7 @@ from .errors import (
 from .types import (
     AssistantMessage,
     ContentBlock,
+    ImageBlock,
     Message,
     MessageDone,
     ModelRequest,
@@ -29,6 +30,7 @@ from .types import (
     ToolResultMessage,
     Usage,
     UserMessage,
+    caption,
 )
 
 _CACHE = {"type": "ephemeral"}
@@ -75,7 +77,7 @@ class AnthropicProvider:
 
 def to_params(request: ModelRequest) -> dict[str, Any]:
     """Build the request. Equal requests must produce equal output, or caching breaks."""
-    messages = _to_messages(request.messages)
+    messages = _to_messages(request.messages, request.model.image_input)
     if messages:
         # Cache points: one after the tools and system prompt, one after the newest message.
         messages[-1]["content"][-1]["cache_control"] = _CACHE
@@ -96,11 +98,11 @@ def to_params(request: ModelRequest) -> dict[str, Any]:
     return params
 
 
-def _to_messages(messages: list[Message]) -> list[dict[str, Any]]:
+def _to_messages(messages: list[Message], images: bool) -> list[dict[str, Any]]:
     result: list[dict[str, Any]] = []
     for message in messages:
         role = "assistant" if isinstance(message, AssistantMessage) else "user"
-        blocks = _to_blocks(message)
+        blocks = _to_blocks(message, images)
         if not blocks:
             continue
         if result and result[-1]["role"] == role:
@@ -108,21 +110,37 @@ def _to_messages(messages: list[Message]) -> list[dict[str, Any]]:
             result[-1]["content"].extend(blocks)
         else:
             result.append({"role": role, "content": blocks})
+    for message in result:
+        # Tool results must come first in a user message. Sorting keeps the order otherwise.
+        message["content"].sort(key=lambda block: block["type"] != "tool_result")
     return result
 
 
-def _to_blocks(message: Message) -> list[dict[str, Any]]:
+def _image(image: ImageBlock) -> dict[str, Any]:
+    return {
+        "type": "image",
+        "source": {"type": "base64", "media_type": image.mime_type, "data": image.data},
+    }
+
+
+def _to_blocks(message: Message, images: bool) -> list[dict[str, Any]]:
     if isinstance(message, UserMessage):
         return [{"type": "text", "text": message.text}]
     if isinstance(message, ToolResultMessage):
-        return [
-            {
-                "type": "tool_result",
-                "tool_use_id": _safe_id(message.call_id),
-                "content": message.text,
-                "is_error": message.is_error,
-            }
-        ]
+        result: dict[str, Any] = {
+            "type": "tool_result",
+            "tool_use_id": _safe_id(message.call_id),
+            "content": message.text,
+            "is_error": message.is_error,
+        }
+        if not (images and message.images):
+            return [result]
+        pictures = [_image(image) for image in message.images]
+        if message.is_error:  # an error result may hold only text, so its images follow it
+            label = {"type": "text", "text": caption(message)}
+            return [result, label, *pictures]
+        result["content"] = [{"type": "text", "text": message.text}, *pictures]
+        return [result]
     blocks: list[dict[str, Any]] = []
     for block in message.content:
         if isinstance(block, TextBlock):

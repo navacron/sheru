@@ -12,6 +12,8 @@ from .openai_compat import (
 from .types import (
     AssistantMessage,
     ContentBlock,
+    ImageBlock,
+    ImageType,
     Message,
     MessageDone,
     ModelProfile,
@@ -40,6 +42,8 @@ __all__ = [
     "ContentBlock",
     "ContextOverflowError",
     "FakeProvider",
+    "ImageBlock",
+    "ImageType",
     "Message",
     "MessageDone",
     "ModelProfile",
