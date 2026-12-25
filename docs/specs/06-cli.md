@@ -75,7 +75,7 @@ Order of precedence: command options, environment variables, project file (`.she
 | 0 | Finished normally |
 | 1 | Provider or internal error |
 | 2 | Bad options or configuration |
-| 3 | Turn limit reached |
+| 3 | Stopped at the turn limit or the output limit |
 | 130 | Cancelled |
 
 ## `sheru doctor`

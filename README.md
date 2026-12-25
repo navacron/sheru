@@ -7,7 +7,18 @@ Sheru has two halves:
 - **Chapters:** twelve short, runnable lessons. Each adds one idea to an agent, starting from a loop with a single tool.
 - **Packages:** the full version, split into four layers, with local models, subagents, MCP, permissions and a terminal UI.
 
-> **Status: specification.** No harness code exists yet. The specs below are for review.
+> **Status: milestone 1 of 6.** The model layer, the agent loop and chapters 1 to 4 exist. The loop has not yet been checked against a real model. There is no `sheru` command yet. See the [roadmap](docs/specs/09-roadmap.md#status).
+
+## Start here
+
+You need [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv run pytest                       # everything offline, no model needed
+uv run chapters/01_loop/agent.py    # needs a local model server
+```
+
+Then read the [chapters](chapters/README.md).
 
 ## Goals
 
@@ -29,7 +40,7 @@ sheru-agent    agent loop · events · hooks · tool registry
 sheru-ai       messages · streaming · Anthropic · OpenAI-compatible (OpenRouter, Ollama, LM Studio, MLX)
 ```
 
-Each layer may import only from the layers below it.
+The lower two layers exist today. Each layer may import only from the layers below it.
 
 ## Specs
 

@@ -15,6 +15,19 @@ Packages and their chapters are built together. A chapter that is hard to explai
 
 M2 uses a simple output cap. Until M4 there is no compaction, so a full context ends the run with a clear error.
 
+## Status
+
+**M1: built, live check pending.** The offline tests pass. `run_agent` has completed the check task against a stub server, but not yet against a real local or hosted model. To finish M1, run on a machine with a model:
+
+```bash
+uv sync
+uv run pytest
+uv run scripts/live_check.py --server ollama      # or lmstudio, mlx, or a URL
+uv run scripts/live_check.py --anthropic claude-haiku-5-5   # hosted, paid
+```
+
+Record the model, server and result here. Also run each chapter's "Try it" prompts once.
+
 ## Open questions
 
 | Question | Settled in |

@@ -6,6 +6,7 @@ The loop, and the two ways to attach things to it: tools and hooks. **`loop.py` 
 
 ```python
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -19,7 +20,8 @@ class ToolOutput(BaseModel):
     details: dict[str, Any] = {}  # for the UI; never sent to the model
 
 
-class ToolContext(BaseModel):
+@dataclass
+class ToolContext:
     cwd: Path
     call_id: str
     on_update: Callable[[str], Awaitable[None]]  # live output for the UI
@@ -28,15 +30,19 @@ class ToolContext(BaseModel):
 class Tool(Protocol):
     spec: ToolSpec
 
+    def validate(self, args: dict[str, Any]) -> str | None:
+        """Return what is wrong with the arguments, or None."""
+        ...
+
     def is_sequential(self, args: dict[str, Any]) -> bool:
-        """True if this call can change anything."""
+        """True if this call can change anything. Called only with valid arguments."""
         ...
 
     async def run(self, args: dict[str, Any], ctx: ToolContext) -> ToolOutput: ...
 
 
 class ToolRegistry:
-    """Ordered set of tools. Frozen when the agent starts."""
+    """The tools an agent has, in a fixed order. Do not add any while it runs."""
 
     def add(self, tool: Tool) -> None: ...
 
@@ -45,7 +51,7 @@ class ToolRegistry:
     def specs(self) -> list[ToolSpec]: ...
 ```
 
-Tool authors usually write a function with typed arguments. A small helper builds the JSON Schema from a Pydantic model and validates arguments before calling it.
+Most tools use `FunctionTool`, which combines an async function with a Pydantic model of its arguments. It builds the JSON Schema, leaves out parts the model does not need, and validates arguments.
 
 ## Events
 
@@ -58,7 +64,7 @@ from pydantic import BaseModel
 from sheru_agent import ToolOutput
 from sheru_ai import Message, TextDelta, ThinkingDelta, ToolCall, Usage
 
-EndReason = Literal["done", "max_turns", "error", "cancelled"]
+EndReason = Literal["done", "length", "max_turns", "error", "cancelled"]
 
 
 class AgentStart(BaseModel):
@@ -110,8 +116,15 @@ class AgentEnd(BaseModel):
 
 
 AgentEvent = (
-    AgentStart | TurnStart | ModelDelta | MessageAdded | ToolStart
-    | ToolUpdate | ToolEnd | TurnEnd | AgentEnd
+    AgentStart
+    | TurnStart
+    | ModelDelta
+    | MessageAdded
+    | ToolStart
+    | ToolUpdate
+    | ToolEnd
+    | TurnEnd
+    | AgentEnd
 )
 ```
 
@@ -155,7 +168,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from sheru_agent import AgentEvent, Hooks, ToolRegistry
+from sheru_agent import AgentEnd, AgentEvent, Hooks, ToolRegistry
 from sheru_ai import Message, ModelProfile, Provider
 
 
@@ -172,13 +185,15 @@ class AgentConfig:
 
 async def run_agent(
     config: AgentConfig,
-    history: list[Message],
+    messages: list[Message],
     prompt: str,
     emit: Callable[[AgentEvent], Awaitable[None]],
-) -> list[Message]:
-    """Run until the model stops calling tools. Return the updated messages."""
+) -> AgentEnd:
+    """Add `prompt` to `messages` and work until the model stops calling tools."""
     ...
 ```
+
+`messages` is updated in place. It stays a valid conversation even when a run fails or is cancelled, so the caller can always continue it.
 
 In outline:
 
@@ -203,11 +218,12 @@ async def loop_outline(messages, model, tools, hooks):
 1. **Every tool call gets exactly one result**, in the order the calls were made. Vendors reject transcripts that break this.
 2. **Order of execution.** If `is_sequential` is true for any call in a batch, the whole batch runs in order. Otherwise calls run in parallel.
 3. **Before a tool runs:** find the tool, check `parse_error`, validate arguments, then ask `before_tool`. Any failure becomes an error result.
-4. **Cut-off responses.** If `stop_reason` is `length`, no tool call in that message runs. Each gets an error asking the model to send it again, shorter.
+4. **Cut-off and refused replies.** If `stop_reason` is `length`, no tool call in that message runs. Each gets an error asking the model to send it again, shorter. If there were no calls, the run ends with reason `length`, not `done`. A `refusal` ends the run with reason `error`.
 5. **Overflow.** On `ContextOverflowError`, call `on_overflow` and retry once. A second overflow ends the run with reason `error`.
 6. **Cancellation** uses normal asyncio cancellation. Tools clean up child processes. Unanswered calls get a "cancelled" result so the session can continue.
 7. **Turn limit.** At `max_turns` the run ends with that reason. It is never reported as success.
 8. **Provider errors** end the run with `AgentEnd(reason="error")`. Messages so far are kept.
+9. **Edited history loses its thinking blocks.** If a hook returns anything other than the same messages with new ones added, the loop removes all thinking blocks, because providers may reject them (see [02](02-ai.md#providers)).
 
 ## Acceptance tests
 

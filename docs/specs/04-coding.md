@@ -13,8 +13,8 @@ from sheru_ai import ModelProfile, Provider
 
 class ApprovalRequest(BaseModel):
     tool_name: str
-    summary: str          # for example, the full shell command
-    reason: str           # why Sheru is asking
+    summary: str  # for example, the full shell command
+    reason: str  # why Sheru is asking
     remember_key: str | None = None  # None means "always" is not offered
 
 
@@ -90,6 +90,7 @@ recent  = min(20000, usable / 3)
 For a 32,768-token local model, usable context is at least 24,576 tokens and the recent window about 8,000.
 
 - **Elision happens in one batch.** Changing old messages invalidates the prompt cache, so doing it a little each turn would cost more than it saves.
+- **Thinking blocks are dropped when history is edited.** Elision and summarizing both trigger rule 9 in [03](03-agent.md#rules). This is another reason to do them rarely.
 - **Tool calls and results stay together** on the same side of any cut.
 - **Size estimate:** the last reported usage plus characters divided by four for anything newer.
 - **A failed or cut-off summary is discarded.** The original messages stay.
@@ -109,6 +110,7 @@ For a 32,768-token local model, usable context is at least 24,576 tokens and the
 - **Paths** are resolved, including symlinks, before checking.
 - **The read-only list** covers commands such as `ls`, `cat`, `head`, `wc`, `rg`, `grep`, `pwd`, `git status`, `git log` and `git diff`. Commands may be joined with `|` or `&&` if every part qualifies. Redirection, substitution, background jobs, path arguments outside the project, and known unsafe options (such as `rg --pre` or `git diff --output`) all ask. If a command cannot be parsed, Sheru asks.
 - **"Always" lasts for the session** and covers one exact command or one MCP tool.
+- **Prompts appear one at a time,** even when tool calls run in parallel.
 - **`--yolo`** allows everything. It is meant for containers and shows a constant warning.
 - **No one to ask means no.** Print and JSON modes deny anything that would ask.
 
