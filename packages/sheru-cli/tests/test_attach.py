@@ -36,7 +36,9 @@ def chat(monkeypatch, tmp_path, model: ModelProfile, typed: str) -> tuple[FakePr
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SHERU_CONFIG", str(tmp_path / "none.toml"))
     provider = FakeProvider(reply("I see it."))
-    monkeypatch.setattr(main, "setup", lambda runner, m: Resolved("fake", provider, model, False))
+    monkeypatch.setattr(
+        main, "setup", lambda runner, m, trusted=False: Resolved("fake", provider, model, False)
+    )
     result = CliRunner().invoke(main.chat_app, [], input=typed)
     assert result.exit_code == 0, result.output
     return provider, result.output

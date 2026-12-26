@@ -205,7 +205,7 @@ def is_summary(message: Message) -> bool:
 
 
 async def summarize(
-    provider: Provider, model: ModelProfile, older: list[Message], room: int
+    provider: Provider, model: ModelProfile, older: list[Message], room: int, focus: str = ""
 ) -> str | None:
     """Ask the model for a summary of `older`. None if it failed or was cut off: then the
     original messages stay, as spec 04 requires."""
@@ -221,6 +221,8 @@ async def summarize(
             "Here is the summary written earlier, then the conversation since. Update the "
             f"summary to cover both.\n\n# Earlier summary\n\n{previous}"
         )
+    if focus:
+        task += f" Keep in particular what matters for this: {focus}"
     request = ModelRequest(
         model=model,
         system=SUMMARIZER,
@@ -298,8 +300,18 @@ class ContextManager(Hooks):
         shorter = await self.shorten(messages, self.budget.recent // 2, force=True)
         return None if shorter == messages else shorter
 
+    def use(self, provider: Provider, model: ModelProfile, fixed: int) -> None:
+        """Work for another model, as after /model."""
+        self.provider, self.model, self.fixed = provider, model, fixed
+        self.budget = Budget(model.context_window, model.max_output_tokens)
+
+    async def compact(self, messages: list[Message], focus: str = "") -> list[Message]:
+        """Summarize now, as /compact asks: everything but the most recent part."""
+        keep = min(self.budget.recent, estimate(messages, 0, trust_usage=False) // 4)
+        return await self.shorten(messages, keep, force=True, focus=focus)
+
     async def shorten(
-        self, messages: list[Message], keep: int, force: bool = False
+        self, messages: list[Message], keep: int, force: bool = False, focus: str = ""
     ) -> list[Message]:
         before = estimate(messages, self.fixed)
         result = elide(messages, keep)
@@ -312,7 +324,7 @@ class ContextManager(Hooks):
             start = recent_start(result, keep)
             if start > 0:
                 room = self.budget.usable - self.budget.reserve
-                summary = await summarize(self.provider, self.model, result[:start], room)
+                summary = await summarize(self.provider, self.model, result[:start], room, focus)
                 if summary is None:
                     await self.notify("Context: the summary failed, so the messages were kept")
                 else:

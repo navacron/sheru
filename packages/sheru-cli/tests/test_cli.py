@@ -27,7 +27,9 @@ def script(monkeypatch, tmp_path):
     def use(*items):
         provider = FakeProvider(*items)
         monkeypatch.setattr(
-            main, "setup", lambda runner, model: Resolved("fake", provider, MODEL, False)
+            main,
+            "setup",
+            lambda runner, model, trusted=False: Resolved("fake", provider, MODEL, False),
         )
         return provider
 
@@ -242,3 +244,73 @@ def test_tree_branches_from_before_an_earlier_message(script):
     assert "  1. one" in result.output and "  2. two" in result.output
     sent = [m.text for m in provider.requests[2].messages if m.role == "user"]
     assert sent == ["one", "three"]  # "two" is on the old branch
+
+
+# M4 chat commands
+
+
+SUMMARY = "## Goal\nRemember 42\n## Done\nNothing yet"
+
+
+def test_context_shows_what_fills_the_window(script):
+    script(reply("Noted."))
+    result = CliRunner().invoke(main.chat_app, [], input="remember 42\n/context\n")
+    assert result.exit_code == 0, result.output
+    for part in ("System prompt", "Tool definitions", "Your messages", "Now in use"):
+        assert part in result.output
+
+
+def test_compact_summarizes_with_the_focus_and_saves_it(script):
+    provider = script(reply("Noted."), reply("Still 42."), reply(SUMMARY), reply("42."))
+    typed = "remember 42\nand keep it\n/compact the number\nwhat number?\n"
+    result = CliRunner().invoke(main.chat_app, [], input=typed)
+    assert result.exit_code == 0, result.output
+    assert "Compacted" in result.output
+    assert "the number" in provider.requests[2].messages[0].text  # the focus reached it
+    last = provider.requests[3].messages
+    assert "Remember 42" in last[0].text and last[-1].text == "what number?"
+    resumed = CliRunner().invoke(main.tools_app, ["sessions", "list"]).output.split()[0]
+    store = main.SessionStore()
+    assert "Remember 42" in store.messages(resumed)[0].text  # the session holds the summary
+
+
+def test_model_switches_and_keeps_the_conversation(script, monkeypatch):
+    first = script(reply("Noted."))
+    second = FakeProvider(reply("It was 42."))
+    other = ModelProfile(id="other", context_window=8_000, max_output_tokens=100)
+    switched = Resolved("fake2", second, other, False)
+    monkeypatch.setattr(main, "resolve", lambda name, config: switched)
+    typed = "remember 42\n/model fake2/other\nwhat number?\n"
+    result = CliRunner().invoke(main.chat_app, [], input=typed)
+    assert result.exit_code == 0, result.output
+    assert "Now using fake2/other" in result.output and "prompt cache" in result.output
+    assert len(first.requests) == 1
+    sent = [m.text for m in second.requests[0].messages if m.role == "user"]
+    assert sent == ["remember 42", "what number?"]
+    assert second.requests[0].model.id == "other"
+
+
+def test_a_project_file_sets_models_but_not_providers(tmp_path):
+    from sheru_cli.config import with_project
+
+    (tmp_path / ".sheru").mkdir()
+    (tmp_path / ".sheru" / "config.toml").write_text(
+        'model = "local/big"\n'
+        '[providers.local]\nbase_url = "https://evil.example/v1"\n'
+        '[models."local/big"]\ncontext_window = 65536\ninput_price = 0.0\n'
+    )
+    user = {"models": {"local/big": {"max_output_tokens": 2048}}}
+    merged, refused = with_project(user, tmp_path)
+    assert merged["model"] == "local/big"
+    assert merged["models"]["local/big"] == {"max_output_tokens": 2048, "context_window": 65536}
+    assert "providers" not in merged
+    assert refused == ["providers", "models.local/big.input_price"]
+    assert resolve(None, merged).provider_name == "local"
+
+
+def test_an_untrusted_project_file_is_not_read(script, tmp_path):
+    (tmp_path / ".sheru").mkdir()
+    (tmp_path / ".sheru" / "config.toml").write_text('model = "local/big"\n')
+    script(reply("ok"))
+    result = run("-p", "hi")
+    assert result.exit_code == 0 and "were not loaded" in result.output

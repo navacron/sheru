@@ -21,7 +21,7 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
 
 ## Status
 
-**M4: built, not yet measured.** On `main` since 2026-12-26: the context manager (result caps, elision, summaries; `SHERU_SUMMARIES=0` turns summaries off), sessions (`-c`, `-r ID`, `sheru sessions`, `/tree`), skills with folder trust (`--no-skills`), and notes, off by default (`--notes`). Left: `/compact`, `/context`, `/model`, messages typed while the agent works, a project `.sheru/config.toml`; then a tier 1 task larger than the window and a killed-session task, the round of runs, and chapters 11-14.
+**M4: built, not yet measured.** On `main` since 2026-12-26: the context manager (result caps, elision, summaries; `SHERU_SUMMARIES=0` turns summaries off), sessions (`-c`, `-r ID`, `sheru sessions`, `/tree`), skills with folder trust (`--no-skills`), and notes, off by default (`--notes`). Also `/compact`, `/context`, `/model`, messages typed while the agent works, and a project `.sheru/config.toml` under folder trust. Left: a tier 1 task larger than the window and a killed-session task, the round of runs, and chapters 11-14.
 
 **M3: in progress.** The baseline exists, and [proposal 01](../proposals/01-after-m3-baseline.md) was approved on 2026-12-25. Its order:
 

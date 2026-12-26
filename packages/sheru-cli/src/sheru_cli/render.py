@@ -2,6 +2,7 @@
 
 import re
 import sys
+from collections.abc import Callable
 
 from rich.console import Console
 from rich.text import Text
@@ -70,8 +71,15 @@ class Totals:
 
 
 class ChatDisplay:
-    def __init__(self, console: Console, totals: Totals, local: bool) -> None:
+    def __init__(
+        self,
+        console: Console,
+        totals: Totals,
+        local: bool,
+        ask: Callable[[str], str] = input,
+    ) -> None:
         self.console = console
+        self.ask = ask  # reads the answer to an approval prompt
         self.totals = totals
         self.local = local
         self._in_text = False
@@ -140,7 +148,7 @@ class ChatDisplay:
         )
         try:
             # Blocking on purpose: nothing else should happen while the user decides.
-            answer = input(f"  {choices}: ").strip().lower()  # noqa: ASYNC250
+            answer = self.ask(f"  {choices}: ").strip().lower()
         except EOFError:
             answer = ""
         if answer == "a" and request.remember_key:

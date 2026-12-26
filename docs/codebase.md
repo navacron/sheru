@@ -16,6 +16,10 @@ This page is for when you have read the [chapters](../chapters/README.md) and wa
 | Async: parallel calls, cancelling | [8](../chapters/08_async/README.md) | `_run_tools` in [`loop.py`](../packages/sheru-agent/src/sheru_agent/loop.py) |
 | Model profiles and checks | [9](../chapters/09_models/README.md) | [`sheru_ai/local.py`](../packages/sheru-ai/src/sheru_ai/local.py), [`sheru_cli/config.py`](../packages/sheru-cli/src/sheru_cli/config.py), [`doctor.py`](../packages/sheru-cli/src/sheru_cli/doctor.py) |
 | Measuring: hidden tests, attempts, intervals | [10](../chapters/10_evals/README.md) | [`evals/harbor_agent.py`](../evals/harbor_agent.py), [`report.py`](../evals/report.py) |
+| The context budget and compaction | 11, 12 (planned) | [`sheru_coding/context.py`](../packages/sheru-coding/src/sheru_coding/context.py) |
+| Sessions: saved as they happen, resumed, branched | 13 (planned) | [`sheru_coding/sessions.py`](../packages/sheru-coding/src/sheru_coding/sessions.py) |
+| Skills, notes and folder trust | 14 (planned) | [`sheru_coding/skills.py`](../packages/sheru-coding/src/sheru_coding/skills.py) |
+| Typing while the agent works | — | [`sheru_cli/lines.py`](../packages/sheru-cli/src/sheru_cli/lines.py) |
 
 ## Four layers
 

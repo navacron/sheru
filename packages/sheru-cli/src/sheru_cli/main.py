@@ -28,7 +28,8 @@ from sheru_coding.skills import fingerprint
 
 from . import attach
 from . import doctor as doctor_checks
-from .config import ConfigError, Resolved, load_file, resolve, with_model
+from .config import ConfigError, Resolved, load_file, resolve, with_model, with_project
+from .lines import LineReader, Queued
 from .render import ChatDisplay, Totals, clean, stderr_console
 
 EXIT_CODES = {"done": 0, "error": 1, "length": 3, "max_turns": 3, "cancelled": 130}
@@ -38,10 +39,24 @@ HELP = """\
 /paste    attach the clipboard's image to your next message
 /usage    tokens and cost so far
 /tree     list your messages in this session; /tree N continues from before message N
+/context  what fills the context window now
+/compact  summarize the conversation now; /compact FOCUS says what to keep
+/model    show the model; /model NAME switches, keeping the conversation
 /quit     exit (or Ctrl+D)
 To attach an image file, drop it on the terminal, or write its full path or @path.
+A message typed while Sheru works is sent at its next turn.
 Ctrl+C stops the current run. Press it again at an empty prompt to exit."""
-COMMANDS = {"/help", "/paste", "/usage", "/tree", "/quit", "/exit"}
+COMMANDS = {
+    "/help",
+    "/paste",
+    "/usage",
+    "/tree",
+    "/context",
+    "/compact",
+    "/model",
+    "/quit",
+    "/exit",
+}
 
 ModelOption = Annotated[
     str | None, typer.Option("--model", "-m", help="provider/name, or a name on the local server")
@@ -73,10 +88,27 @@ def summaries() -> bool:
     return os.environ.get("SHERU_SUMMARIES") != "0"
 
 
-def setup(runner: asyncio.Runner, model: str | None) -> Resolved:
+def load_config(trusted: bool) -> dict[str, Any]:
+    """The user file, and the project file on top of it in a trusted folder."""
+    config = load_file()
+    if not trusted:
+        return config
+    config, refused = with_project(config, Path.cwd())
+    if refused:
+        stderr_console().print(
+            Text(
+                f"Ignored in .sheru/config.toml: {', '.join(refused)}. A project file may only "
+                "choose and describe models.",
+                style="yellow",
+            )
+        )
+    return config
+
+
+def setup(runner: asyncio.Runner, model: str | None, trusted: bool = False) -> Resolved:
     """Find the model, or exit with code 2 (bad configuration) or 1 (server problem)."""
     try:
-        config = load_file()
+        config = load_config(trusted)
         return runner.run(with_model(resolve(model, config), config))
     except ConfigError as error:
         stderr_console().print(Text(f"Configuration: {error}", style="red"))
@@ -130,22 +162,24 @@ def chat(
         stderr_console().print("--json needs -p PROMPT")
         raise typer.Exit(2)
     session = open_session(resume, continue_latest)
-    features = Features(skills_on(skills), notes_on(notes), trusted=is_trusted(Path.cwd()))
+    trusted = is_trusted(Path.cwd())
+    if not trusted and fingerprint(Path.cwd()):
+        if print_prompt is None:
+            trusted = ask_trust()
+        else:
+            stderr_console().print(
+                "This folder's own skills and settings were not loaded: trust it first in a chat."
+            )
+    features = Features(skills_on(skills), notes_on(notes), trusted=trusted)
     with asyncio.Runner() as runner:
-        resolved = setup(runner, model)
+        resolved = setup(runner, model, trusted)
         if print_prompt == "-":  # keeps the prompt out of the process list
             print_prompt = sys.stdin.read()
         if print_prompt is not None:
-            if features.skills and not features.trusted and fingerprint(Path.cwd()):
-                stderr_console().print(
-                    "This folder's own skills were not loaded: trust it first in a chat."
-                )
             code = run_once(
                 runner, resolved, print_prompt, json_mode, yolo, max_turns, session, features
             )
             raise typer.Exit(code)
-        if features.skills and not features.trusted and fingerprint(Path.cwd()):
-            features = Features(features.skills, features.notes, trusted=ask_trust())
         run_chat(runner, resolved, message, yolo, max_turns, session, features)
 
 
@@ -160,8 +194,8 @@ def ask_trust() -> bool:
     """A project's skills are instructions someone else may have written: ask before loading."""
     try:
         answer = input(
-            "This folder has its own skills, in .sheru/skills. Read them first if you did not "
-            "write them. Trust this folder? [y/N] "
+            "This folder has its own skills or settings, in .sheru/. Read them first if you did "
+            "not write them. Trust this folder? [y/N] "
         )
     except EOFError:
         return False
@@ -280,7 +314,11 @@ def run_chat(
 ) -> None:
     assert resolved.model is not None
     console = Console(highlight=False)
-    display = ChatDisplay(console, Totals(resolved.model), local=not resolved.paid)
+    reader = LineReader()
+    display = ChatDisplay(console, Totals(resolved.model), local=not resolved.paid, ask=reader.ask)
+    reader.on_queued = lambda line: console.print(
+        Text(f"  (queued for the next turn: {clean(line)[:60]})", style="dim")
+    )
 
     async def emit(event: AgentEvent) -> None:
         await session.record(event)
@@ -301,6 +339,14 @@ def run_chat(
         notes=features.notes,
     )
     agent.messages = session.load()
+    agent.config.hooks.append(
+        Queued(
+            reader,
+            lambda n: console.print(
+                Text(f"Sending {n} queued message{'s' if n > 1 else ''}", style="dim")
+            ),
+        )
+    )
     console.print(
         Text(
             f"Sheru · {resolved.label} · {Path.cwd()}. /help for commands, Ctrl+D to quit.",
@@ -319,7 +365,7 @@ def run_chat(
         if yolo:
             console.print(Text("--yolo: every action runs without asking", style="bold red"))
         try:
-            text = pending if pending is not None else input("\nyou> ")
+            text = pending if pending is not None else reader.next("\nyou> ")
         except EOFError:
             say_resume(console, session)
             return
@@ -338,8 +384,21 @@ def run_chat(
         if text.split()[0] == "/paste":
             pasted += paste(console, resolved.model.image_input)
             continue
-        if text.split()[0] == "/tree":
+        name, _, rest = text.partition(" ")
+        if name == "/tree":
             tree(text, console, session, agent)
+            continue
+        if name == "/context":
+            show_context(console, agent)
+            continue
+        if name == "/compact":
+            try:
+                runner.run(compact(console, agent, rest.strip()))
+            except KeyboardInterrupt:
+                console.print(Text("\nStopped.", style="yellow"))
+            continue
+        if name == "/model":
+            resolved = switch_model(runner, console, agent, display, resolved, rest, features)
             continue
         if is_command(text):
             if handle_command(text, console, display):
@@ -347,10 +406,93 @@ def run_chat(
             continue
         images = pasted + attached(text, console, resolved.model.image_input)
         pasted = []
+        reader.working = True
         try:
             runner.run(agent.prompt(text, images))
         except KeyboardInterrupt:
             console.print(Text("\nStopped.", style="yellow"))
+        finally:
+            reader.working = False
+
+
+def show_context(console: Console, agent: CodingAgent) -> None:
+    """What fills the window, part by part. Estimates: about 4 characters per token."""
+    window = agent.config.model.context_window
+    budget = agent.context.budget
+    console.print(f"Context window {window:,} tokens · estimates, at 4 characters a token")
+    for name, tokens in agent.context_parts():
+        console.print(f"  {name:<30} {tokens:>8,}  {100 * tokens / window:5.1f}%")
+    used = agent.context_used()
+    console.print(
+        Text(f"  {'Now in use':<30} {used:>8,}  {100 * used / window:5.1f}%", style="bold")
+    )
+    console.print(
+        Text(
+            f"Kept free for the reply: {budget.reserve:,}. Old tool results are elided above "
+            f"{budget.usable:,}, and the conversation is summarized if still above "
+            f"{budget.summarize_above:,}.",
+            style="dim",
+        )
+    )
+
+
+async def compact(console: Console, agent: CodingAgent, focus: str) -> None:
+    if not agent.messages:
+        console.print("Nothing to compact yet.")
+        return
+    before = agent.context_used()
+    if await agent.compact(focus):
+        console.print(
+            Text(f"Compacted: about {before:,} → {agent.context_used():,} tokens", style="dim")
+        )
+    else:
+        console.print("Nothing was compacted: the conversation is short, or the summary failed.")
+
+
+def switch_model(
+    runner: asyncio.Runner,
+    console: Console,
+    agent: CodingAgent,
+    display: ChatDisplay,
+    resolved: Resolved,
+    name: str,
+    features: Features,
+) -> Resolved:
+    """/model NAME: continue with another model. Returns the model now in use."""
+    name = name.strip()
+    if not name:
+        console.print(f"Model: {resolved.label}. /model NAME switches; `sheru models` lists them.")
+        return resolved
+    try:
+        config = load_config(features.trusted)
+        new = runner.run(with_model(resolve(name, config), config))
+    except (ConfigError, ProviderError) as error:
+        console.print(Text(f"Not switched: {error}", style="red"))
+        return resolved
+    assert new.model is not None
+    agent.switch_model(new.provider, new.model)
+    display.totals.model, display.local = new.model, not new.paid
+    used = agent.context_used()
+    console.print(
+        Text(
+            f"Now using {new.label}. Its prompt cache starts empty, so the next request reads "
+            f"the whole conversation, about {used:,} tokens, uncached.",
+            style="yellow",
+        )
+    )
+    if new.paid and not resolved.paid:
+        console.print(
+            Text(f"{new.label} is a paid provider: requests now cost money.", style="yellow")
+        )
+    if used > agent.context.budget.usable:
+        console.print(
+            Text(
+                "The conversation is larger than this model's window, so it will be shortened "
+                "before the next request.",
+                style="yellow",
+            )
+        )
+    return new
 
 
 def say_resume(console: Console, session: Recorder) -> None:

@@ -1,7 +1,8 @@
 """Which model to use, and how to reach it.
 
-Order of precedence: command options, environment variables, the user file, defaults.
-Project files (`.sheru/config.toml`) need folder trust, which arrives in M4.
+Order of precedence: command options, environment variables, the project file, the user file,
+defaults. The project file (`.sheru/config.toml`) is read only in a trusted folder, and may only
+choose a model and describe models: a repository must not be able to send your key elsewhere.
 """
 
 import os
@@ -62,6 +63,37 @@ def load_file(path: Path | None = None) -> dict[str, Any]:
         return tomllib.loads(path.read_text())
     except tomllib.TOMLDecodeError as error:
         raise ConfigError(f"{path}: {error}") from error
+
+
+PROJECT_KEYS = {"model", "models"}
+# Prices are left out, so a project cannot hide what a run costs.
+PROJECT_MODEL_KEYS = {
+    "context_window",
+    "max_output_tokens",
+    "max_parallel_requests",
+    "image_input",
+    "extra_body",
+}
+PROJECT_FILE = Path(".sheru/config.toml")
+
+
+def with_project(config: dict[str, Any], cwd: Path) -> tuple[dict[str, Any], list[str]]:
+    """The user's settings with the project file's on top, and the keys it was not allowed."""
+    project = load_file(cwd / PROJECT_FILE)
+    refused = sorted(set(project) - PROJECT_KEYS)
+    merged = dict(config)
+    if "model" in project:
+        merged["model"] = project["model"]
+    models = dict(config.get("models", {}))
+    for name, settings in project.get("models", {}).items():
+        if not isinstance(settings, dict):
+            raise ConfigError(f"{PROJECT_FILE}: models.{name} must be a table")
+        refused += [f"models.{name}.{key}" for key in sorted(set(settings) - PROJECT_MODEL_KEYS)]
+        allowed = {k: v for k, v in settings.items() if k in PROJECT_MODEL_KEYS}
+        models[name] = models.get(name, {}) | allowed
+    if models:
+        merged["models"] = models
+    return merged, refused
 
 
 def _providers(config: dict[str, Any]) -> dict[str, dict[str, Any]]:

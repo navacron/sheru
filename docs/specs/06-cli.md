@@ -25,12 +25,12 @@ Common options: `--model provider/name`, `--yolo`, `--no-subagents`, `--no-mcp`,
 | `/help`, `/quit` | Help, exit |
 | `/paste` | Attach the clipboard's image to the next message |
 | A full path or `@path` to an image | Attaches it to the message. Dropping a file on most terminals types its full path |
-| `/model NAME` | Change model. Warns that the prompt cache restarts |
-| `/compact [focus]` | Compact now |
+| `/model [NAME]` | Show the model, or change it and keep the conversation. Warns that the prompt cache restarts, and when the new model is paid |
+| `/compact [focus]` | Summarize now, all but the most recent part. The focus tells the summarizer what to keep |
 | `/tree`, `/tree N` | List your messages; continue from just before message N. The old branch is kept |
 | `/usage` | Tokens and cost, by turn and subagent |
 | `/context` | What is using the context window now |
-| Enter while working | Queue a message for the next turn |
+| Enter while working | Queue a message for the next turn. Only on a terminal: piped input is read a line at a time, between runs. Commands typed while working wait for the prompt |
 | Ctrl+C | Stop the current run. Press again at an empty prompt to exit |
 
 **Attaching images.** A terminal sends a program text only, so it cannot paste a picture. Two ways round that:
@@ -75,7 +75,9 @@ max_output_tokens = 4096
 max_parallel_requests = 1
 ```
 
-Order of precedence: command options, environment variables, project file (`.sheru/config.toml`), user file, defaults. The project file is read only in trusted folders and cannot set provider addresses, key names or permissions. Otherwise a repository could send your key to another server.
+Order of precedence: command options, environment variables, project file (`.sheru/config.toml`), user file, defaults. The project file is read only in trusted folders and cannot set provider addresses, key names or permissions. Otherwise a repository could send your key to another server. It may set only `model` and, under `[models."provider/name"]`, `context_window`, `max_output_tokens`, `max_parallel_requests`, `image_input` and `extra_body`; not prices, so it cannot hide what a run costs. Other keys are ignored with a warning.
+
+Folder trust covers the project's skills (`.sheru/skills`) and this file together. A chat asks once; print mode never asks, and loads neither until the folder is trusted. Trust ends when any of those files changes. Trusted folders are listed, with a hash of those files, in `~/.config/sheru/trusted.json`.
 
 ## Machine-readable output
 

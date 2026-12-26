@@ -3,14 +3,32 @@
 import json
 from pathlib import Path
 
-from sheru_agent import AgentConfig, AgentEnd, Emit, Hooks, Notice, ToolRegistry, run_agent
-from sheru_ai import ImageBlock, Message, ModelProfile, Provider
+from sheru_agent import (
+    AgentConfig,
+    AgentEnd,
+    Emit,
+    HistoryReplaced,
+    Hooks,
+    Notice,
+    ToolRegistry,
+    run_agent,
+)
+from sheru_ai import (
+    AssistantMessage,
+    ImageBlock,
+    Message,
+    ModelProfile,
+    Provider,
+    ToolResultMessage,
+    UserMessage,
+    without_thinking,
+)
 
-from .context import CHARS_PER_TOKEN, ContextManager
+from .context import CHARS_PER_TOKEN, ContextManager, estimate, size
 from .files import FileState, file_tools
 from .output import OutputCap
 from .permissions import Approver, Permissions
-from .prompt import system_prompt
+from .prompt import project_instructions, system_prompt
 from .shell import shell_tool
 from .skills import PROJECT_SKILLS, find_skills, notes_section, skills_section, user_skills
 
@@ -22,10 +40,7 @@ def core_tools(*, images: bool = False, keep_background: bool = False) -> ToolRe
 
 
 class CodingAgent:
-    """One conversation in one project folder.
-
-    Sessions and compaction arrive in M4. Until then a full context ends the run with an error.
-    """
+    """One conversation in one project folder. The caller saves it (see sessions.py)."""
 
     def __init__(
         self,
@@ -52,15 +67,27 @@ class CodingAgent:
             )
         readable = tuple({skill.path.parent for skill in self.skills})
         self.permissions = Permissions(cwd, approver, yolo=yolo, readable=readable)
+        # The parts of the system prompt, by name, for /context.
+        self.prompt_parts: dict[str, str] = {}
         if system is None:
-            extra = [skills_section(self.skills) or "", notes_section(cwd) if notes else ""]
-            system = system_prompt(cwd, extra=[part for part in extra if part])
+            instructions = project_instructions(cwd)
+            base = system_prompt(cwd, instructions=[])
+            self.prompt_parts = {
+                "System prompt": base,
+                "Project instructions": system_prompt(cwd, instructions)[len(base) :],
+                "Skills list": skills_section(self.skills) or "",
+                "Notes": notes_section(cwd) if notes else "",
+            }
+            extra = [self.prompt_parts["Skills list"], self.prompt_parts["Notes"]]
+            system = system_prompt(cwd, instructions, extra=[part for part in extra if part])
+        else:
+            self.prompt_parts = {"System prompt": system}
+        self.keep_background = keep_background
         tools = core_tools(images=model.image_input, keep_background=keep_background)
-        fixed = len(system + json.dumps([t.model_dump() for t in tools.specs()]))
         self.context = ContextManager(
             provider,
             model,
-            fixed // CHARS_PER_TOKEN,
+            self._fixed(system, tools),
             summaries=summaries,
             notify=lambda text: emit(Notice(text=text)),
         )
@@ -78,5 +105,46 @@ class CodingAgent:
         self.messages: list[Message] = []
         self._emit = emit
 
+    @staticmethod
+    def _fixed(system: str, tools: ToolRegistry) -> int:
+        """Tokens sent with every request, estimated: the system prompt and tool definitions."""
+        return len(system + json.dumps([t.model_dump() for t in tools.specs()])) // CHARS_PER_TOKEN
+
     async def prompt(self, text: str, images: list[ImageBlock] | None = None) -> AgentEnd:
         return await run_agent(self.config, self.messages, text, self._emit, images)
+
+    async def compact(self, focus: str = "") -> bool:
+        """Summarize the conversation now. False if there was too little to summarize, or the
+        summary failed (the messages are then kept)."""
+        shorter = await self.context.compact(self.messages, focus)
+        if shorter == self.messages:
+            return False
+        self.messages[:] = without_thinking(shorter)
+        await self._emit(HistoryReplaced(messages=list(self.messages)))
+        return True
+
+    def switch_model(self, provider: Provider, model: ModelProfile) -> None:
+        """Continue the same conversation with another model. Its prompt cache starts empty.
+
+        The tools are rebuilt, because `read` returns images only to a model that sees them."""
+        tools = core_tools(images=model.image_input, keep_background=self.keep_background)
+        self.config.provider, self.config.model, self.config.tools = provider, model, tools
+        self.context.use(provider, model, self._fixed(self.config.system, tools))
+
+    def context_parts(self) -> list[tuple[str, int]]:
+        """What fills the context window, in estimated tokens, for /context."""
+        parts = [(name, len(text) // CHARS_PER_TOKEN) for name, text in self.prompt_parts.items()]
+        specs = json.dumps([t.model_dump() for t in self.config.tools.specs()])
+        parts.append(("Tool definitions", len(specs) // CHARS_PER_TOKEN))
+        groups = {"Your messages": 0, "Model replies and tool calls": 0, "Tool results": 0}
+        for message in self.messages:
+            if isinstance(message, UserMessage):
+                groups["Your messages"] += size(message)
+            elif isinstance(message, AssistantMessage):
+                groups["Model replies and tool calls"] += size(message)
+            elif isinstance(message, ToolResultMessage):
+                groups["Tool results"] += size(message)
+        return [(name, tokens) for name, tokens in [*parts, *groups.items()] if tokens]
+
+    def context_used(self) -> int:
+        return estimate(self.messages, self.context.fixed)
