@@ -2,7 +2,7 @@
 
 Two features that belong together. A new user should get from `sheru` to a working chat without editing a file, with any of the usual ways of reaching a model. And a user who has two models, a cheap one that does the work and a capable one that costs more, should be able to use both in one session, the cheap one asking the capable one for advice when it needs it.
 
-Status: planned for M5 ([roadmap](09-roadmap.md)). Nothing here is built yet.
+Status: planned for M5 ([roadmap](09-roadmap.md)). Nothing here is built yet. Decided on 2026-12-26: the advisor is the hybrid approach M5 builds. Others, such as routing hard turns to the capable model, may follow once the advisor is measured.
 
 ## Ways to reach a model
 
@@ -26,7 +26,9 @@ Status: planned for M5 ([roadmap](09-roadmap.md)). Nothing here is built yet.
 
 **A Claude Pro or Max subscription is not offered.** Anthropic's Agent SDK documentation says: "Unless previously approved, Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products, including agents built on the Claude Agent SDK." Pi offers this sign-in by sending Claude Code's own OAuth client ID, stored in its source in base64, and Claude Code's scopes, so the server sees Claude Code. Sheru does not present itself as another product. If Anthropic approves a way for third-party tools to use subscriptions, this row changes.
 
-**A ChatGPT or Codex subscription is not offered yet.** OpenAI documents signing in with ChatGPT in its own Codex clients, and API keys for everything else. Pi signs in with the Codex CLI's client ID, which again presents Pi as another product. No OpenAI statement found on 2026-12-26 says whether a third-party tool may do this. Sheru adds it only with OpenAI's written permission, or a published policy, linked from here. This is your decision to make, not a technical one.
+**A ChatGPT or Codex subscription is not offered yet.** OpenAI documents signing in with ChatGPT in its own Codex clients, and API keys for everything else. Pi signs in with the Codex CLI's client ID, which again presents Pi as another product. No OpenAI statement found on 2026-12-26 says whether a third-party tool may do this. Sheru adds it only with OpenAI's written permission, or a published policy, linked from here.
+
+**These rows do not affect parity.** The comparison with Pi runs both harnesses on the same model, reached with an API key ([08](08-evals.md)), so how a user signs in never enters a result. Every other way Pi reaches a model that matters here, local servers, OpenRouter with browser sign-in, Anthropic and OpenAI keys, is in the table above. Asked on 2026-12-26 to copy Pi's subscription sign-ins for parity; declined, for the reasons above.
 
 ## Where settings live
 
