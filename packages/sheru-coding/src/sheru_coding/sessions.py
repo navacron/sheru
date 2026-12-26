@@ -104,7 +104,7 @@ class SessionStore:
         ).fetchone()
         return SessionInfo(*row) if row else None
 
-    def list(self, cwd: Path | None = None, limit: int = 20) -> list[SessionInfo]:
+    def recent(self, cwd: Path | None = None, limit: int = 20) -> list[SessionInfo]:
         query = "SELECT id, cwd, title, created_at, head_id FROM sessions WHERE head_id IS NOT NULL"
         params: tuple = ()
         if cwd is not None:

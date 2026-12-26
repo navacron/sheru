@@ -75,8 +75,11 @@ async def bash(args: BashArgs, ctx: ToolContext, *, keep_background: bool = Fals
             await process.wait()
             return
         # A background job may keep the pipe open, so wait for the shell, not for the pipe.
+        # Not with process.wait(): before Python 3.13 it also waits for the pipe to close.
+        # returncode is set as soon as the shell exits.
         try:
-            await process.wait()
+            while process.returncode is None:
+                await asyncio.sleep(0.05)
             await asyncio.wait({reader}, timeout=DRAIN_SECONDS)
         finally:
             reader.cancel()

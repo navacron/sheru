@@ -92,7 +92,7 @@ def test_finding_listing_and_deleting(tmp_path):
     for session_id in (old, new):
         store.append(session_id, "message", UserMessage(text="x").model_dump_json())
     assert store.latest(tmp_path).id == new  # type: ignore[union-attr]
-    assert [s.id for s in store.list(tmp_path)] == [new, old]
+    assert [s.id for s in store.recent(tmp_path)] == [new, old]
     store.delete(new)
     assert store.find(new) is None and store.latest(tmp_path).id == old  # type: ignore[union-attr]
 

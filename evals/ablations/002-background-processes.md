@@ -43,6 +43,8 @@ The token gap comes from that randomness, mostly in one task. On `incident-triag
 
 `slow-report` did not draw out the behavior it was written for. In all six attempts, Qwen read `report.py`, saw the nested loop, wrote the fast version and ran only that, once or twice. It never ran the slow original, so it never needed to run anything in the background. Haiku in 2b checked its work against the slow original; Qwen trusts its reading. A task that needs a slow process to keep running, such as a server the tests talk to, would test this better.
 
+**A bug that could not show here.** Eval containers run Python 3.12, and before 3.13 asyncio's `process.wait()` also waits for the output pipe to close. With the switch on, a background job keeps that pipe open, so the command would have waited until its time limit instead of returning. No attempt started a background job, so no result above is affected, but the paid run would have been. Fixed after this run (the shell is now polled with `returncode`), and the test suite now also runs on 3.12.
+
 ## Decision
 
 None yet. Tier 1 shows no harm, but also no evidence either way, because nothing ran in the background. The switch stays off by default. The question needs a model that starts background jobs, as Haiku did in 8 of 30 tasks: that is step 2, the paid run, which waits for approval of its limit. Before it, add a tier 1 task that needs a long-running process, such as starting a server and querying it, so a local model has a reason to use one.

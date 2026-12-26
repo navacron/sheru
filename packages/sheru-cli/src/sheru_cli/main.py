@@ -649,7 +649,7 @@ def sessions_list(
 ) -> None:
     """List recent sessions, newest first."""
     store = SessionStore()
-    found = store.list(None if everywhere else Path.cwd())
+    found = store.recent(None if everywhere else Path.cwd())
     if not found:
         print("No sessions" + ("" if everywhere else " in this folder"))
     for info in found:

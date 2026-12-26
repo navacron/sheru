@@ -5,7 +5,14 @@
         --ae SHERU_BASE_URL=http://host.docker.internal:8000/v1
 
 Sheru finds its model server through SHERU_BASE_URL, passed with --ae, so Harbor's endpoint
-options are not used. ANTHROPIC_API_KEY and SHERU_API_KEY are taken from the host environment.
+options are not used.
+
+With `--ae SHERU_INTERRUPT_AFTER=N`, Sheru is killed with SIGKILL once N tool calls have
+finished, as a crash would, and then `sheru -c` continues the saved session. This measures
+M4's second exit criterion: a killed session resumes. Tasks that finish in fewer calls are
+never killed; `metadata.interrupted` says which were.
+
+ANTHROPIC_API_KEY and SHERU_API_KEY are taken from the host environment.
 """
 
 import asyncio
@@ -26,6 +33,11 @@ UV_VERSION = "0.14.0"
 WHEELS = "/installed-agent/sheru-wheels"
 PATH = 'export PATH="$HOME/.local/bin:$PATH"'
 EVENTS = "sheru.jsonl"
+INTERRUPTED = "interrupted"
+CONTINUE = (
+    "Sheru was stopped in the middle of this task and has been restarted. Continue the task "
+    "from where you left off."
+)
 KEY_NAMES = ("ANTHROPIC_API_KEY", "SHERU_API_KEY")
 
 
@@ -84,14 +96,24 @@ class SheruAgent(BaseInstalledAgent):
         variable = f"SHERU_TASK_{uuid.uuid4().hex.upper()}"
         logs = self.environment_logs_dir
         events = shlex.quote(str(logs / EVENTS))
+        stderr = shlex.quote(str(logs / "sheru.stderr"))
+        marker = shlex.quote(str(logs / INTERRUPTED))
+        sheru = f"sheru --json --yolo --model {shlex.quote(self.model_name)}"
         await self.exec_as_agent(
             environment,
             command=(
                 f"{PATH}; "
-                f'printf "%s" "${variable}" | '
-                f"sheru --json --yolo -p - --model {shlex.quote(self.model_name)} "
-                f"> {events} 2> {shlex.quote(str(logs / 'sheru.stderr'))}; "
-                "code=$?; "
+                'N="${SHERU_INTERRUPT_AFTER:-0}"; '
+                f'printf "%s" "${variable}" | {sheru} -p - > {events} 2> {stderr} & '
+                "pid=$!; "
+                # Watch the events; at the Nth finished tool call, kill as a crash would.
+                'while [ "$N" -gt 0 ] && kill -0 $pid 2>/dev/null; do '
+                f'if [ "$(grep -c \'"type":"tool_end"\' {events})" -ge "$N" ]; then '
+                f"kill -9 $pid; touch {marker}; break; fi; sleep 0.2; done; "
+                "wait $pid; code=$?; "
+                f"if [ -f {marker} ]; then "
+                f"printf '%s' {shlex.quote(CONTINUE)} | {sheru} -c -p - >> {events} 2>> {stderr}; "
+                "code=$?; fi; "
                 f"echo $code > {shlex.quote(str(logs / 'exit_code'))}; "
                 # 1 is a provider or internal error: report it. Hitting a limit is a result.
                 '[ "$code" != 1 ]'
@@ -121,6 +143,10 @@ class SheruAgent(BaseInstalledAgent):
         if result is None:
             return
         usage = result["usage"]
+        interrupted = (self.logs_dir / INTERRUPTED).exists()
+        if interrupted:
+            # The killed run wrote no result line, so add up every turn of both runs.
+            usage = turn_totals(path)
         # Harbor counts cached tokens as part of the input.
         context.n_input_tokens = (
             usage["input_tokens"] + usage["cache_read_tokens"] + usage["cache_write_tokens"]
@@ -128,4 +154,28 @@ class SheruAgent(BaseInstalledAgent):
         context.n_cache_tokens = usage["cache_read_tokens"]
         context.n_output_tokens = usage["output_tokens"]
         context.cost_usd = usage["cost_usd"]
-        context.metadata = {"reason": result["reason"], "turns": result["turns"]}
+        context.metadata = {
+            "reason": result["reason"],
+            "turns": result["turns"],
+            "interrupted": interrupted,
+        }
+
+
+def turn_totals(path: Path) -> dict:
+    """Usage summed over every turn_end event: each holds one request's usage."""
+    fields = ("input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens")
+    total: dict = dict.fromkeys(fields, 0) | {"cost_usd": 0.0}
+    for line in path.read_text().splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if event.get("type") != "turn_end":
+            continue
+        for field in fields:
+            total[field] += event["usage"][field]
+        cost = event["usage"].get("cost_usd")
+        total["cost_usd"] = (
+            None if cost is None or total["cost_usd"] is None else total["cost_usd"] + cost
+        )
+    return total
