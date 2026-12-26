@@ -14,3 +14,4 @@ report's `results.json`; do not edit by hand. Studies of single features are in
 | 2026-12-25 | [2a-haiku](reports/2026-12-25-2a-haiku/summary.md) | M3 baseline, before image input | `claude-haiku-5-5` | 8 × 1 | `067b521` | 509 | 75.0% | 75.0% | +0.0 (-50.0 to +50.0) | 0.71× | $0.10 |
 | 2026-12-25 | [tier1-qwen2](reports/2026-12-25-tier1-qwen2/summary.md) | M3 baseline, 10 tasks | `local/qwen-local` | 10 × 3 | `a688d90` | 509 | 100.0% | 100.0% | +0.0 (+0.0 to +0.0) | 0.58× | local |
 | 2026-12-25 | [tier1-qwen3](reports/2026-12-25-tier1-qwen3/summary.md) | image input, 13 tasks | `local/qwen-local` | 13 × 3 | `4ddfa64` | 509 (523 with images) | 100.0% | 97.4% | +2.6 (+0.0 to +7.7) | 0.67× | local |
+| 2026-12-26 | [2b-haiku](reports/2026-12-26-2b-haiku/summary.md) | M3 baseline, 30 new tasks | `claude-haiku-5-5` | 29 × 3 | `3f51fbb` | 509 (523 with images) | 77.0% | 72.4% | +4.6 (-3.4 to +12.6) | 0.62× | $5.00 |

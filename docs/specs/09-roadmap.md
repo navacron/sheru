@@ -23,7 +23,7 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
 
 1. Image input in `read`, with spec changes to 01, 02, 03, 04, 06 and 07.
 2. Three new tier 1 tasks: an image, and two that need more context than a 32K window.
-3. A tier 1 run, then tier 2b on Claude Haiku 5.5, after you approve its spending limit. Approved on 2026-12-25 with a $10 limit, and running: 30 tasks chosen with seed 20261225 ([list](../../evals/tier2b-tasks.txt)), 3 rounds.
+3. A tier 1 run, then tier 2b on Claude Haiku 5.5, after you approve its spending limit. Done: 30 tasks chosen with seed 20261225 ([list](../../evals/tier2b-tasks.txt)), 3 rounds, approved with a $10 limit, raised to $15 to finish round 3.
 4. M4. It starts with chapters 11 and 12 (context budget, compaction) if the new tier 1 tasks show that Sheru fails where Pi compacts and continues. These were chapters 6 and 7 when the proposal was written, and 10 and 11 before the chapter on measuring was added.
 
 | Run | Sheru | Pi 1.12.0 | Tokens per solved attempt | Report |
@@ -31,6 +31,7 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
 | Tier 1, `qwen-local`, 10 tasks × 3 | 30 / 30 | 30 / 30 | Sheru 0.58 × Pi | [tier1-qwen2](../../evals/reports/2026-12-25-tier1-qwen2/summary.md) |
 | Tier 2a, Haiku 5.5, 8 tasks × 1 | 6 / 8 | 6 / 8 | Sheru 0.71 × Pi | [2a-haiku](../../evals/reports/2026-12-25-2a-haiku/summary.md) |
 | Tier 1, `qwen-local` with images, 13 tasks × 3 | 39 / 39 | 38 / 39 | Sheru 0.67 × Pi | [tier1-qwen3](../../evals/reports/2026-12-25-tier1-qwen3/summary.md) |
+| Tier 2b, Haiku 5.5, 29 tasks × 3 | 67 / 87 | 63 / 87 | Sheru 0.62 × Pi | [2b-haiku](../../evals/reports/2026-12-26-2b-haiku/summary.md) |
 
 The one gap with a clear cause in 2a was image input. Steps 1 and 2 are done:
 
@@ -38,9 +39,15 @@ The one gap with a clear cause in 2a was image input. Steps 1 and 2 are done:
 - **Pi's one tier 1 failure** came from an unclear task instruction, since fixed.
 - **Compaction stays in M4, but the question is not settled.** The two long-context tasks did not fill the window. The models pulled out the parts they needed with `awk` and `sed`, and Sheru's largest request was about 17,000 of 32,768 tokens. So the tasks show that a model with shell tools can often avoid a full window. They do not show what Sheru does when it cannot. M4 needs a task that cannot be cut down that way, such as reports with no common structure, before chapter 11 is written.
 
+**What 2b shows.** Sheru 77.0%, Pi 72.4%: +4.6 points, with a 95% interval of -3.4 to +12.6, and 0.62 times Pi's tokens per solved attempt. It is the first run large enough for the interval to exclude Sheru being 5 points behind. It is not a parity claim, which waits for tier 2c. One task, `torch-pipeline-parallelism`, is excluded for both: its test ran out of time under emulation twice, for both harnesses. The failures, read from the transcripts:
+
+- **Background processes are killed.** Sheru's `bash` kills a command's process group when the command ends, so `slow-job &` dies at once. On `query-optimize`, where Pi passed 3 of 3 and Sheru 1 of 3, this turned the model's check of its own answer into waiting until the task ran out of time. Sheru started background processes in 8 of the 30 tasks. Pi keeps them until a timeout or the end of the run. This is [ablation 002](../../evals/ablations/002-background-processes.md), to be measured on tasks other than 2b's (fairness rule 5).
+- **Running out of time** was the most common failure for both: Sheru 11 attempts, Pi 10, mostly on long builds and computations (`make-doom-for-mips`, `compile-compcert`, `install-windows-3.11`, `protein-assembly`).
+- **Context did not limit either harness.** No log of either shows a context error. Sheru's largest request was 183,481 tokens, on `path-tracing-reverse`, which it passed 3 of 3, against Haiku's window of 1,000,000. So 2b says nothing about compaction, as [proposal 01](../proposals/01-after-m3-baseline.md) expected.
+
 **Bridge chapters 6 to 9** were added during M3, after a reader found the packages hard to follow from chapter 5: they use Pydantic, streaming and `async` in ways no chapter had shown. The new chapters cover typed messages, streaming from real servers, async, and model profiles, and the planned chapters moved from 6-12 to 10-16. Chapter 10, on measuring an agent, followed at the user's request, so they are now 11-17. It explains benchmarks, builds a small bench with hidden tests and a bootstrap interval, and shows how Sheru's evals are run. Chapter 2 now introduces Pydantic from the start, and [`docs/codebase.md`](../codebase.md) maps the packages to the chapters, with recipes for adding a tool, a hook, a provider setting and a doctor check. Each new chapter ran once on `qwen-local`: it wrote and read back a file, and saved the conversation. Chapter 9's `check` passed all three checks there.
 
-Total spend so far: $0.11, plus about $0.001 of live checks.
+Total spend so far: about $5.1 as reported: $5.00 for 2b's counted attempts, plus the excluded `torch-pipeline-parallelism` attempts, $0.11 for 2a, and about $0.001 of live checks.
 
 **M2: done.** `sheru-coding` and `sheru-cli` exist, with chapter 5. All offline tests pass.
 

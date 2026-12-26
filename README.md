@@ -104,8 +104,9 @@ Each comparison uses the same model, tasks and limits for both harnesses, with [
 |---|---|---|---|
 | 13 local tasks × 3 attempts, Qwen on a laptop | 39 / 39 | 38 / 39 | 0.67 × Pi |
 | 8 Terminal-Bench tasks × 1, Claude Haiku 5.5 | 6 / 8 | 6 / 8 | 0.71 × Pi |
+| 29 Terminal-Bench tasks × 3, Claude Haiku 5.5 | 67 / 87 | 63 / 87 | 0.62 × Pi |
 
-These are early numbers. The local tasks are small, and eight Terminal-Bench tasks cannot tell two harnesses apart: the 95% interval for that difference is ±50 points. The larger run, 30 tasks × 3 attempts, comes next. The [reports](evals/reports) include every transcript and how each failure was classified.
+These are early numbers. The local tasks are small, and eight Terminal-Bench tasks cannot tell two harnesses apart. The larger run puts Sheru 4.6 points ahead, with a 95% interval from 3.4 behind to 12.6 ahead: about equal, with fewer tokens. That is one model on 29 tasks, so it is not a claim of parity, which waits for a final run on new tasks. It also found a weakness in Sheru, which kills background processes when a command ends, now [being measured](evals/ablations/002-background-processes.md). The [reports](evals/reports) include every transcript and how each failure was classified.
 
 ## Documentation
 

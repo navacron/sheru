@@ -1,6 +1,6 @@
 # Proposal 01: changes after the M3 baseline
 
-**Status:** A, B and C approved and built on 2026-12-25. B did not decide C: see the [roadmap](../specs/09-roadmap.md#status). D, the tier 2b spending limit, is asked for separately.
+**Status:** A, B and C approved and built on 2026-12-25. B did not decide C: see the [roadmap](../specs/09-roadmap.md#status). D, the tier 2b spending limit, was approved separately and run on 2026-12-25 and 26: see its outcome below.
 
 ## The goal, stated plainly
 
@@ -108,6 +108,13 @@ then: tier 2b on Haiku  →  M4
   - *Expected total:* 2b's tasks are larger, so allowing three times that gives about $3.
   - *Proposed limit:* $10, enforced by `run_paid.py`.
 - **Time:** about 6 to 10 hours at this machine's speed, under x86 emulation. It can run overnight; it uses no local model.
+
+**Outcome, 2026-12-26.** D was approved with a $10 limit and run: [report](../../evals/reports/2026-12-26-2b-haiku/summary.md).
+
+- **The estimate was low.** As the harnesses reported it, 2b cost $5.00, not $3. The runner's cautious estimate doubles reported cost, so it reached the $10 limit with 9 of round 3's 30 tasks left. The limit was raised to $15 with approval, and those 9 were run. It ended at $10.11.
+- **So was the time:** about 18 hours of running, not 6 to 10. Long tasks such as `make-doom-for-mips` and `install-windows-3.11` used their whole time limit in most attempts.
+- **One task was excluded for both:** `torch-pipeline-parallelism`, whose test ran out of time under emulation twice for both harnesses.
+- **Next time,** estimate from 2b's own cost per attempt, about $0.028 as reported, and expect a day.
 
 ## Small corrections found on the way
 

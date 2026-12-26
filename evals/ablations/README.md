@@ -41,3 +41,4 @@ Every number in a study comes from a report folder in [`../reports`](../reports)
 | # | Feature | Status | Decision |
 |---|---|---|---|
 | [001](001-image-input.md) | Image input in `read` and chat | Partly measured | On for models that accept images |
+| [002](002-background-processes.md) | Background processes outlive the command | Planned, from 2b | Not yet run |
