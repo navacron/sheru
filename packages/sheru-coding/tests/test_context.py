@@ -1,0 +1,148 @@
+"""The context manager: caps, elision and summaries, with a scripted model."""
+
+from pathlib import Path
+
+from sheru_agent import HistoryReplaced, Notice
+from sheru_ai import (
+    AssistantMessage,
+    ModelProfile,
+    ToolCall,
+    ToolResultMessage,
+    Usage,
+    UserMessage,
+)
+from sheru_ai.fake import FakeProvider, reply
+from sheru_coding import Budget, CodingAgent, ContextManager, elide, estimate
+from sheru_coding.context import SUMMARY_HEADER, recent_start
+
+LOCAL = ModelProfile(id="m", context_window=32_768, max_output_tokens=4_096)
+SMALL = ModelProfile(id="m", context_window=4_000, max_output_tokens=500)
+SUMMARY = "## Goal\nFix the bug\n## Done\nRead app.py"
+
+
+def turn(n: int, text_size: int = 4_000) -> list:
+    """One tool call and its large result."""
+    call = ToolCall(id=f"c{n}", name="read", arguments={"path": f"f{n}.py"})
+    asked = AssistantMessage(content=[call], stop_reason="tool_calls", model="m")
+    return [asked, ToolResultMessage(call_id=f"c{n}", tool_name="read", text="x\n" * text_size)]
+
+
+def conversation(turns: int, text_size: int = 4_000) -> list:
+    return [UserMessage(text="fix the bug"), *(m for n in range(turns) for m in turn(n, text_size))]
+
+
+def long_chat() -> list:
+    """Too long for SMALL even after elision: many turns, each with a modest result."""
+    return conversation(80, text_size=300)
+
+
+def test_the_budget_for_a_32k_local_model():
+    budget = Budget(32_768, 4_096)
+    assert (budget.reserve, budget.usable, budget.recent) == (4_096, 28_672, 9_557)
+    assert budget.result_chars == 28_672 // 8 * 4
+
+
+def test_the_estimate_trusts_the_last_reported_usage_then_counts_characters():
+    used = reply("ok")
+    used.usage = Usage(input_tokens=100, cache_read_tokens=900, output_tokens=10)
+    messages = [UserMessage(text="hi"), used, UserMessage(text="x" * 400)]
+    assert estimate(messages, fixed=50) == 1_010 + 100 + 4
+    assert estimate(messages, fixed=50, trust_usage=False) > 50
+
+
+def test_old_results_become_one_line_and_recent_ones_stay():
+    messages = conversation(6)
+    shorter = elide(messages, keep=3_000)
+    results = [m for m in shorter if isinstance(m, ToolResultMessage)]
+    assert results[0].text == "[read f0.py: 4001 lines elided]"
+    assert results[-1].text == messages[-1].text  # the newest is kept
+    assert len(shorter) == len(messages)  # every call still has its result
+
+
+def test_the_recent_part_never_starts_with_a_result():
+    messages = conversation(4)
+    for keep in range(0, 20_000, 500):
+        start = recent_start(messages, keep)
+        assert start < len(messages) and not isinstance(messages[start], ToolResultMessage)
+
+
+def test_the_newest_results_are_never_elided_however_large():
+    messages = conversation(3, text_size=50_000)
+    assert elide(messages, keep=1_000)[-1].text == messages[-1].text
+
+
+async def test_a_long_command_keeps_the_end_of_its_output():
+    manager = ContextManager(FakeProvider(), SMALL, fixed=100)
+    call = ToolCall(id="c", name="bash", arguments={"command": "make"})
+    output = await manager.after_tool(call, _output("start " * 2_000 + "ERROR at the end"))
+    assert output.text.endswith("ERROR at the end") and "characters cut" in output.text
+
+
+async def test_nothing_changes_while_the_conversation_fits():
+    manager = ContextManager(FakeProvider(), LOCAL, fixed=500)
+    messages = conversation(2)
+    assert await manager.before_request(messages) is messages
+
+
+async def test_too_long_means_elide_then_summarize():
+    provider = FakeProvider(reply(SUMMARY))
+    notes: list[str] = []
+    manager = ContextManager(provider, SMALL, fixed=100, notify=_collect(notes))
+    shorter = await manager.before_request(long_chat())
+    assert isinstance(shorter[0], UserMessage) and shorter[0].text.startswith(SUMMARY_HEADER)
+    assert SUMMARY in shorter[0].text
+    assert estimate(shorter, 100, trust_usage=False) < manager.budget.usable
+    assert "fix the bug" in provider.requests[0].messages[0].text  # the summarizer saw the goal
+    assert any("elided" in n for n in notes) and any("summarized" in n for n in notes)
+
+
+async def test_a_cut_off_summary_is_discarded():
+    provider = FakeProvider(reply("## Goal\nFix", stop_reason="length"))
+    manager = ContextManager(provider, SMALL, fixed=100)
+    shorter = await manager.before_request(long_chat())
+    assert not any(isinstance(m, UserMessage) and SUMMARY_HEADER in m.text for m in shorter)
+    assert len(shorter) == len(long_chat())  # elided, but nothing removed
+
+
+async def test_a_later_compaction_updates_the_earlier_summary():
+    provider = FakeProvider(reply(SUMMARY), reply(SUMMARY + "\nAnd more"))
+    manager = ContextManager(provider, SMALL, fixed=100)
+    first = await manager.before_request(long_chat())
+    second = await manager.before_request([*first, *long_chat()[1:]])
+    assert "# Earlier summary" in provider.requests[1].messages[0].text
+    assert "And more" in second[0].text
+
+
+async def test_summaries_can_be_turned_off():
+    manager = ContextManager(FakeProvider(), SMALL, fixed=100, summaries=False)
+    shorter = await manager.before_request(long_chat())
+    assert not isinstance(shorter[0], UserMessage) or SUMMARY_HEADER not in shorter[0].text
+
+
+async def test_the_agent_compacts_a_long_conversation_and_says_so(tmp_path: Path):
+    events: list = []
+
+    async def emit(event) -> None:
+        events.append(event)
+
+    provider = FakeProvider(reply(SUMMARY), reply("done"))
+    agent = CodingAgent(provider, SMALL, tmp_path, None, emit, system="Be brief.")
+    agent.messages = long_chat()  # as if earlier turns had happened
+    end = await agent.prompt("continue")
+    assert end.reason == "done"
+    assert any(isinstance(e, HistoryReplaced) for e in events)
+    assert any(isinstance(e, Notice) and "summarized" in e.text for e in events)
+    assert agent.messages[0].text.startswith(SUMMARY_HEADER)
+
+
+def _output(text: str):
+    from sheru_agent import ToolOutput
+
+    return ToolOutput(text=text)
+
+
+def _collect(notes: list[str]):
+    async def notify(text: str) -> None:
+        notes.append(text)
+
+    return notify

@@ -134,7 +134,7 @@ A hook changes what the loop does without touching it ([chapter 5](../chapters/0
 | `before_request(messages)` | before each request | compaction (M4) |
 | `on_overflow(messages)` | when the provider says the context is too long | emergency shortening |
 | `before_tool(call, tool)` | before each call runs; return a reason to refuse | permissions |
-| `after_tool(call, output)` | after each call that ran or was refused; return the output the model sees. Not called if the tool raised an exception | output caps |
+| `after_tool(call, output)` | after every call: one that ran, was refused, or raised an exception; return the output the model sees | output caps |
 | `queued_messages()` | after each turn | messages typed while the agent works |
 
 This one logs every call to a file:

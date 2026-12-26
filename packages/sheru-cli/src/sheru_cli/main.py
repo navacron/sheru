@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+from dataclasses import dataclass
 from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import Annotated, Any
@@ -13,8 +14,17 @@ import typer
 from rich.console import Console
 from rich.text import Text
 from sheru_agent import AgentEnd, AgentEvent, MessageAdded, TurnEnd
-from sheru_ai import AssistantMessage, ImageBlock, OpenAICompatProvider, ProviderError, Usage
-from sheru_coding import CodingAgent
+from sheru_ai import (
+    AssistantMessage,
+    ImageBlock,
+    OpenAICompatProvider,
+    ProviderError,
+    Usage,
+    UserMessage,
+)
+from sheru_coding import CodingAgent, is_trusted, trust
+from sheru_coding.sessions import MESSAGE, Recorder, SessionStore
+from sheru_coding.skills import fingerprint
 
 from . import attach
 from . import doctor as doctor_checks
@@ -22,15 +32,16 @@ from .config import ConfigError, Resolved, load_file, resolve, with_model
 from .render import ChatDisplay, Totals, clean, stderr_console
 
 EXIT_CODES = {"done": 0, "error": 1, "length": 3, "max_turns": 3, "cancelled": 130}
-SUBCOMMANDS = {"doctor", "models"}
+SUBCOMMANDS = {"doctor", "models", "sessions"}
 HELP = """\
 /help     show this
 /paste    attach the clipboard's image to your next message
 /usage    tokens and cost so far
+/tree     list your messages in this session; /tree N continues from before message N
 /quit     exit (or Ctrl+D)
 To attach an image file, drop it on the terminal, or write its full path or @path.
 Ctrl+C stops the current run. Press it again at an empty prompt to exit."""
-COMMANDS = {"/help", "/paste", "/usage", "/quit", "/exit"}
+COMMANDS = {"/help", "/paste", "/usage", "/tree", "/quit", "/exit"}
 
 ModelOption = Annotated[
     str | None, typer.Option("--model", "-m", help="provider/name, or a name on the local server")
@@ -38,11 +49,28 @@ ModelOption = Annotated[
 
 chat_app = typer.Typer(add_completion=False, rich_markup_mode=None)
 tools_app = typer.Typer(add_completion=False, rich_markup_mode=None, no_args_is_help=True)
+sessions_app = typer.Typer(
+    add_completion=False, rich_markup_mode=None, no_args_is_help=True, help="Manage sessions."
+)
+tools_app.add_typer(sessions_app, name="sessions")
 
 
 def keep_background() -> bool:
     """Ablation 002's switch: background jobs outlive the command that started them."""
     return os.environ.get("SHERU_KEEP_BACKGROUND") == "1"
+
+
+def skills_on(option: bool) -> bool:
+    return option and os.environ.get("SHERU_SKILLS") != "0"
+
+
+def notes_on(option: bool) -> bool:
+    return option or os.environ.get("SHERU_NOTES") == "1"
+
+
+def summaries() -> bool:
+    """Compaction's summarizing step, on unless SHERU_SUMMARIES=0. For ablations."""
+    return os.environ.get("SHERU_SUMMARIES") != "0"
 
 
 def setup(runner: asyncio.Runner, model: str | None) -> Resolved:
@@ -77,6 +105,19 @@ def chat(
     model: ModelOption = None,
     yolo: Annotated[bool, typer.Option("--yolo", help="Allow every action without asking")] = False,
     max_turns: Annotated[int, typer.Option("--max-turns", min=1)] = 200,
+    continue_latest: Annotated[
+        bool,
+        typer.Option("--continue", "-c", help="Continue the latest session in this folder"),
+    ] = False,
+    resume: Annotated[
+        str | None, typer.Option("--resume", "-r", help="Continue a session, by its id")
+    ] = None,
+    skills: Annotated[
+        bool, typer.Option("--skills/--no-skills", help="List skills in the prompt")
+    ] = True,
+    notes: Annotated[
+        bool, typer.Option("--notes", help="Keep project notes in .sheru/notes.md")
+    ] = False,
     show_version: Annotated[
         bool, typer.Option("--version", help="Print the version and exit")
     ] = False,
@@ -88,17 +129,75 @@ def chat(
     if json_mode and print_prompt is None:
         stderr_console().print("--json needs -p PROMPT")
         raise typer.Exit(2)
+    session = open_session(resume, continue_latest)
+    features = Features(skills_on(skills), notes_on(notes), trusted=is_trusted(Path.cwd()))
     with asyncio.Runner() as runner:
         resolved = setup(runner, model)
         if print_prompt == "-":  # keeps the prompt out of the process list
             print_prompt = sys.stdin.read()
         if print_prompt is not None:
-            raise typer.Exit(run_once(runner, resolved, print_prompt, json_mode, yolo, max_turns))
-        run_chat(runner, resolved, message, yolo, max_turns)
+            if features.skills and not features.trusted and fingerprint(Path.cwd()):
+                stderr_console().print(
+                    "This folder's own skills were not loaded: trust it first in a chat."
+                )
+            code = run_once(
+                runner, resolved, print_prompt, json_mode, yolo, max_turns, session, features
+            )
+            raise typer.Exit(code)
+        if features.skills and not features.trusted and fingerprint(Path.cwd()):
+            features = Features(features.skills, features.notes, trusted=ask_trust())
+        run_chat(runner, resolved, message, yolo, max_turns, session, features)
+
+
+@dataclass(frozen=True)
+class Features:
+    skills: bool
+    notes: bool
+    trusted: bool
+
+
+def ask_trust() -> bool:
+    """A project's skills are instructions someone else may have written: ask before loading."""
+    try:
+        answer = input(
+            "This folder has its own skills, in .sheru/skills. Read them first if you did not "
+            "write them. Trust this folder? [y/N] "
+        )
+    except EOFError:
+        return False
+    if answer.strip().lower() in ("y", "yes"):
+        trust(Path.cwd())
+        return True
+    return False
+
+
+def open_session(resume: str | None, continue_latest: bool) -> Recorder:
+    """The session to save to: a given one, the latest here, or a new one. Exits 2 if none."""
+    store = SessionStore()
+    if resume:
+        found = store.find(resume)
+        if found is None:
+            stderr_console().print(f"No single session starts with {clean(resume)}")
+            raise typer.Exit(2)
+        return Recorder(store, found.id)
+    if continue_latest:
+        found = store.latest(Path.cwd())
+        if found is None:
+            stderr_console().print("No session to continue in this folder")
+            raise typer.Exit(2)
+        return Recorder(store, found.id)
+    return Recorder(store, store.create(Path.cwd()))
 
 
 def run_once(
-    runner: asyncio.Runner, resolved: Resolved, prompt: str, json_mode: bool, yolo: bool, turns: int
+    runner: asyncio.Runner,
+    resolved: Resolved,
+    prompt: str,
+    json_mode: bool,
+    yolo: bool,
+    turns: int,
+    session: Recorder,
+    features: Features,
 ) -> int:
     """Print and JSON modes. No one can approve anything, so whatever would ask is denied."""
     assert resolved.model is not None
@@ -109,6 +208,7 @@ def run_once(
 
     async def emit(event: AgentEvent) -> None:
         nonlocal answer, turn_count, cost
+        await session.record(event)
         if isinstance(event, MessageAdded) and isinstance(event.message, AssistantMessage):
             answer = event.message.text
         if isinstance(event, TurnEnd):
@@ -137,7 +237,12 @@ def run_once(
         yolo=yolo,
         max_turns=turns,
         keep_background=keep_background(),
+        summaries=summaries(),
+        skills=features.skills,
+        trusted=features.trusted,
+        notes=features.notes,
     )
+    agent.messages = session.load()
     try:
         end = runner.run(agent.prompt(prompt))
     except KeyboardInterrupt:
@@ -165,27 +270,48 @@ def run_once(
 
 
 def run_chat(
-    runner: asyncio.Runner, resolved: Resolved, first: str | None, yolo: bool, turns: int
+    runner: asyncio.Runner,
+    resolved: Resolved,
+    first: str | None,
+    yolo: bool,
+    turns: int,
+    session: Recorder,
+    features: Features,
 ) -> None:
     assert resolved.model is not None
     console = Console(highlight=False)
     display = ChatDisplay(console, Totals(resolved.model), local=not resolved.paid)
+
+    async def emit(event: AgentEvent) -> None:
+        await session.record(event)
+        await display.emit(event)
+
     agent = CodingAgent(
         resolved.provider,
         resolved.model,
         Path.cwd(),
         display.approve,
-        display.emit,
+        emit,
         yolo=yolo,
         max_turns=turns,
         keep_background=keep_background(),
+        summaries=summaries(),
+        skills=features.skills,
+        trusted=features.trusted,
+        notes=features.notes,
     )
+    agent.messages = session.load()
     console.print(
         Text(
             f"Sheru · {resolved.label} · {Path.cwd()}. /help for commands, Ctrl+D to quit.",
             style="dim",
         )
     )
+    if agent.messages:
+        count = sum(isinstance(m, UserMessage) for m in agent.messages)
+        console.print(
+            Text(f"Continuing session {session.session_id}: {count} messages", style="dim")
+        )
     interrupted = False
     pending = first
     pasted: list[ImageBlock] = []
@@ -195,9 +321,11 @@ def run_chat(
         try:
             text = pending if pending is not None else input("\nyou> ")
         except EOFError:
+            say_resume(console, session)
             return
         except KeyboardInterrupt:
             if interrupted:
+                say_resume(console, session)
                 return
             console.print("\n(Press Ctrl+C again to exit)")
             interrupted = True
@@ -210,6 +338,9 @@ def run_chat(
         if text.split()[0] == "/paste":
             pasted += paste(console, resolved.model.image_input)
             continue
+        if text.split()[0] == "/tree":
+            tree(text, console, session, agent)
+            continue
         if is_command(text):
             if handle_command(text, console, display):
                 return
@@ -220,6 +351,41 @@ def run_chat(
             runner.run(agent.prompt(text, images))
         except KeyboardInterrupt:
             console.print(Text("\nStopped.", style="yellow"))
+
+
+def say_resume(console: Console, session: Recorder) -> None:
+    if session.store.head(session.session_id):
+        console.print(Text(f"\nContinue later with: sheru -r {session.session_id}", style="dim"))
+
+
+def tree(text: str, console: Console, session: Recorder, agent: CodingAgent) -> None:
+    """/tree lists your messages; /tree N continues from just before message N."""
+    prompts = [
+        (entry, message)
+        for entry in session.store.path(session.session_id)
+        if entry.kind == "message"
+        and isinstance(message := MESSAGE.validate_json(entry.data), UserMessage)
+    ]
+    words = text.split()
+    if len(words) == 1:
+        if not prompts:
+            console.print("No messages yet.")
+        for number, (_, message) in enumerate(prompts, 1):
+            console.print(f"{number:>3}. {clean(' '.join(message.text.split()))[:90]}")
+        return
+    if not words[1].isdigit() or not 1 <= int(words[1]) <= len(prompts):
+        console.print(f"Give a number from 1 to {len(prompts)}.")
+        return
+    entry, message = prompts[int(words[1]) - 1]
+    session.store.branch(session.session_id, entry.parent_id)
+    agent.messages = session.load()
+    console.print(
+        Text(
+            f"Continuing from before message {words[1]}. Your next message takes its place; "
+            "the old branch is kept.",
+            style="dim",
+        )
+    )
 
 
 def is_command(text: str) -> bool:
@@ -327,6 +493,50 @@ def models(model: ModelOption = None) -> None:
                     print(f"On {resolved.provider_name}: {resolved.provider_name}/{name}")
             except ProviderError as error:
                 stderr_console().print(f"{resolved.provider_name}: {error}")
+
+
+@sessions_app.command("list")
+def sessions_list(
+    everywhere: Annotated[bool, typer.Option("--all", help="Not only this folder")] = False,
+) -> None:
+    """List recent sessions, newest first."""
+    store = SessionStore()
+    found = store.list(None if everywhere else Path.cwd())
+    if not found:
+        print("No sessions" + ("" if everywhere else " in this folder"))
+    for info in found:
+        where = f"  {info.cwd}" if everywhere else ""
+        print(f"{info.id}  {info.created_at[:16].replace('T', ' ')}  {info.title or ''}{where}")
+
+
+@sessions_app.command("show")
+def sessions_show(session_id: str) -> None:
+    """Print a session's conversation."""
+    store = SessionStore()
+    info = store.find(session_id)
+    if info is None:
+        stderr_console().print(f"No single session starts with {clean(session_id)}")
+        raise typer.Exit(2)
+    for message in store.messages(info.id):
+        if isinstance(message, UserMessage):
+            print(f"you> {message.text}\n")
+        elif isinstance(message, AssistantMessage):
+            for call in message.tool_calls:
+                print(f"  [{call.name}] {json.dumps(call.arguments)[:120]}")
+            if message.text:
+                print(f"{message.text}\n")
+
+
+@sessions_app.command("delete")
+def sessions_delete(session_id: str) -> None:
+    """Delete a session and everything saved in it."""
+    store = SessionStore()
+    info = store.find(session_id)
+    if info is None:
+        stderr_console().print(f"No single session starts with {clean(session_id)}")
+        raise typer.Exit(2)
+    store.delete(info.id)
+    print(f"Deleted {info.id}")
 
 
 def main() -> None:

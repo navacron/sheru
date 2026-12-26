@@ -194,6 +194,29 @@ async def test_after_tool_changes_what_the_model_sees():
     assert bench.results[0].text == "did"
 
 
+async def test_after_tool_also_sees_a_tool_that_raised():
+    seen = []
+
+    class Log(Hooks):
+        async def after_tool(self, call, output):
+            seen.append(output.text)
+            return output
+
+    bench = Bench(reply(call("look", name="crash")), reply("ok"), hooks=[Log()])
+    await bench.run()
+    assert seen == ["RuntimeError: boom"] and bench.results[0].is_error
+
+
+async def test_a_hook_that_raises_becomes_an_error_result():
+    class Broken(Hooks):
+        async def after_tool(self, call, output):
+            raise ValueError("bug in the hook")
+
+    bench = Bench(reply(call("look")), reply("ok"), hooks=[Broken()])
+    await bench.run()
+    assert bench.results[0].text == "ValueError in Broken: bug in the hook"
+
+
 # Rule 4: replies that were cut off or refused
 
 

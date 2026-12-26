@@ -52,6 +52,20 @@ class TurnEnd(BaseModel):
     usage: Usage
 
 
+class Notice(BaseModel):
+    """Something a feature did that the user should know about, such as shortening the context."""
+
+    type: Literal["notice"] = "notice"
+    text: str
+
+
+class HistoryReplaced(BaseModel):
+    """A hook changed earlier messages, for example by compaction. `messages` is the new list."""
+
+    type: Literal["history_replaced"] = "history_replaced"
+    messages: list[Message]
+
+
 class AgentEnd(BaseModel):
     type: Literal["agent_end"] = "agent_end"
     reason: EndReason
@@ -67,5 +81,7 @@ AgentEvent = (
     | ToolUpdate
     | ToolEnd
     | TurnEnd
+    | Notice
+    | HistoryReplaced
     | AgentEnd
 )

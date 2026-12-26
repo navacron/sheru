@@ -219,7 +219,7 @@ async def loop_outline(messages, model, tools, hooks):
 
 1. **Every tool call gets exactly one result**, in the order the calls were made. Vendors reject transcripts that break this.
 2. **Order of execution.** If `is_sequential` is true for any call in a batch, the whole batch runs in order. Otherwise calls run in parallel.
-3. **Before a tool runs:** find the tool, check `parse_error`, validate arguments, then ask `before_tool`. Any failure becomes an error result.
+3. **Before a tool runs:** find the tool, check `parse_error`, validate arguments, then ask `before_tool`. Any failure becomes an error result. After it, every result, including a refusal or an exception the tool raised, passes through `after_tool`. A hook that raises turns the result into an error naming the hook.
 4. **Cut-off and refused replies.** If `stop_reason` is `length`, no tool call in that message runs. Each gets an error asking the model to send it again, shorter. If there were no calls, the run ends with reason `length`, not `done`. A `refusal` ends the run with reason `error`.
 5. **Overflow.** On `ContextOverflowError`, call `on_overflow` and retry once. A second overflow ends the run with reason `error`.
 6. **Cancellation** uses normal asyncio cancellation. Tools clean up child processes. Unanswered calls get a "cancelled" result so the session can continue.
