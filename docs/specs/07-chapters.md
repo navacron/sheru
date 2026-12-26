@@ -54,7 +54,7 @@ The path has four parts:
 - **Chapters 11 to 14: long work.** They make the agent last beyond one context window and one session.
 - **Chapters 15 to 17: extend and measure.**
 
-Chapters 6 to 9 build on each other, each starting from the previous chapter's code. Their `agent.py` grows to about 480 lines in chapter 9, because each keeps the earlier features rather than leaving them out: the point is to arrive at the packages' shape. Chapter 10's file is `bench.py`, not an agent: it runs chapter 9's agent as a command, the way Harbor runs Sheru, so it stays short.
+Chapters 6 to 9 build on each other, each starting from the previous chapter's code. Their `agent.py` grows to about 630 lines in chapter 9, because each keeps the earlier features rather than leaving them out: the point is to arrive at the packages' shape. Chapter 10's file is `bench.py`, not an agent: it runs chapter 9's agent as a command, the way Harbor runs Sheru, so it stays short. Chapters 11 to 14 build on each other the same way, starting from chapter 9's agent without its `check` command, which stays in chapter 9. Their `agent.py` grows from about 640 lines to about 1,050 in chapter 14; each README shows only what is new.
 
 ## Rules
 

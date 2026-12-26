@@ -155,4 +155,4 @@ PYTHONPATH=. uv run --group evals harbor run -p evals/local -k 3 -n 1 \
 
 Harbor needs Docker, and each task runs in its own container. The [evals README](../../evals/README.md) has the commands for Pi, for comparing, and for the paid tiers. [Spec 08](../../docs/specs/08-evals.md) has the rules: what is measured, how the tasks were chosen, and what a result can claim.
 
-Next: The context budget (planned). Until then, the [tour of the packages](../../docs/codebase.md) shows how chapters 1 to 10 fit together in the real code, and how to add a feature to it.
+Next: [The context budget](../11_context_budget/README.md). The [tour of the packages](../../docs/codebase.md) shows how chapters 1 to 10 fit together in the real code, and how to add a feature to it.
