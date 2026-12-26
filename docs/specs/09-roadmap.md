@@ -21,7 +21,7 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
 
 ## Status
 
-**M4: built, not yet measured.** On `main` since 2026-12-26: the context manager (result caps, elision, summaries; `SHERU_SUMMARIES=0` turns summaries off), sessions (`-c`, `-r ID`, `sheru sessions`, `/tree`), skills with folder trust (`--no-skills`), and notes, off by default (`--notes`). Also `/compact`, `/context`, `/model`, messages typed while the agent works, and a project `.sheru/config.toml` under folder trust. Left: a tier 1 task larger than the window and a killed-session task, the round of runs, and chapters 11-14.
+**M4: built, not yet measured.** On `main` since 2026-12-26: the context manager (result caps, elision, summaries; `SHERU_SUMMARIES=0` turns summaries off), sessions (`-c`, `-r ID`, `sheru sessions`, `/tree`), skills with folder trust (`--no-skills`), and notes, off by default (`--notes`). Also `/compact`, `/context`, `/model`, messages typed while the agent works, and a project `.sheru/config.toml` under folder trust. Done since: chapters 11-14; `field-reports`, a task larger than the window, and a killed-session mode, `run_resume.sh`. Left: the round of runs, now going. Round 1 showed that `field-reports` can be solved with `grep` and does not fill the window, so `helper-bugs` was added, in which context grows through 30 fixes, for [ablation 003b](../../evals/ablations/003-summaries.md#follow-up-003b-on-helper-bugs). With it, tier 1 has 16 tasks.
 
 **M3: done** (2026-12-26). The baseline exists, both exit criteria are met, and its open questions are answered below. [Proposal 01](../proposals/01-after-m3-baseline.md), approved on 2026-12-25, set its order:
 
