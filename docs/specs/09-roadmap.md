@@ -13,11 +13,15 @@ Packages and their chapters are built together. A chapter that is hard to explai
 
 **Records and outreach go with each milestone.** Every eval run adds a row to the [ledger](../../evals/ledger.md), and every feature that can be switched off gets an [ablation study](../../evals/ablations/README.md) with its token cost and effect on success. Posts and a video explain the work as it lands, with numbers taken only from those records ([plan](../outreach.md)): posts 1 and 2 after M3's chapters, post 3 and the video after the 2b report, post 4 at M5 and post 5 at M6.
 
+**From M4 on, build first and measure in rounds** (decided 2026-12-26). Benchmarks take hours, so a milestone is built against offline tests with the scripted model and a quick check of a few tasks on a local model. Its tier 1 run, any paid run and the ablations of its switchable features then run together, once the milestone works. Chapters follow the working code. Each feature still gets a switch, so it can be measured later, and each study is written before its runs. The fairness rules do not change.
+
 **Why measure at M3?** Before the optional features exist, a gap from Pi can only come from the prompt, the tools or the loop. Later it would be hard to tell what caused it.
 
 M2 uses a simple output cap. Until M4 there is no compaction, so a full context ends the run with a clear error.
 
 ## Status
+
+**M4: built, not yet measured.** On `main` since 2026-12-26: the context manager (result caps, elision, summaries; `SHERU_SUMMARIES=0` turns summaries off), sessions (`-c`, `-r ID`, `sheru sessions`, `/tree`), skills with folder trust (`--no-skills`), and notes, off by default (`--notes`). Left: `/compact`, `/context`, `/model`, messages typed while the agent works, a project `.sheru/config.toml`; then a tier 1 task larger than the window and a killed-session task, the round of runs, and chapters 11-14.
 
 **M3: in progress.** The baseline exists, and [proposal 01](../proposals/01-after-m3-baseline.md) was approved on 2026-12-25. Its order:
 
