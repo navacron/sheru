@@ -4,6 +4,9 @@
 # VARIABLE is set to 0 for "off" and 1 for "on". Both runs use the same commit and settings as
 # run_tier1.sh. Needs SHERU_BASE_URL_DOCKER (default http://host.docker.internal:8000/v1) and
 # MODEL (default qwen-local). ONLY=TASK runs one task, such as ONLY=helper-bugs.
+# ADVISOR=provider/name gives both settings that advisor, for VARIABLE=SHERU_ADVISOR (ablation
+# 004); its key comes from the host environment. LIMIT=USD stops before a run that could pass it,
+# counting what earlier runs reported, doubled (evals/spent.py).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 NAME=$1
@@ -13,14 +16,32 @@ URL=${SHERU_BASE_URL_DOCKER:-http://host.docker.internal:8000/v1}
 MODEL=${MODEL:-qwen-local}
 IMAGES=${IMAGES:-1}
 ONLY=${ONLY:-}
+ADVISOR=${ADVISOR:-}
+LIMIT=${LIMIT:-}
+extra=()
+if [ -n "$ADVISOR" ]; then
+  extra=(--ae SHERU_ADVISOR_MODEL="$ADVISOR" --ae SHERU_ADVISOR_CONFIRM=0)
+fi
+last=0
 export PYTHONPATH=.
 for round in $(seq 1 "$ROUNDS"); do
   for setting in off on; do
     value=$([ "$setting" = on ] && echo 1 || echo 0)
+    if [ -n "$LIMIT" ]; then
+      # The next run may cost as much as the dearest run so far.
+      spent=$(uv run evals/spent.py evals/jobs/ablation-"$NAME"-*)
+      if python3 -c "import sys; sys.exit(0 if $spent + $last > $LIMIT else 1)"; then
+        echo "Stopping before round $round $setting: \$$spent of \$$LIMIT spent (cautious)"
+        break 2
+      fi
+    fi
+    before=$(uv run evals/spent.py evals/jobs/ablation-"$NAME"-*)
     uv run --group evals harbor run -p evals/local ${ONLY:+-i "$ONLY"} -n 1 -q \
       -a evals.harbor_agent:SheruAgent -m "local/$MODEL" --ae SHERU_BASE_URL="$URL" \
-      --ae SHERU_IMAGE_INPUT="$IMAGES" --ae "$VARIABLE=$value" \
+      --ae SHERU_IMAGE_INPUT="$IMAGES" --ae "$VARIABLE=$value" ${extra[@]+"${extra[@]}"} \
       -o "evals/jobs/ablation-$NAME-$setting" --job-name "round-$round"
+    after=$(uv run evals/spent.py evals/jobs/ablation-"$NAME"-*)
+    last=$(python3 -c "print(max($last, $after - $before))")
   done
 done
 uv run evals/report.py --name "ablation-$NAME" --change "$VARIABLE=1 against 0" \

@@ -2,7 +2,7 @@
 
 Two features that belong together. A new user should get from `sheru` to a working chat without editing a file, with any of the usual ways of reaching a model. And a user who has two models, a cheap one that does the work and a capable one that costs more, should be able to use both in one session, the cheap one asking the capable one for advice when it needs it.
 
-Status: planned for M5 ([roadmap](09-roadmap.md)). Nothing here is built yet. Decided on 2026-12-26: the advisor is the hybrid approach M5 builds. Others, such as routing hard turns to the capable model, may follow once the advisor is measured.
+Status: built on 2026-12-26, on branch `m5-setup-advisor`; not yet measured ([roadmap](09-roadmap.md)). With an advisor configured, its prompt lines and tool definition add 138 tokens to every request (70 + 68, `o200k_base`); without one, nothing. Decided on 2026-12-26: the advisor is the hybrid approach M5 builds. Others, such as routing hard turns to the capable model, may follow once the advisor is measured.
 
 ## Ways to reach a model
 
@@ -106,7 +106,7 @@ class AdvisorArgs(BaseModel):
 - **Limited calls.** At most `max_calls` per message you send, 3 by default; after that the tool answers that the limit was reached, and the model continues alone. Anthropic's guidance finds most of the value in an early call, after the first look around, and a final call before declaring a hard task done.
 - **Cost is visible.** Advisor usage is counted apart from the working model's, priced at the advisor's rates, and shown in the footer, in `/context` and in the `--json` result, as subagent usage is ([05](05-subagents-and-mcp.md)).
 - **Only when configured.** With no `[advisor]`, the tool and its prompt lines are absent, so the fixed prompt is unchanged. With one, the tool description and a short instruction on when to call it are added, measured in tokens like every other fixed part. `SHERU_ADVISOR=0` turns it off, for ablations.
-- **Asked once.** When the working model is local and the advisor is not, the first call in a session asks you to confirm that the conversation may be sent to that provider. A `y` covers the session. Print mode has no one to ask, so there the advisor runs only if `[advisor]` sets `confirm = false`.
+- **Asked once.** When the advisor is with another provider than the working model, such as a local working model and a hosted advisor, the first call in a session asks you to confirm that the conversation may be sent there. A `y` covers the session; a `n` refuses every call. `confirm = true` or `false` in `[advisor]` overrides the default. Print mode has no one to ask, so there an advisor that would ask is left out, with a warning; evals set `SHERU_ADVISOR_CONFIRM=0`.
 - **Same prefix.** The advisor's system prompt and the start of its transcript stay the same between calls in a session, so its prompt cache keeps working.
 - **No nesting.** The advisor gets no tools, and subagents get no `advisor` tool in v1.
 

@@ -12,7 +12,9 @@ finished, as a crash would, and then `sheru -c` continues the saved session. Thi
 M4's second exit criterion: a killed session resumes. Tasks that finish in fewer calls are
 never killed; `metadata.interrupted` says which were.
 
-ANTHROPIC_API_KEY and SHERU_API_KEY are taken from the host environment.
+ANTHROPIC_API_KEY, SHERU_API_KEY, OPENROUTER_API_KEY and OPENAI_API_KEY are taken from the host
+environment. For an advisor (ablation 004): --ae SHERU_ADVISOR_MODEL=provider/name and
+--ae SHERU_ADVISOR_CONFIRM=0, since no one is there to confirm.
 """
 
 import asyncio
@@ -38,7 +40,8 @@ CONTINUE = (
     "Sheru was stopped in the middle of this task and has been restarted. Continue the task "
     "from where you left off."
 )
-KEY_NAMES = ("ANTHROPIC_API_KEY", "SHERU_API_KEY")
+# Passed into the container when set on the host: OpenRouter and OpenAI for an advisor there.
+KEY_NAMES = ("ANTHROPIC_API_KEY", "SHERU_API_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY")
 
 
 def commit() -> str:
@@ -159,6 +162,14 @@ class SheruAgent(BaseInstalledAgent):
             "turns": result["turns"],
             "interrupted": interrupted,
         }
+        advisor = result.get("advisor")
+        if advisor:
+            # Tokens above are the working model's. The cost is the whole spend, advisor
+            # included, since that is what an advisor trades for success (ablation 004).
+            context.metadata["advisor"] = advisor
+            extra = advisor["usage"].get("cost_usd")
+            if context.cost_usd is not None:
+                context.cost_usd = None if extra is None else context.cost_usd + extra
 
 
 def turn_totals(path: Path) -> dict:

@@ -20,6 +20,8 @@ This page is for when you have read the [chapters](../chapters/README.md) and wa
 | Sessions: saved as they happen, resumed, branched | [13](../chapters/13_sessions/README.md) | [`sheru_coding/sessions.py`](../packages/sheru-coding/src/sheru_coding/sessions.py) |
 | Skills, notes and folder trust | [14](../chapters/14_skills/README.md) | [`sheru_coding/skills.py`](../packages/sheru-coding/src/sheru_coding/skills.py) |
 | Typing while the agent works | — | [`sheru_cli/lines.py`](../packages/sheru-cli/src/sheru_cli/lines.py) |
+| The advisor: a second model as a tool | 15 (planned) | [`sheru_coding/advisor.py`](../packages/sheru-coding/src/sheru_coding/advisor.py) |
+| Setup, keys and sign-in | 15 (planned) | [`sheru_cli/first_run.py`](../packages/sheru-cli/src/sheru_cli/first_run.py), [`auth.py`](../packages/sheru-cli/src/sheru_cli/auth.py), [`signin.py`](../packages/sheru-cli/src/sheru_cli/signin.py) |
 
 ## Four layers
 

@@ -155,3 +155,19 @@ def test_auth_list_never_shows_a_key(monkeypatch):
     result = CliRunner().invoke(main.tools_app, ["auth", "list"])
     assert "openrouter: key set" in result.output and FAKE not in result.output
     assert first_run.KEY_VARIABLES["openrouter"] == "OPENROUTER_API_KEY"
+
+
+def test_input_ending_stops_setup_cleanly(config_file):
+    def ended(question):
+        raise EOFError
+
+    said = []
+    assert run_setup(Prompts(ask=ended, say=said.append)) is None
+    assert "Setup stopped" in said[-1] and not config_file.exists()
+
+
+def test_a_paid_check_needs_a_typed_yes(config_file):
+    checked = []
+    prompts, _ = answers("4", "2", "", "gpt-model", "n", "")  # Enter at "Check now?"
+    run_setup(prompts, check=checked.append)
+    assert checked == []

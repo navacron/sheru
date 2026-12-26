@@ -27,26 +27,26 @@
 
 Sheru has two halves:
 
-- **Chapters:** short, runnable lessons. Each adds one idea to an agent, starting from a loop with a single tool, until you could have written Sheru yourself. Ten of seventeen are written, including one on measuring an agent.
+- **Chapters:** short, runnable lessons. Each adds one idea to an agent, starting from a loop with a single tool, until you could have written Sheru yourself. Fourteen of eighteen are written, including one on measuring an agent.
 - **Packages:** the full agent, in four layers. It works with local models as well as hosted ones, asks before risky actions, and keeps its fixed prompt and tool definitions to about 510 tokens.
 
 Sheru is first a teaching project, then a useful tool. "Useful" has a measured meaning here: with the same model and tasks, it should solve about as many tasks as [Pi](https://github.com/earendil-works/pi), a mature coding agent, using no more tokens.
 
 ## Quick start
 
-You need [uv](https://docs.astral.sh/uv/) and a model: a local server such as Ollama, LM Studio or `mlx_lm.server`, or an Anthropic API key.
+You need [uv](https://docs.astral.sh/uv/) and a model: a local server such as Ollama, LM Studio or `mlx_lm.server`, or a key for OpenRouter, Anthropic or OpenAI.
 
 ```bash
 git clone https://github.com/navacron/sheru.git && cd sheru
 uv run pytest                                     # everything offline, no model needed
 
-export SHERU_BASE_URL=http://localhost:11434/v1   # your server; Ollama by default
+uv run sheru setup                                # choose a model; the first chat also asks
 uv run sheru doctor                               # can this model run an agent?
 uv run sheru                                      # chat in the current folder
 uv run sheru -p "explain main.py"                 # run once, print only the answer
 ```
 
-To use a hosted model, pass `--model anthropic/claude-haiku-5-5`. To work on another project, run Sheru from that folder with `uv run --project /path/to/sheru sheru`. Models and servers can be set in `~/.config/sheru/config.toml` ([format](docs/specs/06-cli.md#configuration)).
+Setup finds local servers by itself, and keeps keys in `~/.config/sheru/auth.json`, apart from the settings. Without setup, `SHERU_BASE_URL` names a local server, and `--model anthropic/claude-haiku-5-5` a hosted model. To work on another project, run Sheru from that folder with `uv run --project /path/to/sheru sheru`. Models and servers can be set in `~/.config/sheru/config.toml` ([format](docs/specs/06-cli.md#configuration)).
 
 **Images:** in a chat, drop a screenshot on the terminal or type `/paste`, and the model sees it. The agent's `read` tool also returns image files. Claude models accept images. For a local model, `sheru doctor` checks whether it can see them, and `image_input = true` turns them on.
 
@@ -59,8 +59,11 @@ To use a hosted model, pass `--model anthropic/claude-haiku-5-5`. To work on ano
 | **Permissions** | Read-only commands run freely. Anything else asks first, and `.git/` and `.sheru/` are protected. `--yolo` is for sandboxes |
 | **Local and hosted models** | Anthropic, and any OpenAI-compatible server. `sheru doctor` checks tool calling, context size, caching and image input |
 | **Images** | From `read`, dropped files and the clipboard, for models that accept them |
+| **Long work** | Results capped to the window, old results elided, then summarized; sessions resumed with `-c`, branched with `/tree`; skills and notes |
+| **Setup and keys** | `sheru setup` for a local server, OpenRouter (with browser sign-in), Anthropic or OpenAI. `sheru auth` manages keys |
+| **An advisor** | A stronger model the working model may ask for advice, such as a local Qwen advised by Claude. `--advisor provider/name`, or `[advisor]` in the config |
 
-**Coming next:** first-run setup for local, OpenRouter, Anthropic and OpenAI models, and a capable model the cheap one can ask for advice (milestone 5), then subagents and MCP (milestone 6). See the [roadmap](docs/specs/09-roadmap.md#status).
+**Coming next:** measuring the advisor (milestone 5), then subagents and MCP (milestone 6). See the [roadmap](docs/specs/09-roadmap.md#status).
 
 ## Learn by building
 
@@ -78,12 +81,16 @@ The chapters build an agent one idea at a time. Each is a single file that runs 
 | 8 | [Async](chapters/08_async/README.md) | Run calls together, stop cleanly, and answer every call |
 | 9 | [Know your model](chapters/09_models/README.md) | Write down what you know about a model, then measure it |
 | 10 | [Measuring an agent](chapters/10_evals/README.md) | Hidden tests, several attempts, and an interval decide, not a few tries by hand |
+| 11 | [The context budget](chapters/11_context_budget/README.md) | Count tokens, cap output, keep the prefix stable |
+| 12 | [Compaction](chapters/12_compaction/README.md) | Elide first, summarize second, never split a call from its result |
+| 13 | [Sessions](chapters/13_sessions/README.md) | An append-only tree gives resume, crash repair and branching |
+| 14 | [Skills and memory](chapters/14_skills/README.md) | List knowledge cheaply; load it when needed |
 
 <p align="center">
   <img src="chapters/01_loop/images/loop.svg" alt="The agent loop: the prompt goes to the model; if it asks for a tool, your code runs it and appends the result, then asks again; otherwise its text is the answer" width="640">
 </p>
 
-Chapters 1 to 5 build a usable agent. Chapters 6 to 9 give it the shape of the real code, so that the [tour of the packages](docs/codebase.md) makes sense, with recipes for adding a tool, a hook or a model setting. Chapter 10 shows how to measure an agent, with background on benchmarks and how Sheru's evals are run. Chapters 11 to 17 cover the context budget, compaction, sessions, skills, subagents, MCP and ablations. They are written with the milestones that build them.
+Chapters 1 to 5 build a usable agent. Chapters 6 to 9 give it the shape of the real code, so that the [tour of the packages](docs/codebase.md) makes sense, with recipes for adding a tool, a hook or a model setting. Chapter 10 shows how to measure an agent, with background on benchmarks and how Sheru's evals are run. Chapters 11 to 14 cover the context budget, compaction, sessions, skills and memory. Chapters 15 to 18, on two models working together, subagents, MCP and ablations, are written with the milestones that build them.
 
 ## How it is built
 

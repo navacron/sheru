@@ -38,6 +38,22 @@ KNOWN_MODELS: dict[str, dict[str, Any]] = {
         "cache_write_price": 0.125,
         "output_price": 0.50,
     },
+    # From the pricing page on 2026-12-26, for use as an advisor. Cache reads are 0.05 times
+    # the input price on these models.
+    "anthropic/claude-sonnet-5-5": {
+        "context_window": 1_000_000,
+        "input_price": 2.0,
+        "cache_read_price": 0.10,
+        "cache_write_price": 2.50,
+        "output_price": 10.0,
+    },
+    "anthropic/claude-opus-5-5": {
+        "context_window": 1_000_000,
+        "input_price": 4.0,
+        "cache_read_price": 0.20,
+        "cache_write_price": 5.0,
+        "output_price": 20.0,
+    },
 }
 
 
@@ -241,6 +257,8 @@ def advisor_settings(
             raise ConfigError(f"[advisor] {key} must be a whole number above 0")
     # Asking is the default when the conversation would go to another provider.
     confirm = table.get("confirm", resolved.provider_name != worker.provider_name)
+    if os.environ.get("SHERU_ADVISOR_CONFIRM") == "0":  # evals: no one is there to answer
+        confirm = False
     if not isinstance(confirm, bool):
         raise ConfigError("[advisor] confirm must be true or false")
     return AdvisorSettings(resolved, calls, output, confirm)

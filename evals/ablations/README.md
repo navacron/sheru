@@ -43,3 +43,4 @@ Every number in a study comes from a report folder in [`../reports`](../reports)
 | [001](001-image-input.md) | Image input in `read` and chat | Partly measured | On for models that accept images |
 | [002](002-background-processes.md) | Background processes outlive the command | Tier 1 done | No effect on qwen-local: it never started a background job. Undecided; needs the paid run |
 | [003](003-summaries.md) | Summaries when the context is full; 003b repeats it on `helper-bugs` | Planned, M4 | Not yet run |
+| [004](004-advisor.md) | An advisor for the working model | Planned, M5; needs a spending limit | Not yet run |

@@ -273,6 +273,16 @@ def run_setup(
     `check(model)` runs a short test of a model once it is saved; `choosing` passes test
     doubles to choose_model."""
     prompts = prompts or Prompts()
+    try:
+        return _setup(prompts, check, choosing)
+    except (EOFError, KeyboardInterrupt):
+        prompts.say("\nSetup stopped. Anything saved before this point is kept.")
+        return None
+
+
+def _setup(
+    prompts: Prompts, check: Callable[[str], bool] | None, choosing: dict[str, Any]
+) -> dict[str, Any] | None:
     path = config_path()
     config = load_file(path)
     prompts.say("Sheru setup. Settings go to config.toml and keys to auth.json, apart.")
@@ -306,9 +316,10 @@ def run_setup(
             if choice is None:
                 continue
             question = f"Check {choice.name} now with a few short requests?"
-            if choice.paid:
-                question += " It costs a little."
-            if prompts.ask(f"{question} [Y/n] ").strip().lower() in ("", "y", "yes"):
+            # Enter means yes only when it is free: a paid check needs a typed yes.
+            yes = ("y", "yes") if choice.paid else ("", "y", "yes")
+            question += " It costs a little. [y/N] " if choice.paid else " [Y/n] "
+            if prompts.ask(question).strip().lower() in yes:
                 if not check(choice.name):
                     prompts.say(f"The check failed. Then run: sheru doctor -m {choice.name}")
     prompts.say("Done. Run `sheru` to start, and `sheru setup` to change this.")
