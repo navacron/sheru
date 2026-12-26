@@ -1,0 +1,137 @@
+# 10. Setup, sign-in and the advisor
+
+Two features that belong together. A new user should get from `sheru` to a working chat without editing a file, with any of the usual ways of reaching a model. And a user who has two models, a cheap one that does the work and a capable one that costs more, should be able to use both in one session, the cheap one asking the capable one for advice when it needs it.
+
+Status: planned for M5 ([roadmap](09-roadmap.md)). Nothing here is built yet.
+
+## Ways to reach a model
+
+| Choice in setup | How Sheru reaches it | What is stored |
+|---|---|---|
+| **Local server** | `OpenAICompatProvider` at a found or typed address | The address |
+| **OpenRouter** | `OpenAICompatProvider` at `https://openrouter.ai/api/v1` | An API key: pasted, or made by signing in in the browser |
+| **Anthropic, API key** | `AnthropicProvider` | The key |
+| **Anthropic, Console sign-in** | `AnthropicProvider` with no key: the `anthropic` SDK finds the token that `ant auth login` stored | Nothing; the `ant` CLI keeps and renews the token |
+| **OpenAI, API key** | `OpenAICompatProvider` at `https://api.openai.com/v1` | The key |
+| **Claude Pro or Max subscription** | Not offered; see below | |
+| **ChatGPT or Codex subscription** | Not offered until OpenAI's terms allow it; see below | |
+
+**Local servers are found, not typed.** Setup tries the built-in presets (`ollama` at port 11434, `lmstudio` at 1234, `mlx` at 8080) and port 8000, which `llama-server` and vLLM use, with a 1-second timeout each. It lists the models each server reports from `/v1/models`. A server it cannot find can be typed in.
+
+**OpenRouter sign-in** uses OpenRouter's documented OAuth flow with PKCE: Sheru opens the browser, listens on a loopback port for the code, and exchanges it for an ordinary API key, which is stored like a pasted one. Pi does the same in `ai/src/auth/oauth/openrouter.ts`.
+
+**Anthropic Console sign-in** is Anthropic's own method for running code on your computer without a key ([Authentication](https://platform.claude.com/docs/en/manage-claude/authentication#sign-in-with-the-cli)). It bills the Console workspace you choose, like a key. Setup offers it when the `ant` command exists, and tells you to run `ant auth login` itself rather than doing it for you, so that Sheru never handles that token. If `ANTHROPIC_API_KEY` is set, the SDK uses the key instead.
+
+### Subscriptions
+
+**A Claude Pro or Max subscription is not offered.** Anthropic's Agent SDK documentation says: "Unless previously approved, Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products, including agents built on the Claude Agent SDK." Pi offers this sign-in by sending Claude Code's own OAuth client ID, stored in its source in base64, and Claude Code's scopes, so the server sees Claude Code. Sheru does not present itself as another product. If Anthropic approves a way for third-party tools to use subscriptions, this row changes.
+
+**A ChatGPT or Codex subscription is not offered yet.** OpenAI documents signing in with ChatGPT in its own Codex clients, and API keys for everything else. Pi signs in with the Codex CLI's client ID, which again presents Pi as another product. No OpenAI statement found on 2026-12-26 says whether a third-party tool may do this. Sheru adds it only with OpenAI's written permission, or a published policy, linked from here. This is your decision to make, not a technical one.
+
+## Where settings live
+
+Settings and secrets are kept apart, as Pi keeps `settings.json` apart from `auth.json`. A config file gets copied into dotfile repositories and pasted into bug reports; a key must not go with it.
+
+```toml
+# ~/.config/sheru/config.toml: no secrets
+model = "local/qwen-local"
+
+[providers.local]
+kind = "openai-compat"
+base_url = "http://localhost:8000/v1"
+
+[providers.openrouter]
+kind = "openai-compat"
+base_url = "https://openrouter.ai/api/v1"
+paid = true
+
+[advisor]
+model = "anthropic/claude-opus-5-5"
+max_calls = 3                # per message you send
+max_output_tokens = 1500
+```
+
+```json
+// ~/.config/sheru/auth.json: mode 0600, in a folder of mode 0700
+{
+  "openrouter": {"type": "api_key", "key": "sk-or-..."},
+  "anthropic": {"type": "api_key", "key": "$ANTHROPIC_API_KEY"},
+  "openai": {"type": "api_key", "key": "!security find-generic-password -ws sheru-openai"}
+}
+```
+
+- **A key is stored three ways,** as in Pi's `resolve-config-value.ts`: the key itself, `$NAME` for an environment variable, or `!command`, whose output is the key, for the macOS keychain or a password manager. Setup asks which. It suggests the keychain on macOS and writes the key itself only if you choose that.
+- **Order:** an environment variable named in the provider's `api_key_env` comes first, then `auth.json`. So the evals, which pass keys by environment, work as before.
+- **Writes are safe:** to a temporary file in the same folder, then renamed, with the mode set at creation. Sheru refuses to read `auth.json` if other users can read it, and says how to fix it, as `ssh` does.
+- **Never shown:** keys stay out of sessions, logs, errors, `--json` events and `doctor` output. `sheru auth list` shows each provider with `key set`, `from $NAME`, `from a command` or `signed in`, and never shows any part of a key.
+- **The project file cannot touch any of this.** `.sheru/config.toml` still may not set providers, keys or `[advisor]`: a repository must not be able to send your conversation to a model of its choosing.
+
+## First run
+
+`sheru` with no user config, in a terminal, starts setup. `sheru setup` starts it again later. Print and JSON modes never start it: with nothing configured they exit with code 2 and a message naming `sheru setup` and the environment variables. Evals therefore never see it.
+
+1. **Where is your model?** Local server, OpenRouter, Anthropic, OpenAI. Each line says what it costs: `local, free`, `paid per token`.
+2. **Sign in or paste a key,** for paid choices, and choose how to store it.
+3. **Choose a model** from the list the provider reports. For a local model, Sheru asks for the context window when the server does not report it.
+4. **Check it** with `sheru doctor`'s first three checks. A paid provider is checked only after you agree, since checking costs a little.
+5. **Add an advisor?** Optional, and explained in one paragraph: what it is, that it costs the advisor model's price per call, and that it reads the conversation, including the files read. Choosing one repeats steps 1 to 4 for the advisor.
+6. **Write** `config.toml` and `auth.json`, and print both paths.
+
+In chat, `/login PROVIDER` and `/logout PROVIDER` change `auth.json`, and `/advisor` shows the advisor, turns it on or off for this session, or changes its model. `sheru setup` never deletes an existing config without asking: it shows what it would change.
+
+## The advisor
+
+A second model, offered to the working model as a tool. The working model decides when to call it, as with any tool. This is the idea behind Anthropic's [advisor tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool), which pairs a cheaper "executor" with a more capable "advisor". Anthropic's version runs on its servers and works only between Claude models. Sheru's runs in the client, so any pair works: a local Qwen doing the work and Claude or a model on OpenRouter advising, or Haiku advised by Opus.
+
+```python
+class AdvisorArgs(BaseModel):
+    """Arguments of the `advisor` tool."""
+
+    question: str = Field(
+        "",
+        description="What you want advice on. Optional: the advisor sees the whole conversation.",
+    )
+```
+
+**What happens on a call:**
+
+1. Sheru renders the conversation as a transcript, with the same `transcript()` that compaction uses ([04](04-coding.md#context)): the task, every tool call and result, and the model's text so far. Thinking is left out. If it does not fit the advisor's window, the oldest results are elided first, as compaction does.
+2. It sends one request to the advisor model: a short fixed system prompt, the transcript, and the question. No tools, so the advisor can only advise; it cannot act.
+3. The answer, capped at `max_output_tokens`, is the tool's result. The working model goes on.
+
+**Rules:**
+
+- **Limited calls.** At most `max_calls` per message you send, 3 by default; after that the tool answers that the limit was reached, and the model continues alone. Anthropic's guidance finds most of the value in an early call, after the first look around, and a final call before declaring a hard task done.
+- **Cost is visible.** Advisor usage is counted apart from the working model's, priced at the advisor's rates, and shown in the footer, in `/context` and in the `--json` result, as subagent usage is ([05](05-subagents-and-mcp.md)).
+- **Only when configured.** With no `[advisor]`, the tool and its prompt lines are absent, so the fixed prompt is unchanged. With one, the tool description and a short instruction on when to call it are added, measured in tokens like every other fixed part. `SHERU_ADVISOR=0` turns it off, for ablations.
+- **Asked once.** When the working model is local and the advisor is not, the first call in a session asks you to confirm that the conversation may be sent to that provider. A `y` covers the session. Print mode has no one to ask, so there the advisor runs only if `[advisor]` sets `confirm = false`.
+- **Same prefix.** The advisor's system prompt and the start of its transcript stay the same between calls in a session, so its prompt cache keeps working.
+- **No nesting.** The advisor gets no tools, and subagents get no `advisor` tool in v1.
+
+**Anthropic's server-side version** (`advisor_20260301`, in beta) may be used later, when both models are Claude models and form a valid pair: it saves a round trip, and Anthropic tunes when the model calls it. It is a switch to measure, not the default: some pairs return the advice encrypted, so Sheru could not show or count it, and the client-side tool is the one the chapter teaches.
+
+### How it fits with subagents
+
+The advisor is a narrow form of the subagent in [05](05-subagents-and-mcp.md): another model call with its own context, whose answer comes back as one tool result. It differs in three ways: it reads the parent's conversation instead of starting empty, it has no tools, and it uses a different model. Building it first gives M6's `task` tool the parts it needs: a second provider in one session, usage counted per model, and a capped answer.
+
+## Measuring it
+
+The advisor is a cost traded for success, so it gets an ablation before it is recommended ([08](08-evals.md)):
+
+- **004a, local working model:** tier 1, `qwen-local` alone against `qwen-local` with an advisor. The advisor is paid, so this run needs your approval of a spending limit, with an estimate first.
+- **004b, hosted:** Haiku alone against Haiku with an Opus advisor, on the tier 2b tasks, also paid. Pi has no advisor, so this is reported as a Sheru setting, never as part of the parity comparison, which runs one model for both harnesses.
+- **Reported:** success, tokens of each model, total cost, calls per attempt, and from transcripts, when the model called the advisor and whether it followed the advice.
+
+## Acceptance tests
+
+- With no config, chat mode starts setup and print mode exits with code 2 and names `sheru setup`.
+- Setup finds a fake local server on a preset port and lists its models.
+- `auth.json` is written with mode 0600, never readable by others for an instant, and refused if its mode is wider.
+- A key given as `$NAME` or `!command` is resolved when used and never written out resolved.
+- No key appears in sessions, logs, `--json` events, errors or `sheru auth list`, checked with a known fake key.
+- An environment variable wins over `auth.json`.
+- A project `.sheru/config.toml` that sets `[advisor]` or a key is refused with a warning.
+- With an advisor, a scripted working model's `advisor` call sends the transcript to the advisor provider with no tools, and the capped answer comes back as the result.
+- The fourth call in one message is refused without a request to the advisor.
+- Advisor usage is reported apart from the working model's.
+- With no `[advisor]`, or with `SHERU_ADVISOR=0`, requests are byte-identical to today's.

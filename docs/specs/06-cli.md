@@ -75,7 +75,9 @@ max_output_tokens = 4096
 max_parallel_requests = 1
 ```
 
-Order of precedence: command options, environment variables, project file (`.sheru/config.toml`), user file, defaults. The project file is read only in trusted folders and cannot set provider addresses, key names or permissions. Otherwise a repository could send your key to another server. It may set only `model` and, under `[models."provider/name"]`, `context_window`, `max_output_tokens`, `max_parallel_requests`, `image_input` and `extra_body`; not prices, so it cannot hide what a run costs. Other keys are ignored with a warning.
+Setup, sign-in, `auth.json` and `[advisor]` are in [10](10-setup-and-advisor.md). Keys are never in this file.
+
+Order of precedence: command options, environment variables, project file (`.sheru/config.toml`), user file, defaults. The project file is read only in trusted folders and cannot set provider addresses, key names, the advisor or permissions. Otherwise a repository could send your key to another server. It may set only `model` and, under `[models."provider/name"]`, `context_window`, `max_output_tokens`, `max_parallel_requests`, `image_input` and `extra_body`; not prices, so it cannot hide what a run costs. Other keys are ignored with a warning.
 
 Folder trust covers the project's skills (`.sheru/skills`) and this file together. A chat asks once; print mode never asks, and loads neither until the folder is trusted. Trust ends when any of those files changes. Trusted folders are listed, with a hash of those files, in `~/.config/sheru/trusted.json`.
 

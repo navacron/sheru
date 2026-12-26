@@ -82,6 +82,7 @@ Python 3.12+, uv, asyncio, Pydantic, Typer, Rich, SQLite (standard library), the
 | Token-efficient like Pi | [04: Token budget](04-coding.md#token-budget), [04: Context](04-coding.md#context) |
 | Competitive on coding benchmarks | [08 Evals](08-evals.md) |
 | Subagents and MCP | [05](05-subagents-and-mcp.md) |
+| First-run setup, keys and sign-in; a cheap and a capable model together | [10](10-setup-and-advisor.md) |
 | Sessions, skills, memory, permissions | [04](04-coding.md) |
 | Suggested technology stack | Technology above |
 

@@ -52,6 +52,9 @@ TypeScript coding agent, MIT. Studied at `b4e3aa9` (2026-12-25, version 1.11.0),
 | `coding-agent/src/core/skills.ts`, `session-manager.ts` | Skill listing, session tree | [04](specs/04-coding.md) |
 | `coding-agent/docs/mcp.md` | Ways to expose MCP tools cheaply | [05](specs/05-subagents-and-mcp.md) |
 | `coding-agent/examples/extensions/subagent/` | Subagents as an extension | [05](specs/05-subagents-and-mcp.md) |
+| `coding-agent/src/core/auth-storage.ts`, `resolve-config-value.ts` | `auth.json` at mode 0600; keys as values, `$NAME` or `!command` | [10](specs/10-setup-and-advisor.md) |
+| `ai/src/auth/oauth/openrouter.ts` | OpenRouter sign-in with PKCE, which returns an API key | [10](specs/10-setup-and-advisor.md) |
+| `ai/src/auth/oauth/anthropic.ts`, `openai-codex.ts` | Subscription sign-in with other products' client IDs: not copied, see [10](specs/10-setup-and-advisor.md#subscriptions) | [10](specs/10-setup-and-advisor.md) |
 
 ## Supporting repositories
 

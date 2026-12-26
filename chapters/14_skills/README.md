@@ -145,4 +145,4 @@ Writing anything in `.sheru/` asks in production, notes included, because files 
 
 Notes are off by default in Sheru, until an ablation shows they help: `--notes` or `SHERU_NOTES=1` turns them on. `--no-skills` or `SHERU_SKILLS=0` turns skills off, for ablations.
 
-Next: subagents, in M5. A fresh context is the feature.
+Next: two models, in M5. A capable model can be a tool the cheap one calls.

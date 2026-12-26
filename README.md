@@ -60,7 +60,7 @@ To use a hosted model, pass `--model anthropic/claude-haiku-5-5`. To work on ano
 | **Local and hosted models** | Anthropic, and any OpenAI-compatible server. `sheru doctor` checks tool calling, context size, caching and image input |
 | **Images** | From `read`, dropped files and the clipboard, for models that accept them |
 
-**Coming next:** compaction, sessions and project settings (milestone 4), then subagents and MCP (milestone 5). See the [roadmap](docs/specs/09-roadmap.md#status).
+**Coming next:** first-run setup for local, OpenRouter, Anthropic and OpenAI models, and a capable model the cheap one can ask for advice (milestone 5), then subagents and MCP (milestone 6). See the [roadmap](docs/specs/09-roadmap.md#status).
 
 ## Learn by building
 
@@ -117,6 +117,7 @@ These are early numbers. The local tasks are small, and eight Terminal-Bench tas
 | [sheru-agent](docs/specs/03-agent.md) | The loop, events and hooks |
 | [sheru-coding](docs/specs/04-coding.md) | Tools, permissions, context, sessions, skills, memory |
 | [Subagents and MCP](docs/specs/05-subagents-and-mcp.md) | Delegation and external tools at low token cost |
+| [Setup and advisor](docs/specs/10-setup-and-advisor.md) | First run, keys and sign-in; a cheap and a capable model together |
 | [sheru-cli](docs/specs/06-cli.md) | Commands, configuration, output modes |
 | [Tour of the packages](docs/codebase.md) | How the chapters map to the code, and how to add a feature |
 | [Ledger](evals/ledger.md) and [ablations](evals/ablations/README.md) | Every eval run in one table, and what each feature costs and changes |

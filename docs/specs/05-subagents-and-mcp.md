@@ -4,7 +4,7 @@ Both features can fill the context they are meant to extend. Each therefore uses
 
 ## Subagents
 
-A subagent is another call to `run_agent` with an empty history. The benefit is isolation: a child can read thirty files, and the parent receives one paragraph.
+A subagent is another call to `run_agent` with an empty history. The [advisor](10-setup-and-advisor.md#the-advisor), built first in M5, is a narrow form of one: it reads the parent's conversation, has no tools and uses another model. The benefit is isolation: a child can read thirty files, and the parent receives one paragraph.
 
 ```python
 from typing import Literal

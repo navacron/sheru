@@ -8,10 +8,11 @@ Packages and their chapters are built together. A chapter that is hard to explai
 | **M2. Usable agent** | Core tools, permissions, basic chat, print and JSON modes, `doctor` | 5 | Sheru can make a small real change to its own repo. Fixed prompt is at most 1,500 tokens |
 | **M3. Baseline** | Tier 1 tasks, Harbor adapter, first comparison with Pi (2a, then 2b if approved). Bridge chapters from chapter 5 to the packages, and a chapter on measuring | 6-10 | A report exists with success and tokens for both. After chapter 9, each package file maps to a chapter |
 | **M4. Long work** | Context manager, sessions, skills, notes | 11-14 | A task larger than the context window finishes, and a killed session resumes |
-| **M5. Extension** | Subagents, MCP, ablations | 15-16 | Startup cost is the same with 5 or 100 MCP tools. Default settings follow ablation results |
-| **M6. Proof** | Tuning, tier 2c, documentation | 17 | A parity report is published, whatever it shows |
+| **M5. Setup and advisor** | First-run setup, sign-in and `auth.json`; a second model as an `advisor` tool ([10](10-setup-and-advisor.md)) | 15 | A new user reaches a working chat on a local server, OpenRouter, Anthropic and OpenAI without editing a file. Ablation 004a has run |
+| **M6. Extension** | Subagents, MCP, ablations | 16-17 | Startup cost is the same with 5 or 100 MCP tools. Default settings follow ablation results |
+| **M7. Proof** | Tuning, tier 2c, documentation | 18 | A parity report is published, whatever it shows |
 
-**Records and outreach go with each milestone.** Every eval run adds a row to the [ledger](../../evals/ledger.md), and every feature that can be switched off gets an [ablation study](../../evals/ablations/README.md) with its token cost and effect on success. Posts and a video explain the work as it lands, with numbers taken only from those records ([plan](../outreach.md)): posts 1 and 2 after M3's chapters, post 3 and the video after the 2b report, post 4 at M5 and post 5 at M6.
+**Records and outreach go with each milestone.** Every eval run adds a row to the [ledger](../../evals/ledger.md), and every feature that can be switched off gets an [ablation study](../../evals/ablations/README.md) with its token cost and effect on success. Posts and a video explain the work as it lands, with numbers taken only from those records ([plan](../outreach.md)): posts 1 and 2 after M3's chapters, post 3 and the video after the 2b report, post 4 at M6 and post 5 at M7.
 
 **From M4 on, build first and measure in rounds** (decided 2026-12-26). Benchmarks take hours, so a milestone is built against offline tests with the scripted model and a quick check of a few tasks on a local model. Its tier 1 run, any paid run and the ablations of its switchable features then run together, once the milestone works. Chapters follow the working code. Each feature still gets a switch, so it can be measured later, and each study is written before its runs. The fairness rules do not change.
 
@@ -22,6 +23,8 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
 ## Status
 
 **M4: built, not yet measured.** On `main` since 2026-12-26: the context manager (result caps, elision, summaries; `SHERU_SUMMARIES=0` turns summaries off), sessions (`-c`, `-r ID`, `sheru sessions`, `/tree`), skills with folder trust (`--no-skills`), and notes, off by default (`--notes`). Also `/compact`, `/context`, `/model`, messages typed while the agent works, and a project `.sheru/config.toml` under folder trust. Done since: chapters 11-14; `field-reports`, a task larger than the window, and a killed-session mode, `run_resume.sh`. Left: the round of runs, now going. Round 1 showed that `field-reports` can be solved with `grep` and does not fill the window, so `helper-bugs` was added, in which context grows through 30 fixes, for [ablation 003b](../../evals/ablations/003-summaries.md#follow-up-003b-on-helper-bugs). With it, tier 1 has 16 tasks.
+
+**M5: planned** (2026-12-26). [Spec 10](10-setup-and-advisor.md): first-run setup for a local server, OpenRouter, Anthropic and OpenAI; keys in `auth.json`, apart from the config; and an `advisor` tool, a capable second model that the working model calls for advice. The advisor was moved ahead of subagents, the M5 of the first plan, at your request: it needs a second provider in one session and usage counted per model, which subagents need too. Claude subscriptions are not offered, because Anthropic does not allow third-party products to offer claude.ai login without approval. ChatGPT and Codex subscriptions wait for your decision, once OpenAI's terms say whether they are allowed. Built in its own worktree, after M4's round is written up and merged.
 
 **M3: done** (2026-12-26). The baseline exists, both exit criteria are met, and its open questions are answered below. [Proposal 01](../proposals/01-after-m3-baseline.md), approved on 2026-12-25, set its order:
 
@@ -68,7 +71,8 @@ Total spend so far: about $5.1 as reported: $5.00 for 2b's counted attempts, plu
 | Project `.sheru/config.toml` and folder trust | M4 |
 | Skills and notes, with their `--no-*` options | M4 |
 | `/model`, and messages typed while the agent works | M4 |
-| Subagents, MCP, `sheru mcp list` | M5 |
+| First-run setup, sign-in, `auth.json`, the advisor | M5 |
+| Subagents, MCP, `sheru mcp list` | M6 |
 | Streamed Markdown. Answers stream as plain text for now | When it is needed |
 
 **Choices made while building M2:**
@@ -97,7 +101,9 @@ Total spend so far: about $5.1 as reported: $5.00 for 2b's counted attempts, plu
 | Which hosted model for tier 2? Cheaper models allow more attempts | Claude Haiku 5.5, chosen before M3 |
 | Do benchmark images run acceptably on an ARM Mac? | M3, with 2a. Yes, under emulation: the 10 tasks took about 20 minutes, with both harnesses running at once. Two QEMU tasks failed setup for both, because a Debian mirror returned 404s |
 | Is one replacement per `edit` call enough, or are several better? | M3: enough, decided 2026-12-26 from transcripts. Pi's `edit` takes a list, `edits[]`: in 2b its 30 calls carried 76 replacements. Sheru's models send several `edit` calls in one reply instead: Haiku's 19 replies with edits carried 29, and Qwen's 120 in 198 tier 1 attempts carried up to 20 each. A list would save no turns. Only 8 times in those 198 did Qwen follow one edit with another to the same file a turn later. Sheru's 2 failed edits in 2b were both its stale-file check, after a `bash` script had rewritten the file: the check doing its job |
-| Should `task` be on by default? | M5 |
+| Should `task` be on by default? | M6 |
+| May Sheru sign in with a ChatGPT or Codex subscription? Needs OpenAI's written terms, not a technical answer | M5, your decision |
+| Is the advisor worth its cost for a local working model? | M5, ablation 004a |
 | Should `after_tool` hooks run when a tool raises an exception? Found while writing [the tour](../codebase.md) | M4: yes, decided 2026-12-26. Every result passes through them, so a log or the context budget misses nothing |
 
 ## Your review

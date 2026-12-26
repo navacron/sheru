@@ -21,7 +21,7 @@ Each chapter is one file you can read from top to bottom. It adds one idea to th
 
 **Chapters 1 to 5** build a usable agent. **Chapters 6 to 9** give it the shape of the real code, so that afterwards the [tour of the packages](../docs/codebase.md) makes sense, and you can add features to Sheru itself. **Chapter 10** shows how to tell whether a change helped: what a benchmark is, a small bench to run chapter 9's agent on, and how Sheru's own evals are run. No Python beyond the basics is assumed: Pydantic is introduced in chapter 2 and `async` in chapter 8.
 
-**Chapters 11 to 14** make the agent last beyond one context window and one session, each starting from the chapter before. Chapters 15 to 17, on subagents, MCP and ablations, are [planned](../docs/specs/07-chapters.md#the-path).
+**Chapters 11 to 14** make the agent last beyond one context window and one session, each starting from the chapter before. Chapters 15 to 18, on two models working together, subagents, MCP and ablations, are [planned](../docs/specs/07-chapters.md#the-path).
 
 > **Safety.** Chapters 1 to 4 run commands written by a model, without asking you. They start in an empty temporary folder, but that does not confine them. From chapter 5 on, the agent asks before risky actions, and works in the folder you start it from. Chapters 6 to 9 and 11 to 14 also save the conversation there, in `.chapterN.jsonl`. Chapter 10's bench runs chapter 9's agent without asking, in a temporary copy of each task.
 
