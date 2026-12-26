@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import subprocess
 import sys
 from importlib.metadata import version as package_version
@@ -37,6 +38,11 @@ ModelOption = Annotated[
 
 chat_app = typer.Typer(add_completion=False, rich_markup_mode=None)
 tools_app = typer.Typer(add_completion=False, rich_markup_mode=None, no_args_is_help=True)
+
+
+def keep_background() -> bool:
+    """Ablation 002's switch: background jobs outlive the command that started them."""
+    return os.environ.get("SHERU_KEEP_BACKGROUND") == "1"
 
 
 def setup(runner: asyncio.Runner, model: str | None) -> Resolved:
@@ -123,7 +129,14 @@ def run_once(
             print(event.model_dump_json(), flush=True)
 
     agent = CodingAgent(
-        resolved.provider, resolved.model, Path.cwd(), None, emit, yolo=yolo, max_turns=turns
+        resolved.provider,
+        resolved.model,
+        Path.cwd(),
+        None,
+        emit,
+        yolo=yolo,
+        max_turns=turns,
+        keep_background=keep_background(),
     )
     try:
         end = runner.run(agent.prompt(prompt))
@@ -165,6 +178,7 @@ def run_chat(
         display.emit,
         yolo=yolo,
         max_turns=turns,
+        keep_background=keep_background(),
     )
     console.print(
         Text(

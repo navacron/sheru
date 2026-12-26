@@ -7,14 +7,21 @@ from pathlib import Path
 import pytest
 from sheru_agent import ToolContext
 from sheru_coding import shell_tool
+from sheru_coding.shell import stop_background
 
 
-async def run(cwd: Path, command: str, seconds: int = 120, updates: list | None = None):
+async def run(
+    cwd: Path,
+    command: str,
+    seconds: int = 120,
+    updates: list | None = None,
+    keep_background: bool = False,
+):
     async def on_update(text: str) -> None:
         if updates is not None:
             updates.append(text)
 
-    tool = shell_tool()
+    tool = shell_tool(keep_background=keep_background)
     args = {"command": command, "timeout": seconds}
     return await tool.run(args, ToolContext(cwd=cwd, call_id="c", on_update=on_update))
 
@@ -57,4 +64,48 @@ async def test_cancel_stops_the_command(tmp_path):
     with pytest.raises(asyncio.CancelledError):
         await task
     await asyncio.sleep(1.2)
+    assert not marker.exists()
+
+
+async def test_by_default_background_jobs_end_with_the_command(tmp_path):
+    marker = tmp_path / "survived"
+    out = await run(tmp_path, f"(sleep 0.5; touch {marker}) > /dev/null 2>&1 &")
+    assert "[exit code 0]" in out.text
+    await asyncio.sleep(1)
+    assert not marker.exists()
+
+
+async def test_kept_background_jobs_outlive_the_command(tmp_path):
+    marker = tmp_path / "survived"
+    out = await run(
+        tmp_path, f"(sleep 0.5; touch {marker}) > /dev/null 2>&1 &", keep_background=True
+    )
+    assert "[exit code 0]" in out.text
+    await asyncio.sleep(1)
+    assert marker.exists()
+
+
+async def test_a_kept_job_holding_the_output_does_not_hang_the_command(tmp_path):
+    loop = asyncio.get_running_loop()
+    start = loop.time()
+    out = await run(tmp_path, "echo started; sleep 30 &", seconds=10, keep_background=True)
+    assert "started" in out.text and "[exit code 0]" in out.text
+    assert loop.time() - start < 5
+    stop_background()
+
+
+async def test_kept_jobs_are_stopped_when_sheru_exits(tmp_path):
+    marker = tmp_path / "survived"
+    await run(tmp_path, f"(sleep 0.5; touch {marker}) > /dev/null 2>&1 &", keep_background=True)
+    stop_background()  # registered with atexit
+    await asyncio.sleep(1)
+    assert not marker.exists()
+
+
+async def test_a_timeout_still_stops_kept_jobs(tmp_path):
+    marker = tmp_path / "survived"
+    cmd = f"(sleep 1.5; touch {marker}) > /dev/null 2>&1 & sleep 30"
+    out = await run(tmp_path, cmd, seconds=1, keep_background=True)
+    assert out.is_error
+    await asyncio.sleep(1.5)
     assert not marker.exists()

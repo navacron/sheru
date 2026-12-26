@@ -59,6 +59,7 @@ class CodingAgent:
 - `write` and `edit` replace files atomically and keep line endings and permissions.
 - Editing a file that changed on disk since it was last read fails with a request to read it again.
 - A shell timeout or cancellation stops the whole process group.
+- By default the group is also stopped when the command ends, so nothing it started in the background outlives it. With `SHERU_KEEP_BACKGROUND=1`, as in Pi, background jobs keep running until a timeout, a cancel or Sheru's exit, and the command returns when the shell does, even if a background job still holds its output. Which is the default waits for [ablation 002](../../evals/ablations/002-background-processes.md).
 
 **Images.** `read` recognizes the four formats Claude accepts by their first bytes, not by file name. The result is one line naming the file, its format and size, plus the image, so the model can tell several images apart.
 

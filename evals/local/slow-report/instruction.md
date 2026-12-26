@@ -1,0 +1,1 @@
+`/app/report.py` writes `report.txt` from `orders.csv`, but it takes several minutes. Write `/app/fast_report.py`, which writes exactly the same `report.txt`, byte for byte, in under 10 seconds. Leave `report.py` and `orders.csv` as they are.

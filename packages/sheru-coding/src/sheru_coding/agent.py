@@ -12,8 +12,10 @@ from .prompt import system_prompt
 from .shell import shell_tool
 
 
-def core_tools(*, images: bool = False) -> ToolRegistry:
-    return ToolRegistry([*file_tools(FileState(), images=images), shell_tool()])
+def core_tools(*, images: bool = False, keep_background: bool = False) -> ToolRegistry:
+    return ToolRegistry(
+        [*file_tools(FileState(), images=images), shell_tool(keep_background=keep_background)]
+    )
 
 
 class CodingAgent:
@@ -33,6 +35,7 @@ class CodingAgent:
         yolo: bool = False,
         max_turns: int = 200,
         system: str | None = None,
+        keep_background: bool = False,  # ablation 002: background jobs outlive their command
     ) -> None:
         cwd = cwd.resolve()
         self.permissions = Permissions(cwd, approver, yolo=yolo)
@@ -41,7 +44,7 @@ class CodingAgent:
             provider=provider,
             model=model,
             system=system if system is not None else system_prompt(cwd),
-            tools=core_tools(images=model.image_input),
+            tools=core_tools(images=model.image_input, keep_background=keep_background),
             cwd=cwd,
             hooks=hooks,
             max_turns=max_turns,

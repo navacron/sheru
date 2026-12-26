@@ -1,6 +1,6 @@
 # 002. Background processes outlive the command
 
-**Status:** planned. **Date:** 2026-12-26.
+**Status:** running. **Date:** 2026-12-26.
 
 ## Question
 
@@ -12,10 +12,10 @@ Should background processes keep running after the command that started them, un
 
 ## Setup
 
-- **Switch:** a setting for `bash`, `keep_background`, off and on, with no other change. When on, the group is killed only on a timeout or a cancel, and every group still running is killed when the agent's run ends, as Pi does.
+- **Switch:** `SHERU_KEEP_BACKGROUND=1`, passed to Harbor with `--ae`. Off by default. When on, the group is killed only on a timeout or a cancel, and every group still running is killed when Sheru exits, as Pi does. The command also returns when the shell exits, even if a background job still holds its output, instead of waiting for the job. The tool's description does not change, so fixed tokens are the same: 509.
 - **Commit:** one commit with the switch, used for both settings.
 - **Tasks and model:** not 2b's tasks (fairness rule 5: no tuning on the tasks that showed the problem).
-  1. Tier 1 on `qwen-local`, 13 tasks × 3, plus one new task that needs a long command in the background: start a slow job, do other work, then use its result. Its test also checks that no process of the agent's is left running afterwards.
+  1. Tier 1 on `qwen-local`, 14 tasks × 3: the 13 existing tasks, plus [`slow-report`](../local/slow-report), new. Its `report.py` takes about 3 minutes, longer than `bash`'s default limit, and the agent must write a fast version with exactly the same output. Its test also checks that nothing running `report.py` is left afterwards. Off runs first, then on, on the same commit.
   2. If tier 1 shows no harm, a paid run on Terminal-Bench tasks in neither 2a nor 2b, chosen with a recorded seed before it runs, after approval of its limit.
 - **Decision rule:** on by default if the success interval on the paid run stays above -5 points, tokens per solved attempt rise by at most 10%, and no test fails because of a process left running.
 
