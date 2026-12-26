@@ -29,7 +29,12 @@ def project_instructions(cwd: Path, user_file: Path = USER_AGENTS) -> list[tuple
     return found
 
 
-def system_prompt(cwd: Path, instructions: list[tuple[Path, str]] | None = None) -> str:
+def system_prompt(
+    cwd: Path,
+    instructions: list[tuple[Path, str]] | None = None,
+    extra: list[str] | None = None,
+) -> str:
+    """`extra` holds optional sections, such as the list of skills, which go last."""
     if instructions is None:
         instructions = project_instructions(cwd)
     parts = [
@@ -39,4 +44,5 @@ def system_prompt(cwd: Path, instructions: list[tuple[Path, str]] | None = None)
     ]
     for path, text in instructions:
         parts.append(f"Instructions from {path}:\n{text}")
+    parts.extend(extra or [])
     return "\n\n".join(parts)

@@ -14,6 +14,7 @@ from .permissions import (
 )
 from .prompt import project_instructions, system_prompt
 from .shell import shell_tool
+from .skills import Skill, find_skills, is_trusted, trust
 
 __all__ = [
     "MAX_IMAGE_BYTES",
@@ -37,5 +38,9 @@ __all__ = [
     "load_image",
     "project_instructions",
     "shell_tool",
+    "Skill",
+    "find_skills",
+    "is_trusted",
+    "trust",
     "system_prompt",
 ]

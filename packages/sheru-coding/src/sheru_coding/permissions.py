@@ -127,12 +127,19 @@ def check_command(cwd: Path, command: str) -> tuple[Decision, str]:
     return "ask", "it is not on the read-only list"
 
 
-def decide(cwd: Path, call: ToolCall) -> tuple[Decision, str, str]:
-    """Return the decision, why it was asked, and a one-line summary for the prompt."""
+def decide(cwd: Path, call: ToolCall, readable: tuple[Path, ...] = ()) -> tuple[Decision, str, str]:
+    """Return the decision, why it was asked, and a one-line summary for the prompt.
+
+    `readable` lists folders outside the project that `read` may use without asking, such as
+    the folders of listed skills."""
     args = call.arguments
     match call.name:
         case "read":
-            return (*check_path(cwd, args["path"], writing=False), f"read {args['path']}")
+            summary = f"read {args['path']}"
+            target = (cwd / Path(args["path"]).expanduser()).resolve()
+            if any(target.is_relative_to(folder.resolve()) for folder in readable):
+                return "allow", "", summary
+            return (*check_path(cwd, args["path"], writing=False), summary)
         case "write" | "edit":
             return (*check_path(cwd, args["path"], writing=True), f"{call.name} {args['path']}")
         case "bash":
@@ -143,17 +150,25 @@ def decide(cwd: Path, call: ToolCall) -> tuple[Decision, str, str]:
 class Permissions(Hooks):
     """Allows what is clearly safe, asks about the rest, and denies when no one can answer."""
 
-    def __init__(self, cwd: Path, approver: Approver | None, *, yolo: bool = False) -> None:
+    def __init__(
+        self,
+        cwd: Path,
+        approver: Approver | None,
+        *,
+        yolo: bool = False,
+        readable: tuple[Path, ...] = (),
+    ) -> None:
         self.cwd = cwd
         self.approver = approver
         self.yolo = yolo
+        self.readable = readable
         self.always: set[str] = set()
         self._one_at_a_time = asyncio.Lock()
 
     async def before_tool(self, call: ToolCall, tool: Tool) -> str | None:
         if self.yolo:
             return None
-        decision, reason, summary = decide(self.cwd, call)
+        decision, reason, summary = decide(self.cwd, call, self.readable)
         key = f"{call.name}:{summary}"
         if decision == "allow" or key in self.always:
             return None

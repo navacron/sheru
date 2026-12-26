@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+from dataclasses import dataclass
 from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import Annotated, Any
@@ -21,8 +22,9 @@ from sheru_ai import (
     Usage,
     UserMessage,
 )
-from sheru_coding import CodingAgent
+from sheru_coding import CodingAgent, is_trusted, trust
 from sheru_coding.sessions import MESSAGE, Recorder, SessionStore
+from sheru_coding.skills import fingerprint
 
 from . import attach
 from . import doctor as doctor_checks
@@ -56,6 +58,14 @@ tools_app.add_typer(sessions_app, name="sessions")
 def keep_background() -> bool:
     """Ablation 002's switch: background jobs outlive the command that started them."""
     return os.environ.get("SHERU_KEEP_BACKGROUND") == "1"
+
+
+def skills_on(option: bool) -> bool:
+    return option and os.environ.get("SHERU_SKILLS") != "0"
+
+
+def notes_on(option: bool) -> bool:
+    return option or os.environ.get("SHERU_NOTES") == "1"
 
 
 def summaries() -> bool:
@@ -102,6 +112,12 @@ def chat(
     resume: Annotated[
         str | None, typer.Option("--resume", "-r", help="Continue a session, by its id")
     ] = None,
+    skills: Annotated[
+        bool, typer.Option("--skills/--no-skills", help="List skills in the prompt")
+    ] = True,
+    notes: Annotated[
+        bool, typer.Option("--notes", help="Keep project notes in .sheru/notes.md")
+    ] = False,
     show_version: Annotated[
         bool, typer.Option("--version", help="Print the version and exit")
     ] = False,
@@ -114,14 +130,45 @@ def chat(
         stderr_console().print("--json needs -p PROMPT")
         raise typer.Exit(2)
     session = open_session(resume, continue_latest)
+    features = Features(skills_on(skills), notes_on(notes), trusted=is_trusted(Path.cwd()))
     with asyncio.Runner() as runner:
         resolved = setup(runner, model)
         if print_prompt == "-":  # keeps the prompt out of the process list
             print_prompt = sys.stdin.read()
         if print_prompt is not None:
-            code = run_once(runner, resolved, print_prompt, json_mode, yolo, max_turns, session)
+            if features.skills and not features.trusted and fingerprint(Path.cwd()):
+                stderr_console().print(
+                    "This folder's own skills were not loaded: trust it first in a chat."
+                )
+            code = run_once(
+                runner, resolved, print_prompt, json_mode, yolo, max_turns, session, features
+            )
             raise typer.Exit(code)
-        run_chat(runner, resolved, message, yolo, max_turns, session)
+        if features.skills and not features.trusted and fingerprint(Path.cwd()):
+            features = Features(features.skills, features.notes, trusted=ask_trust())
+        run_chat(runner, resolved, message, yolo, max_turns, session, features)
+
+
+@dataclass(frozen=True)
+class Features:
+    skills: bool
+    notes: bool
+    trusted: bool
+
+
+def ask_trust() -> bool:
+    """A project's skills are instructions someone else may have written: ask before loading."""
+    try:
+        answer = input(
+            "This folder has its own skills, in .sheru/skills. Read them first if you did not "
+            "write them. Trust this folder? [y/N] "
+        )
+    except EOFError:
+        return False
+    if answer.strip().lower() in ("y", "yes"):
+        trust(Path.cwd())
+        return True
+    return False
 
 
 def open_session(resume: str | None, continue_latest: bool) -> Recorder:
@@ -150,6 +197,7 @@ def run_once(
     yolo: bool,
     turns: int,
     session: Recorder,
+    features: Features,
 ) -> int:
     """Print and JSON modes. No one can approve anything, so whatever would ask is denied."""
     assert resolved.model is not None
@@ -190,6 +238,9 @@ def run_once(
         max_turns=turns,
         keep_background=keep_background(),
         summaries=summaries(),
+        skills=features.skills,
+        trusted=features.trusted,
+        notes=features.notes,
     )
     agent.messages = session.load()
     try:
@@ -225,6 +276,7 @@ def run_chat(
     yolo: bool,
     turns: int,
     session: Recorder,
+    features: Features,
 ) -> None:
     assert resolved.model is not None
     console = Console(highlight=False)
@@ -244,6 +296,9 @@ def run_chat(
         max_turns=turns,
         keep_background=keep_background(),
         summaries=summaries(),
+        skills=features.skills,
+        trusted=features.trusted,
+        notes=features.notes,
     )
     agent.messages = session.load()
     console.print(
