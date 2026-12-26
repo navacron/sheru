@@ -85,6 +85,11 @@ class ChatDisplay:
         self._in_text = False
         self._in_thinking = False
 
+    def note(self, text: str) -> None:
+        """A dim line of its own, even in the middle of streamed text."""
+        self._end_line()
+        self.console.print(Text(text, style="dim"))
+
     def _end_line(self) -> None:
         if self._in_text or self._in_thinking:
             self.console.print()

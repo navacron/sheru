@@ -146,3 +146,15 @@ def _collect(notes: list[str]):
         notes.append(text)
 
     return notify
+
+
+async def test_a_shortened_conversation_is_not_shortened_again_at_the_next_request():
+    """Kept replies still carry the provider's count of the long history. Trusting it would
+    summarize at every request; FakeProvider fails if asked a second time."""
+    messages = long_chat()
+    big = reply("ok")
+    big.usage = Usage(input_tokens=SMALL.context_window)  # as the server counted it
+    messages.append(big)
+    manager = ContextManager(FakeProvider(reply(SUMMARY)), SMALL, fixed=100)
+    shorter = await manager.before_request(messages)
+    assert await manager.before_request(shorter) is shorter

@@ -31,6 +31,7 @@ from sheru_ai import (
     ThinkingBlock,
     ToolCall,
     ToolResultMessage,
+    Usage,
     UserMessage,
 )
 
@@ -123,6 +124,17 @@ def estimate(messages: list[Message], fixed: int, *, trust_usage: bool = True) -
             if isinstance(message, AssistantMessage) and reported(message):
                 return reported(message) + sum(size(m) for m in messages[index + 1 :])
     return fixed + sum(size(m) for m in messages)
+
+
+def without_counts(messages: list[Message]) -> list[Message]:
+    """Clear the provider's counts on replies kept after an edit. Each counted the history as
+    it was, so trusting one would make a shortened conversation still look full, and every
+    request would shorten it again. A new reply brings an exact count. Totals are kept
+    elsewhere: the CLI and sessions add usage up as each turn ends."""
+    return [
+        m.model_copy(update={"usage": Usage()}) if isinstance(m, AssistantMessage) else m
+        for m in messages
+    ]
 
 
 # --- Step 2: eliding old results -------------------------------------------------------------
@@ -313,10 +325,11 @@ class ContextManager(Hooks):
     async def shorten(
         self, messages: list[Message], keep: int, force: bool = False, focus: str = ""
     ) -> list[Message]:
-        before = estimate(messages, self.fixed)
         result = elide(messages, keep)
-        after = estimate(result, self.fixed, trust_usage=False)
-        if after < before:
+        if result != messages:
+            # Both by character count: the server's count is only known for the old messages.
+            before = estimate(messages, self.fixed, trust_usage=False)
+            after = estimate(result, self.fixed, trust_usage=False)
             await self.notify(
                 f"Context: old tool results elided, about {before:,} → {after:,} tokens"
             )
@@ -331,4 +344,4 @@ class ContextManager(Hooks):
                     result = with_summary(summary, result[start:])
                     now = estimate(result, self.fixed, trust_usage=False)
                     await self.notify(f"Context: older messages summarized, about {now:,} tokens")
-        return result
+        return without_counts(result) if result != messages else messages

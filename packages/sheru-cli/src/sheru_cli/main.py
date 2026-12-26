@@ -342,9 +342,7 @@ def run_chat(
     agent.config.hooks.append(
         Queued(
             reader,
-            lambda n: console.print(
-                Text(f"Sending {n} queued message{'s' if n > 1 else ''}", style="dim")
-            ),
+            lambda n: display.note(f"Sending {n} queued message{'s' if n > 1 else ''}"),
         )
     )
     console.print(
@@ -426,6 +424,14 @@ def show_context(console: Console, agent: CodingAgent) -> None:
     console.print(
         Text(f"  {'Now in use':<30} {used:>8,}  {100 * used / window:5.1f}%", style="bold")
     )
+    if agent.messages:
+        console.print(
+            Text(
+                "  The total is the server's count at the last request, plus newer messages. "
+                "It includes what the parts leave out: the chat template, and thinking.",
+                style="dim",
+            )
+        )
     console.print(
         Text(
             f"Kept free for the reply: {budget.reserve:,}. Old tool results are elided above "
