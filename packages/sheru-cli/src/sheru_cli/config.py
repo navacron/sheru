@@ -202,3 +202,45 @@ async def with_model(resolved: Resolved, config: dict[str, Any]) -> Resolved:
         raise ConfigError("The server lists no models. Load one, or pass --model")
     model = profile(config, resolved.provider_name, names[0], resolved.paid)
     return Resolved(resolved.provider_name, resolved.provider, model, resolved.paid)
+
+
+ADVISOR_KEYS = {"model", "max_calls", "max_output_tokens", "confirm"}
+
+
+@dataclass
+class AdvisorSettings:
+    """The `[advisor]` table, resolved (spec 10)."""
+
+    resolved: Resolved
+    max_calls: int = 3
+    max_output_tokens: int = 1_500
+    confirm: bool = True  # ask before the first call sends the conversation
+
+
+def advisor_settings(
+    config: dict[str, Any], worker: Resolved, choice: str | None = None
+) -> AdvisorSettings | None:
+    """The advisor to use, or None. `choice` is --advisor; SHERU_ADVISOR=0 turns it off."""
+    if os.environ.get("SHERU_ADVISOR") == "0":
+        return None
+    table = config.get("advisor", {})
+    if not isinstance(table, dict):
+        raise ConfigError("advisor must be a table: [advisor]")
+    unknown = sorted(set(table) - ADVISOR_KEYS)
+    if unknown:
+        raise ConfigError(f"[advisor] has unknown keys: {', '.join(unknown)}")
+    name = choice or os.environ.get("SHERU_ADVISOR_MODEL") or table.get("model")
+    if not name:
+        return None
+    resolved = resolve(name, config)
+    if resolved.model is None:
+        raise ConfigError("Name the advisor's model, as provider/name")
+    calls, output = table.get("max_calls", 3), table.get("max_output_tokens", 1_500)
+    for key, value in (("max_calls", calls), ("max_output_tokens", output)):
+        if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+            raise ConfigError(f"[advisor] {key} must be a whole number above 0")
+    # Asking is the default when the conversation would go to another provider.
+    confirm = table.get("confirm", resolved.provider_name != worker.provider_name)
+    if not isinstance(confirm, bool):
+        raise ConfigError("[advisor] confirm must be true or false")
+    return AdvisorSettings(resolved, calls, output, confirm)

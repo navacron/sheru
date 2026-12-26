@@ -1,0 +1,315 @@
+"""`sheru setup`: choose a model, and optionally an advisor, without editing a file (spec 10).
+
+Settings go to config.toml and keys to auth.json, each through the functions that read them.
+Every question goes through `Prompts`, so tests can answer them.
+"""
+
+import getpass
+import json
+import os
+import re
+import shutil
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from sheru_ai import LOCAL_SERVERS
+
+from . import auth
+from .config import USER_FILE, load_file
+from .signin import SignInError, sign_in_openrouter
+
+LOCAL_CHOICES = {
+    "Ollama": LOCAL_SERVERS["ollama"],
+    "LM Studio": LOCAL_SERVERS["lmstudio"],
+    "mlx_lm.server": LOCAL_SERVERS["mlx"],
+    "llama-server or vLLM": "http://localhost:8000/v1",
+}
+ANTHROPIC_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
+KEY_VARIABLES = {
+    "openrouter": "OPENROUTER_API_KEY",
+    "anthropic": "ANTHROPIC_API_KEY",
+    "openai": "OPENAI_API_KEY",
+}
+
+
+@dataclass
+class Prompts:
+    ask: Callable[[str], str] = input
+    secret: Callable[[str], str] = getpass.getpass  # does not echo what is typed
+    say: Callable[[str], None] = print
+
+
+@dataclass
+class Choice:
+    """A model chosen in setup, and what must be written for it."""
+
+    name: str  # provider/model, as config.toml names it
+    provider_table: dict[str, Any] | None = None  # for [providers.X], when it is not built in
+    model_table: dict[str, Any] = field(default_factory=dict)  # for [models."provider/model"]
+    key: tuple[str, str] | None = None  # (provider, value) for auth.json
+    paid: bool = True
+
+
+def probe(url: str, timeout: float = 1.0) -> list[str] | None:
+    """The models a local server lists, or None if nothing answers at `url`."""
+    try:
+        with urllib.request.urlopen(f"{url.rstrip('/')}/models", timeout=timeout) as response:
+            data = json.loads(response.read())
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return None
+    return [m["id"] for m in data.get("data", []) if isinstance(m, dict) and "id" in m]
+
+
+def pick(prompts: Prompts, question: str, options: list[str], default: int = 1) -> int:
+    """A numbered choice. Returns the index, from 0."""
+    prompts.say(question)
+    for number, option in enumerate(options, 1):
+        prompts.say(f"  {number}. {option}")
+    while True:
+        answer = prompts.ask(f"Choose 1-{len(options)} [{default}]: ").strip() or str(default)
+        if answer.isdigit() and 1 <= int(answer) <= len(options):
+            return int(answer) - 1
+        prompts.say("Type one of the numbers.")
+
+
+def typed(prompts: Prompts, question: str, default: str = "") -> str:
+    while True:
+        shown = f" [{default}]" if default else ""
+        answer = prompts.ask(f"{question}{shown}: ").strip() or default
+        if answer:
+            return answer
+
+
+def key_value(
+    prompts: Prompts, provider: str, sign_in: Callable[..., str] | None = None
+) -> str | None:
+    """How to store this provider's key, as auth.json writes it. None: nothing to store."""
+    variable = KEY_VARIABLES[provider]
+    if os.environ.get(variable):
+        prompts.say(f"{variable} is set, so Sheru will use it. Nothing is stored.")
+        return None
+    options = ["Paste the key", f"Read it from an environment variable, such as {variable}"]
+    options.append("Run a command that prints it (macOS keychain, a password manager)")
+    if sign_in:
+        options.insert(0, "Sign in in the browser, which makes a key for Sheru")
+    chosen = options[pick(prompts, f"How should Sheru get your {provider} key?", options)]
+    if chosen.startswith("Sign in"):
+        assert sign_in is not None
+        return sign_in(prompts.say)
+    if chosen.startswith("Paste"):
+        while True:
+            key = prompts.secret("Key (it is not shown as you type): ").strip()
+            if key:
+                return key
+    if chosen.startswith("Read"):
+        name = typed(prompts, "Variable name", variable).lstrip("$")
+        if not os.environ.get(name):
+            prompts.say(f"{name} is not set now. Set it before you start Sheru.")
+        return f"${name}"
+    command = typed(prompts, "Command")
+    return f"!{command}"
+
+
+def choose_model(
+    prompts: Prompts,
+    question: str,
+    probe: Callable[[str], list[str] | None] = probe,
+    sign_in: Callable[..., str] = sign_in_openrouter,
+    which: Callable[[str], str | None] = shutil.which,
+) -> Choice:
+    kinds = [
+        "A local server, such as Ollama or LM Studio: free, and nothing leaves this computer",
+        "OpenRouter: many models from many vendors, paid per token",
+        "Anthropic: Claude models, paid per token",
+        "OpenAI: paid per token",
+    ]
+    kind = pick(prompts, question, kinds)
+    if kind == 0:
+        return choose_local(prompts, probe)
+    if kind == 1:
+        key = key_value(prompts, "openrouter", sign_in)
+        model = typed(prompts, "Model, as openrouter.ai/models lists it (such as vendor/name)")
+        return Choice(f"openrouter/{model}", key=("openrouter", key) if key else None)
+    if kind == 2:
+        key = None
+        if not os.environ.get("ANTHROPIC_API_KEY") and which("ant"):
+            ways = ["Use an API key", "Use `ant auth login`: your Console account, no key"]
+            if pick(prompts, "The `ant` command is installed.", ways) == 1:
+                prompts.say("Run `ant auth login` yourself, if you have not. Sheru stores nothing.")
+            else:
+                key = key_value(prompts, "anthropic")
+        else:
+            key = key_value(prompts, "anthropic")
+        options = [*ANTHROPIC_MODELS, "Another model"]
+        index = pick(prompts, "Which Claude model?", options)
+        known = index < len(ANTHROPIC_MODELS)
+        model = ANTHROPIC_MODELS[index] if known else typed(prompts, "Model")
+        return Choice(f"anthropic/{model}", key=("anthropic", key) if key else None)
+    key = key_value(prompts, "openai")
+    model = typed(prompts, "Model, as OpenAI names it")
+    return Choice(f"openai/{model}", key=("openai", key) if key else None)
+
+
+def choose_local(prompts: Prompts, probe: Callable[[str], list[str] | None]) -> Choice:
+    prompts.say("Looking for model servers on this computer...")
+    found = [(name, url, models) for name, url in LOCAL_CHOICES.items() if (models := probe(url))]
+    options = [f"{name} at {url}: {len(models)} model(s)" for name, url, models in found]
+    options.append("Another address")
+    if not found:
+        prompts.say("None answered. Start your server, or type its address.")
+    index = pick(prompts, "Which server?", options)
+    if index < len(found):
+        _, url, models = found[index]
+    else:
+        url = typed(prompts, "Address, such as http://localhost:8000/v1")
+        models = probe(url) or []
+        if not models:
+            prompts.say(f"Nothing lists models at {url} yet. Sheru will use it when it is up.")
+    if models:
+        model = models[pick(prompts, "Which model?", models)]
+    else:
+        model = typed(prompts, "Model name")
+    prompts.say(
+        "Sheru cannot ask most servers how much text the model can hold. Give the context "
+        "length the server was started with, or press Enter for 32768."
+    )
+    window = typed(prompts, "Context window in tokens", "32768")
+    table: dict[str, Any] = {}
+    if window.isdigit() and int(window) != 32_768:
+        table["context_window"] = int(window)
+    provider = {"kind": "openai-compat", "base_url": url}
+    return Choice(f"local/{model}", provider_table=provider, model_table=table, paid=False)
+
+
+# --- Writing ---------------------------------------------------------------------------------
+
+
+def toml_key(key: str) -> str:
+    return key if re.fullmatch(r"[A-Za-z0-9_-]+", key) else json.dumps(key)
+
+
+def toml_value(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return repr(value)
+    if isinstance(value, str):
+        return json.dumps(value)  # a JSON string is a valid TOML basic string
+    if isinstance(value, list):
+        return "[" + ", ".join(toml_value(v) for v in value) + "]"
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{toml_key(k)} = {toml_value(v)}" for k, v in value.items()) + "}"
+    raise TypeError(f"cannot write {type(value).__name__} to TOML")
+
+
+def dump_toml(data: dict[str, Any], prefix: str = "") -> str:
+    """TOML for the config file: scalars first, then a [table] for each table of tables."""
+    lines = [f"{toml_key(k)} = {toml_value(v)}" for k, v in data.items() if not _is_table(v)]
+    out = "\n".join(lines)
+    for key, value in data.items():
+        if not _is_table(value):
+            continue
+        name = f"{prefix}.{toml_key(key)}" if prefix else toml_key(key)
+        inner = dump_toml(value, name)
+        if any(not _is_table(v) for v in value.values()):
+            inner = f"[{name}]\n{inner}"
+        out = f"{out}\n\n{inner}".strip("\n")
+    return out + ("\n" if not prefix else "")
+
+
+def _is_table(value: Any) -> bool:
+    return isinstance(value, dict)  # every table gets a [section]; lists stay inline
+
+
+def merged(config: dict[str, Any], worker: Choice, advisor: Choice | None) -> dict[str, Any]:
+    """The user's config with the choices on top. Other settings are kept."""
+    result = dict(config)
+    result["model"] = worker.name
+    for choice in (worker, advisor):
+        if choice is None:
+            continue
+        provider = choice.name.split("/", 1)[0]
+        if choice.provider_table:
+            result.setdefault("providers", {})[provider] = choice.provider_table
+        if choice.model_table:
+            models = result.setdefault("models", {})
+            models[choice.name] = models.get(choice.name, {}) | choice.model_table
+    if advisor is not None:
+        result["advisor"] = {"model": advisor.name, "max_calls": 3} | {
+            k: v for k, v in config.get("advisor", {}).items() if k not in ("model",)
+        }
+    return result
+
+
+def write_config(config: dict[str, Any], path: Path) -> Path | None:
+    """Write config.toml; the old file, if any, is kept beside it. Returns the copy's path."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    backup = None
+    if path.is_file():
+        backup = path.with_name(path.name + ".bak")
+        shutil.copy2(path, backup)
+    path.write_text(dump_toml(config))
+    return backup
+
+
+# --- The whole setup -------------------------------------------------------------------------
+
+
+def config_path() -> Path:
+    return Path(os.environ.get("SHERU_CONFIG", USER_FILE)).expanduser()
+
+
+def run_setup(
+    prompts: Prompts | None = None,
+    check: Callable[[str], bool] | None = None,
+    **choosing: Any,
+) -> dict[str, Any] | None:
+    """Ask, write config.toml and auth.json, and return the new config. None if cancelled.
+
+    `check(model)` runs a short test of a model once it is saved; `choosing` passes test
+    doubles to choose_model."""
+    prompts = prompts or Prompts()
+    path = config_path()
+    config = load_file(path)
+    prompts.say("Sheru setup. Settings go to config.toml and keys to auth.json, apart.")
+    if config.get("model"):
+        prompts.say(f"You already use {config['model']}.")
+        if prompts.ask("Change it? [y/N] ").strip().lower() not in ("y", "yes"):
+            return None
+    try:
+        worker = choose_model(prompts, "Where is the model that does the work?", **choosing)
+        advisor = None
+        prompts.say(
+            "\nAn advisor is a stronger model the working model can ask for advice, a few times "
+            "per message. Each call costs that model's price per token, and sends it the "
+            "conversation, including the files read."
+        )
+        if prompts.ask("Add an advisor? [y/N] ").strip().lower() in ("y", "yes"):
+            advisor = choose_model(prompts, "Where is the advisor model?", **choosing)
+    except SignInError as error:
+        prompts.say(f"Sign-in did not finish: {error}. Nothing was changed.")
+        return None
+    for choice in (worker, advisor):
+        if choice is not None and choice.key is not None:
+            auth.set_key(*choice.key)
+    new = merged(config, worker, advisor)
+    backup = write_config(new, path)
+    prompts.say(f"\nSaved {path}" + (f" (the old one is {backup})" if backup else ""))
+    if any(c is not None and c.key for c in (worker, advisor)):
+        prompts.say(f"Saved the key in {auth.auth_path()}, readable only by you.")
+    if check is not None:
+        for choice in (worker, advisor):
+            if choice is None:
+                continue
+            question = f"Check {choice.name} now with a few short requests?"
+            if choice.paid:
+                question += " It costs a little."
+            if prompts.ask(f"{question} [Y/n] ").strip().lower() in ("", "y", "yes"):
+                if not check(choice.name):
+                    prompts.say(f"The check failed. Then run: sheru doctor -m {choice.name}")
+    prompts.say("Done. Run `sheru` to start, and `sheru setup` to change this.")
+    return new

@@ -22,18 +22,29 @@ from sheru_ai import (
     Usage,
     UserMessage,
 )
-from sheru_coding import CodingAgent, is_trusted, trust
+from sheru_coding import Advisor, AdvisorChoice, CodingAgent, is_trusted, trust
 from sheru_coding.sessions import MESSAGE, Recorder, SessionStore
 from sheru_coding.skills import fingerprint
 
-from . import attach
+from . import attach, first_run
+from . import auth as keys
 from . import doctor as doctor_checks
-from .config import ConfigError, Resolved, load_file, resolve, with_model, with_project
+from .config import (
+    AdvisorSettings,
+    ConfigError,
+    Resolved,
+    advisor_settings,
+    load_file,
+    resolve,
+    with_model,
+    with_project,
+)
 from .lines import LineReader, Queued
 from .render import ChatDisplay, Totals, clean, stderr_console
+from .signin import SignInError, sign_in_openrouter
 
 EXIT_CODES = {"done": 0, "error": 1, "length": 3, "max_turns": 3, "cancelled": 130}
-SUBCOMMANDS = {"doctor", "models", "sessions"}
+SUBCOMMANDS = {"doctor", "models", "sessions", "setup", "auth"}
 HELP = """\
 /help     show this
 /paste    attach the clipboard's image to your next message
@@ -42,6 +53,7 @@ HELP = """\
 /context  what fills the context window now
 /compact  summarize the conversation now; /compact FOCUS says what to keep
 /model    show the model; /model NAME switches, keeping the conversation
+/advisor  show the advisor; /advisor off, /advisor on, /advisor NAME switches its model
 /quit     exit (or Ctrl+D)
 To attach an image file, drop it on the terminal, or write its full path or @path.
 A message typed while Sheru works is sent at its next turn.
@@ -54,6 +66,7 @@ COMMANDS = {
     "/context",
     "/compact",
     "/model",
+    "/advisor",
     "/quit",
     "/exit",
 }
@@ -68,6 +81,10 @@ sessions_app = typer.Typer(
     add_completion=False, rich_markup_mode=None, no_args_is_help=True, help="Manage sessions."
 )
 tools_app.add_typer(sessions_app, name="sessions")
+auth_app = typer.Typer(
+    add_completion=False, rich_markup_mode=None, no_args_is_help=True, help="Keys for providers"
+)
+tools_app.add_typer(auth_app, name="auth")
 
 
 def keep_background() -> bool:
@@ -147,6 +164,13 @@ def chat(
     skills: Annotated[
         bool, typer.Option("--skills/--no-skills", help="List skills in the prompt")
     ] = True,
+    advisor: Annotated[
+        str | None,
+        typer.Option("--advisor", help="A stronger model the working model may ask for advice"),
+    ] = None,
+    no_advisor: Annotated[
+        bool, typer.Option("--no-advisor", help="Do not use the advisor in [advisor]")
+    ] = False,
     notes: Annotated[
         bool, typer.Option("--notes", help="Keep project notes in .sheru/notes.md")
     ] = False,
@@ -161,6 +185,15 @@ def chat(
     if json_mode and print_prompt is None:
         stderr_console().print("--json needs -p PROMPT")
         raise typer.Exit(2)
+    if needs_setup(model, print_prompt is not None):
+        if print_prompt is not None:
+            stderr_console().print(
+                "No model is configured. Run `sheru setup`, or pass --model, or set "
+                "SHERU_BASE_URL and SHERU_MODEL."
+            )
+            raise typer.Exit(2)
+        if first_run.run_setup(check=check_model) is None:
+            raise typer.Exit(0)
     session = open_session(resume, continue_latest)
     trusted = is_trusted(Path.cwd())
     if not trusted and fingerprint(Path.cwd()):
@@ -170,9 +203,10 @@ def chat(
             stderr_console().print(
                 "This folder's own skills and settings were not loaded: trust it first in a chat."
             )
-    features = Features(skills_on(skills), notes_on(notes), trusted=trusted)
     with asyncio.Runner() as runner:
         resolved = setup(runner, model, trusted)
+        chosen = None if no_advisor else find_advisor(resolved, advisor, trusted)
+        features = Features(skills_on(skills), notes_on(notes), trusted=trusted, advisor=chosen)
         if print_prompt == "-":  # keeps the prompt out of the process list
             print_prompt = sys.stdin.read()
         if print_prompt is not None:
@@ -183,11 +217,71 @@ def chat(
         run_chat(runner, resolved, message, yolo, max_turns, session, features)
 
 
+def needs_setup(model: str | None, printing: bool) -> bool:
+    """True when nothing says which model to use: no config file, option or variable."""
+    if model or os.environ.get("SHERU_MODEL") or os.environ.get("SHERU_BASE_URL"):
+        return False
+    if first_run.config_path().is_file():
+        return False
+    return printing or sys.stdin.isatty()
+
+
+def check_model(name: str) -> bool:
+    """doctor's checks, for setup. The caller has already asked before a paid one."""
+    console = Console(highlight=False)
+
+    def say(passed: bool | None, check: str, detail: str) -> None:
+        mark, style = {True: ("✓", "green"), False: ("✗", "red"), None: ("i", "dim")}[passed]
+        console.print(Text(f"{mark} {check}: {clean(detail)}", style=style))
+
+    with asyncio.Runner() as runner:
+        try:
+            config = load_file()
+            resolved = runner.run(with_model(resolve(name, config), config))
+            return runner.run(doctor_checks.run_checks(resolved, say))
+        except (ConfigError, ProviderError) as error:
+            say(False, "Request", str(error))
+            return False
+
+
 @dataclass(frozen=True)
 class Features:
     skills: bool
     notes: bool
     trusted: bool
+    advisor: AdvisorSettings | None = None
+
+
+def find_advisor(worker: Resolved, choice: str | None, trusted: bool) -> AdvisorSettings | None:
+    """The configured advisor, or exit with code 2. The project file cannot set one."""
+    try:
+        config = load_file()
+        if trusted:  # setup() has already warned about any keys the project may not set
+            config, _ = with_project(config, Path.cwd())
+        return advisor_settings(config, worker, choice)
+    except ConfigError as error:
+        stderr_console().print(Text(f"Configuration: {error}", style="red"))
+        raise typer.Exit(2) from error
+
+
+def advisor_choice(settings: AdvisorSettings, confirm: Any = None) -> AdvisorChoice:
+    assert settings.resolved.model is not None
+    return AdvisorChoice(
+        settings.resolved.provider,
+        settings.resolved.model,
+        max_calls=settings.max_calls,
+        max_output_tokens=settings.max_output_tokens,
+        confirm=confirm if settings.confirm else None,
+    )
+
+
+def advisor_summary(advisor: Advisor) -> str:
+    if not advisor.calls:
+        return ""
+    cost = advisor.usage.cost_usd
+    price = "cost unknown" if cost is None else f"${cost:.4f}"
+    plural = "s" if advisor.calls > 1 else ""
+    return f" · advisor {advisor.calls} call{plural}, out {advisor.usage.output_tokens:,}, {price}"
 
 
 def ask_trust() -> bool:
@@ -275,6 +369,7 @@ def run_once(
         skills=features.skills,
         trusted=features.trusted,
         notes=features.notes,
+        advisor=once_advisor(features.advisor),
     )
     agent.messages = session.load()
     try:
@@ -292,6 +387,12 @@ def run_once(
                 update={"cost_usd": cost if turn_count else None}
             ).model_dump(),
         }
+        if agent.advisor is not None:  # only then, so the format is unchanged without one
+            result["advisor"] = {
+                "model": agent.advisor.model.id,
+                "calls": agent.advisor.calls,
+                "usage": agent.advisor.usage.model_dump(),
+            }
         print(json.dumps(result), flush=True)
     else:
         if answer:
@@ -301,6 +402,19 @@ def run_once(
                 f"Stopped: {end.reason}" + (f" ({end.error})" if end.error else "")
             )
     return EXIT_CODES[end.reason]
+
+
+def once_advisor(settings: AdvisorSettings | None) -> AdvisorChoice | None:
+    """Print mode has no one to confirm, so an advisor that must ask is left out."""
+    if settings is None:
+        return None
+    if settings.confirm:
+        stderr_console().print(
+            f"The advisor {settings.resolved.label} was not used: it would send the conversation "
+            "to another provider, and no one can confirm. Set confirm = false in [advisor]."
+        )
+        return None
+    return advisor_choice(settings)
 
 
 def run_chat(
@@ -337,8 +451,12 @@ def run_chat(
         skills=features.skills,
         trusted=features.trusted,
         notes=features.notes,
+        advisor=chat_advisor(features.advisor, console, display),
     )
     agent.messages = session.load()
+    if agent.advisor is not None:
+        advisor = agent.advisor
+        display.extra = lambda: advisor_summary(advisor)
     agent.config.hooks.append(
         Queued(
             reader,
@@ -397,6 +515,9 @@ def run_chat(
             continue
         if name == "/model":
             resolved = switch_model(runner, console, agent, display, resolved, rest, features)
+            continue
+        if name == "/advisor":
+            advisor_command(rest.strip(), console, agent, features)
             continue
         if is_command(text):
             if handle_command(text, console, display):
@@ -501,6 +622,60 @@ def switch_model(
     return new
 
 
+def chat_advisor(
+    settings: AdvisorSettings | None, console: Console, display: ChatDisplay
+) -> AdvisorChoice | None:
+    if settings is None:
+        return None
+    label = settings.resolved.label
+
+    async def confirm() -> bool:
+        display.note(
+            f"The model wants advice from {label}. That sends this conversation, including the "
+            "files it has read, to that provider."
+        )
+        try:
+            answer = display.ask("  Allow it for this session? [y/N] ").strip().lower()
+        except EOFError:
+            answer = ""
+        return answer in ("y", "yes")
+
+    return advisor_choice(settings, confirm)
+
+
+def advisor_command(rest: str, console: Console, agent: CodingAgent, features: Features) -> None:
+    advisor = agent.advisor
+    if advisor is None:
+        console.print(
+            'No advisor. Add one with `sheru setup`, or [advisor] model = "provider/name" in '
+            "~/.config/sheru/config.toml, or start with --advisor provider/name."
+        )
+        return
+    if rest == "off":
+        advisor.allowed = False  # the tool stays, so the prompt cache keeps working
+        console.print("The advisor is off for this session. /advisor on turns it back on.")
+    elif rest == "on":
+        advisor.allowed = True
+        console.print(f"The advisor {advisor.model.id} is on.")
+    elif rest:
+        try:
+            chosen = resolve(rest, load_file())
+        except ConfigError as error:
+            console.print(Text(f"Configuration: {error}", style="red"))
+            return
+        if chosen.model is None:
+            console.print("Name the advisor's model, as provider/name.")
+            return
+        advisor.provider, advisor.model = chosen.provider, chosen.model
+        console.print(f"The advisor is now {chosen.label}.")
+    else:
+        state = "on" if advisor.allowed is not False else "off"
+        console.print(
+            f"Advisor {advisor.model.id} ({state}): {advisor.calls} calls in this session, "
+            f"at most {advisor.max_calls} per message." + advisor_summary(advisor)
+        )
+
+
 def say_resume(console: Console, session: Recorder) -> None:
     if session.store.head(session.session_id):
         console.print(Text(f"\nContinue later with: sheru -r {session.session_id}", style="dim"))
@@ -585,7 +760,7 @@ def handle_command(text: str, console: Console, display: ChatDisplay) -> bool:
     if name == "/help":
         console.print(HELP)
     elif name == "/usage":
-        console.print(display.totals.footer(display.local))
+        console.print(display.totals.footer(display.local) + display.extra())
     else:
         console.print(f"Unknown command {clean(name)}. /help lists them.")
     return False
@@ -617,6 +792,72 @@ def doctor(
             say(False, "Request", str(error))
             passed = False
     raise typer.Exit(0 if passed else 1)
+
+
+@tools_app.command("setup")
+def setup_command() -> None:
+    """Choose a model, and optionally an advisor, and store its key."""
+    first_run.run_setup(check=check_model)
+
+
+@auth_app.command("list")
+def auth_list() -> None:
+    """Show which providers have a key, and how it is stored. Never the key."""
+    try:
+        entries = keys.load()
+    except keys.AuthError as error:
+        stderr_console().print(Text(str(error), style="red"))
+        raise typer.Exit(2) from error
+    variables = first_run.KEY_VARIABLES
+    for provider, variable in variables.items():
+        if os.environ.get(variable):
+            print(f"{provider}: from ${variable}, which wins over auth.json")
+    for provider, entry in entries.items():
+        if not os.environ.get(variables.get(provider, "")):
+            print(f"{provider}: {keys.describe(entry)}")
+    if not entries and not any(os.environ.get(v) for v in variables.values()):
+        print(f"No keys. Add one with `sheru auth login PROVIDER`. File: {keys.auth_path()}")
+
+
+@auth_app.command("login")
+def auth_login(
+    provider: str,
+    env: Annotated[
+        str | None, typer.Option("--env", help="Read the key from this variable when used")
+    ] = None,
+    command: Annotated[
+        str | None, typer.Option("--command", help="Run this to print the key when used")
+    ] = None,
+    browser: Annotated[
+        bool, typer.Option("--browser", help="OpenRouter only: sign in, which makes a key")
+    ] = False,
+) -> None:
+    """Store a key for a provider in auth.json. With no option, asks for it, unshown."""
+    if browser:
+        if provider != "openrouter":
+            stderr_console().print("--browser works only for openrouter")
+            raise typer.Exit(2)
+        try:
+            value = sign_in_openrouter(print)
+        except SignInError as error:
+            stderr_console().print(Text(f"Sign-in did not finish: {error}", style="red"))
+            raise typer.Exit(1) from error
+    elif env:
+        value = f"${env.lstrip('$')}"
+    elif command:
+        value = f"!{command}"
+    else:
+        value = first_run.getpass.getpass(f"Key for {provider} (not shown): ").strip()
+        if not value:
+            raise typer.Exit(1)
+    keys.set_key(provider, value)
+    print(f"Saved in {keys.auth_path()}, readable only by you.")
+
+
+@auth_app.command("logout")
+def auth_logout(provider: str) -> None:
+    """Remove a provider's key from auth.json."""
+    print(f"Removed {provider}." if keys.remove(provider) else f"No key for {provider}.")
 
 
 @tools_app.command()

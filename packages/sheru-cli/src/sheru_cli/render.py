@@ -82,6 +82,7 @@ class ChatDisplay:
         self.ask = ask  # reads the answer to an approval prompt
         self.totals = totals
         self.local = local
+        self.extra: Callable[[], str] = lambda: ""  # more for the footer, such as the advisor's
         self._in_text = False
         self._in_thinking = False
 
@@ -132,7 +133,8 @@ class ChatDisplay:
                 if reason != "done":
                     message = f"Stopped: {reason}" + (f" ({clean(error)})" if error else "")
                     self.console.print(Text(message, style="yellow"))
-                self.console.print(Text(self.totals.footer(self.local), style="dim"))
+                footer = self.totals.footer(self.local) + self.extra()
+                self.console.print(Text(footer, style="dim"))
 
     def _show_diff(self, diff: str) -> None:
         for line in clean(diff).splitlines()[2:]:  # skip the ---/+++ header

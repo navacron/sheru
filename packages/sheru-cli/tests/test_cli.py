@@ -23,6 +23,7 @@ def script(monkeypatch, tmp_path):
     """Replace the model with a script, and work in an empty folder."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SHERU_CONFIG", str(tmp_path / "none.toml"))
+    monkeypatch.setattr(main, "needs_setup", lambda model, printing: False)  # a model is given
 
     def use(*items):
         provider = FakeProvider(*items)
@@ -314,3 +315,35 @@ def test_an_untrusted_project_file_is_not_read(script, tmp_path):
     script(reply("ok"))
     result = run("-p", "hi")
     assert result.exit_code == 0 and "were not loaded" in result.output
+
+
+ADVISOR_MODEL = ModelProfile(id="big", context_window=200_000, max_output_tokens=8_192)
+
+
+def with_advisor(monkeypatch, confirm: bool, *advice):
+    from sheru_cli.config import AdvisorSettings
+
+    provider = FakeProvider(*advice)
+    settings = AdvisorSettings(Resolved("cloud", provider, ADVISOR_MODEL, True), confirm=confirm)
+    monkeypatch.setattr(main, "find_advisor", lambda worker, choice, trusted: settings)
+    return provider
+
+
+def test_print_mode_reports_the_advisor_apart(script, monkeypatch):
+    script(reply(call("advisor", question="plan?")), reply("Done with advice."))
+    advisor = with_advisor(monkeypatch, False, reply("Read the tests first."))
+    result = run("--json", "-p", "go")
+    assert result.exit_code == 0, result.output
+    final = json.loads(result.output.strip().splitlines()[-1])
+    assert final["advisor"]["calls"] == 1 and final["advisor"]["model"] == "big"
+    assert final["advisor"]["usage"]["input_tokens"] == 10
+    assert advisor.requests[0].tools == []
+
+
+def test_print_mode_leaves_out_an_advisor_that_must_ask(script, monkeypatch):
+    worker = script(reply("Done alone."))
+    with_advisor(monkeypatch, True)
+    result = run("--json", "-p", "go")
+    final = json.loads(result.output.strip().splitlines()[-1])
+    assert "advisor" not in final
+    assert "advisor" not in [t.name for t in worker.requests[0].tools]

@@ -165,9 +165,12 @@ class Advisor:
         return ToolOutput(text="The advisor gave no answer.", is_error=True)
 
     def _answer(self, reply: AssistantMessage) -> ToolOutput:
-        self.usage = add(self.usage, reply.usage)
+        usage = reply.usage
+        if usage.cost_usd is None:  # most servers report no cost: price it from the profile
+            usage = usage.model_copy(update={"cost_usd": self.model.cost(usage)})
+        self.usage = add(self.usage, usage)
         # details reach the screen and the --json events, never the model.
-        details = {"advisor_model": self.model.id, "usage": reply.usage.model_dump()}
+        details = {"advisor_model": self.model.id, "usage": usage.model_dump()}
         if not reply.text.strip():
             return ToolOutput(text="The advisor gave no answer.", is_error=True, details=details)
         cut = " [cut off at the length limit]" if reply.stop_reason == "length" else ""
