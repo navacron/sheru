@@ -158,3 +158,9 @@ async def test_a_shortened_conversation_is_not_shortened_again_at_the_next_reque
     manager = ContextManager(FakeProvider(reply(SUMMARY)), SMALL, fixed=100)
     shorter = await manager.before_request(messages)
     assert await manager.before_request(shorter) is shorter
+
+
+def test_results_the_model_has_answered_can_be_elided_even_if_they_are_the_last():
+    messages = conversation(1, text_size=50_000)
+    messages += [reply("Read it."), UserMessage(text="thanks, now this")]
+    assert elide(messages, keep=1_000)[2].text.startswith("[read f0.py")

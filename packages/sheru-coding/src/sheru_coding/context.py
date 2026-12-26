@@ -147,10 +147,13 @@ def recent_start(messages: list[Message], keep: int) -> int:
     while start > 0 and total + size(messages[start - 1]) <= keep:
         start -= 1
         total += size(messages[start])
-    # The newest turn always stays whole: the model asked for those results and has not seen them.
-    asked = [i for i, m in enumerate(messages) if isinstance(m, AssistantMessage) and m.tool_calls]
-    if asked:
-        start = min(start, asked[-1])
+    # Results at the very end have not been seen yet: the model asked for them and is waiting.
+    # Keep them whole, with their call. Once it has replied, they are old like any other.
+    if messages and isinstance(messages[-1], ToolResultMessage):
+        asked = [
+            i for i, m in enumerate(messages) if isinstance(m, AssistantMessage) and m.tool_calls
+        ]
+        start = min(start, asked[-1]) if asked else start
     while 0 < start < len(messages) and isinstance(messages[start], ToolResultMessage):
         start -= 1  # take in the assistant message that made the call
     return max(start, 0)
