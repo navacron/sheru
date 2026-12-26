@@ -1,6 +1,6 @@
 # 002. Background processes outlive the command
 
-**Status:** running. **Date:** 2026-12-26.
+**Status:** tier 1 done: no effect, because the model never started a background job. Undecided until the paid run. **Date:** 2026-12-26.
 
 ## Question
 
@@ -23,16 +23,26 @@ A related question, measured separately if this one is on: should `bash`'s 120-s
 
 ## Results
 
+Tier 1 on `qwen-local`, 14 tasks × 3, commit `cb4ac1d`, run with [`run_ablation.sh`](../run_ablation.sh). Report: [`2026-12-26-ablation-002`](../reports/2026-12-26-ablation-002/summary.md).
+
 | | Feature on | Feature off |
 |---|---|---|
-| Fixed tokens | | |
-| Success | | |
-| Tokens per solved attempt | | |
-| Mean time | | |
-| Cost | | |
+| Fixed tokens | 509 | 509 |
+| Success | 100% (42/42) | 100% (42/42) |
+| Tokens per solved attempt | 11,285 | 8,930 |
+| Mean time | 31.5 s | 26.4 s |
+| Cost | local | local |
 
-Difference in success: not yet run.
+Difference in success: +0.0 points (95% interval +0.0 to +0.0). Tokens per solved attempt: 1.26 times with it on, above the 10% limit.
 
 ## What changed in the transcripts
 
+Nothing the switch could cause. In all 247 `bash` calls, on and off, the model never started a background job: no `&` at the end of a command, no `nohup`, no `setsid`. The few commands with an `&` had it inside a Python string. With no background job, the switch runs the same code path, so the two settings differ only in the model's own randomness.
+
+The token gap comes from that randomness, mostly in one task. On `incident-triage`, two "on" attempts were long (68,951 and 51,242 tokens, against 20,081 to 29,630 off). Without that task, tokens per attempt are 8,555 on and 7,727 off. A 1.26 ratio from 42 attempts a side, with no difference in what ran, shows how wide token noise is at k=3 on a local model.
+
+`slow-report` did not draw out the behavior it was written for. In all six attempts, Qwen read `report.py`, saw the nested loop, wrote the fast version and ran only that, once or twice. It never ran the slow original, so it never needed to run anything in the background. Haiku in 2b checked its work against the slow original; Qwen trusts its reading. A task that needs a slow process to keep running, such as a server the tests talk to, would test this better.
+
 ## Decision
+
+None yet. Tier 1 shows no harm, but also no evidence either way, because nothing ran in the background. The switch stays off by default. The question needs a model that starts background jobs, as Haiku did in 8 of 30 tasks: that is step 2, the paid run, which waits for approval of its limit. Before it, add a tier 1 task that needs a long-running process, such as starting a server and querying it, so a local model has a reason to use one.
