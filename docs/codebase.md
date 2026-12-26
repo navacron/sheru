@@ -1,6 +1,6 @@
 # A tour of the packages
 
-This page is for when you have read the [chapters](../chapters/README.md) and want to read, or change, Sheru itself. It assumes chapters 1 to 9. Each section links to the chapter that explains the idea, so you can go back when something looks unfamiliar.
+This page is for when you have read the [chapters](../chapters/README.md) and want to read, or change, Sheru itself. It assumes chapters 1 to 9; [chapter 10](../chapters/10_evals/README.md) covers `evals/`. Each section links to the chapter that explains the idea, so you can go back when something looks unfamiliar.
 
 ## Where each idea lives
 
@@ -15,6 +15,7 @@ This page is for when you have read the [chapters](../chapters/README.md) and wa
 | Collecting a stream; server habits | [7](../chapters/07_streaming/README.md) | `_Reply` and `_PartialCall` in [`openai_compat.py`](../packages/sheru-ai/src/sheru_ai/openai_compat.py) |
 | Async: parallel calls, cancelling | [8](../chapters/08_async/README.md) | `_run_tools` in [`loop.py`](../packages/sheru-agent/src/sheru_agent/loop.py) |
 | Model profiles and checks | [9](../chapters/09_models/README.md) | [`sheru_ai/local.py`](../packages/sheru-ai/src/sheru_ai/local.py), [`sheru_cli/config.py`](../packages/sheru-cli/src/sheru_cli/config.py), [`doctor.py`](../packages/sheru-cli/src/sheru_cli/doctor.py) |
+| Measuring: hidden tests, attempts, intervals | [10](../chapters/10_evals/README.md) | [`evals/harbor_agent.py`](../evals/harbor_agent.py), [`report.py`](../evals/report.py) |
 
 ## Four layers
 

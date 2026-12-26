@@ -28,12 +28,12 @@ Python tutorials, MIT. Studied at `448c75b` (2026-11-15). The current track is t
 | `s01_agent_loop/` | The smallest complete agent; lesson format | 1 |
 | `s02_tool_use/` | Tool dispatch map | 2 |
 | `s03_permission/`, `s04_hooks/` | Checks and extension points around the loop | 5 |
-| `s08_context_compact/` | Reducing tool results before summarizing | 6, 7 |
-| `s07_skill_loading/`, `s09_memory/` | Loading knowledge on demand | 9 |
-| `s06_subagent/` | Fresh message list, final text returned | 10 |
-| `s14_mcp_plugin/` | MCP tools in the tool pool | 11 |
-| `s15_integrated_harness/code.py` | Everything in one 3,346-line file: what to avoid | 12 |
-| `tests/test_compaction_tool_pairs.py` | Edge cases for keeping calls with results | 7 |
+| `s08_context_compact/` | Reducing tool results before summarizing | 11, 12 |
+| `s07_skill_loading/`, `s09_memory/` | Loading knowledge on demand | 14 |
+| `s06_subagent/` | Fresh message list, final text returned | 15 |
+| `s14_mcp_plugin/` | MCP tools in the tool pool | 16 |
+| `s15_integrated_harness/code.py` | Everything in one 3,346-line file: what to avoid | 17 |
+| `tests/test_compaction_tool_pairs.py` | Edge cases for keeping calls with results | 12 |
 
 ## Pi
 

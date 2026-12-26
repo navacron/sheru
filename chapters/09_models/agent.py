@@ -6,6 +6,10 @@ model.toml there, if it exists. Ctrl+C stops the current request or command.
 
     uv run chapters/09_models/agent.py check    # measure the model and server first
     uv run chapters/09_models/agent.py          # then chat
+    uv run chapters/09_models/agent.py run "fix the failing test"   # one task, never asks
+
+`run` is for chapter 10's bench, which gives it a throwaway copy of a task: it does not ask
+before running commands.
 """
 
 import asyncio
@@ -548,6 +552,22 @@ async def agent_loop(
         await run_calls(reply, cwd, hooks, add)
 
 
+async def run_once(client: AsyncOpenAI, profile: Profile, cwd: Path, task: str) -> Usage:
+    """Do one task with no one at the keyboard, and return the tokens it took in total."""
+    total = Usage()
+
+    def count(message: Message) -> None:
+        if isinstance(message, Assistant):
+            for field in ("input_tokens", "cached_tokens", "output_tokens"):
+                setattr(total, field, getattr(total, field) + getattr(message.usage, field))
+
+    # No Permissions: no one could answer, and the folder is a copy made to be thrown away.
+    await agent_loop(client, profile, [User(text=task)], cwd, [OutputCap()], count, show)
+    # A benchmark cannot see the model's replies, so the agent reports its own tokens.
+    (cwd / ".usage.json").write_text(total.model_dump_json())
+    return total
+
+
 def show(kind: str, text: str) -> None:
     if kind == "thinking":
         text = f"\033[2m{text}\033[0m"  # dim, then back to normal
@@ -564,6 +584,9 @@ async def main() -> None:
     profile = load_profile(cwd / "model.toml", model)
     if sys.argv[1:] == ["check"]:
         sys.exit(0 if await check(client, profile) else 1)
+    if sys.argv[1:2] == ["run"]:
+        await run_once(client, profile, cwd, " ".join(sys.argv[2:]))
+        return
     saved = cwd / ".chapter9.jsonl"
     hooks = [Permissions(cwd), OutputCap()]
     messages = load(saved)

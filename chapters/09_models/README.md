@@ -106,4 +106,4 @@ image_input = true
 
 [`sheru_cli/doctor.py`](../../packages/sheru-cli/src/sheru_cli/doctor.py) is `check` grown up, as `sheru doctor`: it also checks that the server lists the model and returns plain text, and whether the model can see images. It skips the context check for paid models, because filling a large window costs real money.
 
-Next: The context budget (planned). Until then, the [tour of the packages](../../docs/codebase.md) shows how chapters 1 to 9 fit together in the real code, and how to add a feature to it.
+Next: [Measuring an agent](../10_evals/README.md). Chapter 9's agent gains a `run` mode there, for doing one task with no one at the keyboard.

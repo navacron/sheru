@@ -16,11 +16,11 @@ Sheru is meant to teach, so explaining it outside the repo is part of the work. 
 |---|---|---|---|
 | 1 | An agent is a loop: building a coding agent in 65 lines | Chapters 1 and 2 | Now |
 | 2 | What local model servers actually send: streaming, tool calls and their quirks | Chapters 7 and 9, with `doctor` results | Now |
-| 3 | Measuring a coding agent honestly: Sheru against Pi on Terminal-Bench | Tier 1, 2a and 2b reports, the ledger | After the 2b report |
+| 3 | Measuring a coding agent honestly: Sheru against Pi on Terminal-Bench | Chapter 10, then the tier 1, 2a and 2b reports and the ledger | After the 2b report |
 | 4 | Does it earn its tokens? Ablations of context, skills and subagents | The ablation studies | M5 |
 | 5 | What it took to match Pi, or not | Tier 2c | M6 |
 
-Posts 1 and 2 aim at people who run local models and want to understand or build an agent. Post 3 is about method: how to compare two harnesses fairly, and what one comparison can and cannot show.
+Posts 1 and 2 aim at people who run local models and want to understand or build an agent. Post 3 is about method: what a benchmark is, how to compare two harnesses fairly, and what one comparison can and cannot show. Chapter 10's two runs of the same agent, 83% and then 67%, make the point about noise before any comparison with Pi.
 
 ## Video
 
@@ -33,7 +33,8 @@ Storyboard, one scene per idea:
 3. **A stream in pieces** (chapter 7): chunks arrive and `Reply` assembles a tool call. A server numbering every call 0 glues two together, then the fix splits them.
 4. **Async and Ctrl+C** (chapter 8): three reads run together; a long command is cancelled, and every call still gets a result.
 5. **Know your model** (chapter 9): the context check fills the window and the start goes missing on a misconfigured server.
-6. **Measured against Pi** (post 3): the ledger's numbers, with their intervals shown, not hidden.
+6. **Measuring** (chapter 10): a fresh folder, the agent, then the hidden test; the same agent scores 83% and then 67%.
+7. **Measured against Pi** (post 3): the ledger's numbers, with their intervals shown, not hidden.
 
 The source would live in `docs/video/`, with the rendered file uploaded to YouTube by the author. It is worth making after the 2b report, so scene 6 has real numbers.
 

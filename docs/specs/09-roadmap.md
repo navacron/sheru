@@ -6,10 +6,10 @@ Packages and their chapters are built together. A chapter that is hard to explai
 |---|---|---|---|
 | **M1. Loop** | Workspace, `sheru-ai` with both adapters, `sheru-agent` | 1-4 | A script using `run_agent` completes a tool task on a local and a hosted model. The import and loop-size tests pass |
 | **M2. Usable agent** | Core tools, permissions, basic chat, print and JSON modes, `doctor` | 5 | Sheru can make a small real change to its own repo. Fixed prompt is at most 1,500 tokens |
-| **M3. Baseline** | Tier 1 tasks, Harbor adapter, first comparison with Pi (2a, then 2b if approved). Bridge chapters from chapter 5 to the packages | 6-9 | A report exists with success and tokens for both. After chapter 9, each package file maps to a chapter |
-| **M4. Long work** | Context manager, sessions, skills, notes | 10-13 | A task larger than the context window finishes, and a killed session resumes |
-| **M5. Extension** | Subagents, MCP, ablations | 14-15 | Startup cost is the same with 5 or 100 MCP tools. Default settings follow ablation results |
-| **M6. Proof** | Tuning, tier 2c, documentation | 16 | A parity report is published, whatever it shows |
+| **M3. Baseline** | Tier 1 tasks, Harbor adapter, first comparison with Pi (2a, then 2b if approved). Bridge chapters from chapter 5 to the packages, and a chapter on measuring | 6-10 | A report exists with success and tokens for both. After chapter 9, each package file maps to a chapter |
+| **M4. Long work** | Context manager, sessions, skills, notes | 11-14 | A task larger than the context window finishes, and a killed session resumes |
+| **M5. Extension** | Subagents, MCP, ablations | 15-16 | Startup cost is the same with 5 or 100 MCP tools. Default settings follow ablation results |
+| **M6. Proof** | Tuning, tier 2c, documentation | 17 | A parity report is published, whatever it shows |
 
 **Records and outreach go with each milestone.** Every eval run adds a row to the [ledger](../../evals/ledger.md), and every feature that can be switched off gets an [ablation study](../../evals/ablations/README.md) with its token cost and effect on success. Posts and a video explain the work as it lands, with numbers taken only from those records ([plan](../outreach.md)): posts 1 and 2 after M3's chapters, post 3 and the video after the 2b report, post 4 at M5 and post 5 at M6.
 
@@ -24,7 +24,7 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
 1. Image input in `read`, with spec changes to 01, 02, 03, 04, 06 and 07.
 2. Three new tier 1 tasks: an image, and two that need more context than a 32K window.
 3. A tier 1 run, then tier 2b on Claude Haiku 5.5, after you approve its spending limit. Approved on 2026-12-25 with a $10 limit, and running: 30 tasks chosen with seed 20261225 ([list](../../evals/tier2b-tasks.txt)), 3 rounds.
-4. M4. It starts with chapters 10 and 11 (context budget, compaction) if the new tier 1 tasks show that Sheru fails where Pi compacts and continues. These were chapters 6 and 7 when the proposal was written.
+4. M4. It starts with chapters 11 and 12 (context budget, compaction) if the new tier 1 tasks show that Sheru fails where Pi compacts and continues. These were chapters 6 and 7 when the proposal was written, and 10 and 11 before the chapter on measuring was added.
 
 | Run | Sheru | Pi 1.12.0 | Tokens per solved attempt | Report |
 |---|---|---|---|---|
@@ -38,7 +38,7 @@ The one gap with a clear cause in 2a was image input. Steps 1 and 2 are done:
 - **Pi's one tier 1 failure** came from an unclear task instruction, since fixed.
 - **Compaction stays in M4, but the question is not settled.** The two long-context tasks did not fill the window. The models pulled out the parts they needed with `awk` and `sed`, and Sheru's largest request was about 17,000 of 32,768 tokens. So the tasks show that a model with shell tools can often avoid a full window. They do not show what Sheru does when it cannot. M4 needs a task that cannot be cut down that way, such as reports with no common structure, before chapter 11 is written.
 
-**Bridge chapters 6 to 9** were added during M3, after a reader found the packages hard to follow from chapter 5: they use Pydantic, streaming and `async` in ways no chapter had shown. The new chapters cover typed messages, streaming from real servers, async, and model profiles, and the planned chapters moved from 6-12 to 10-16. Chapter 2 now introduces Pydantic from the start, and [`docs/codebase.md`](../codebase.md) maps the packages to the chapters, with recipes for adding a tool, a hook, a provider setting and a doctor check. Each new chapter ran once on `qwen-local`: it wrote and read back a file, and saved the conversation. Chapter 9's `check` passed all three checks there.
+**Bridge chapters 6 to 9** were added during M3, after a reader found the packages hard to follow from chapter 5: they use Pydantic, streaming and `async` in ways no chapter had shown. The new chapters cover typed messages, streaming from real servers, async, and model profiles, and the planned chapters moved from 6-12 to 10-16. Chapter 10, on measuring an agent, followed at the user's request, so they are now 11-17. It explains benchmarks, builds a small bench with hidden tests and a bootstrap interval, and shows how Sheru's evals are run. Chapter 2 now introduces Pydantic from the start, and [`docs/codebase.md`](../codebase.md) maps the packages to the chapters, with recipes for adding a tool, a hook, a provider setting and a doctor check. Each new chapter ran once on `qwen-local`: it wrote and read back a file, and saved the conversation. Chapter 9's `check` passed all three checks there.
 
 Total spend so far: $0.11, plus about $0.001 of live checks.
 

@@ -1,3 +1,4 @@
+import asyncio
 from types import SimpleNamespace
 
 import pytest
@@ -110,3 +111,11 @@ async def test_a_nearly_full_context_is_reported(agent, tmp_path, capsys):
     server = Server(lambda request: [chunk("ok", "stop"), chunk(usage=usage)])
     await agent.agent_loop(server, agent.Profile(model="m"), [agent.User(text="hi")], tmp_path, [])
     assert "30,000 of 32,768" in capsys.readouterr().out
+
+
+def test_run_does_one_task_and_reports_its_tokens(agent, afake, call, tmp_path):
+    client = afake([call("write", path="done.txt", content="yes")], "Done.")
+    profile = agent.Profile(model="m")
+    asyncio.run(agent.run_once(client, profile, tmp_path, "write done.txt"))
+    assert (tmp_path / "done.txt").read_text() == "yes"
+    assert agent.Usage.model_validate_json((tmp_path / ".usage.json").read_text())
