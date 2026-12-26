@@ -158,6 +158,7 @@ CREATE TABLE entries (
 - **Compaction** adds an entry with the replacement messages, so the original history is still available.
 - **After a crash,** tool calls without results get a synthetic "interrupted" result when the session loads.
 - Sessions can contain secrets that tools printed. `sheru sessions delete` removes one.
+- **Every run is saved,** chat and print mode alike, as it happens: each message is an entry, and each compaction an entry holding the replacement messages. `SHERU_SESSIONS` names another file, as tests do.
 
 ## Skills
 

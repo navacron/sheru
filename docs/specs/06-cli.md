@@ -10,7 +10,7 @@ A thin layer that turns events into terminal output and keystrokes into prompts.
 | `sheru "fix the failing test"` | Start with a first message |
 | `sheru -p "..."` | Print mode: run once, write only the final answer to stdout |
 | `sheru --json -p "..."` | Write one JSON event per line |
-| `sheru --resume [ID]` | Continue the latest or a given session |
+| `sheru -c`, `sheru --resume ID` | Continue the latest session in this folder, or a given one. Both work with `-p` |
 | `sheru sessions list\|show\|delete` | Manage sessions |
 | `sheru models` | List configured models |
 | `sheru doctor` | Check the endpoint, context size and tool calling |
@@ -27,7 +27,7 @@ Common options: `--model provider/name`, `--yolo`, `--no-subagents`, `--no-mcp`,
 | A full path or `@path` to an image | Attaches it to the message. Dropping a file on most terminals types its full path |
 | `/model NAME` | Change model. Warns that the prompt cache restarts |
 | `/compact [focus]` | Compact now |
-| `/tree` | Pick an earlier message and branch from it |
+| `/tree`, `/tree N` | List your messages; continue from just before message N. The old branch is kept |
 | `/usage` | Tokens and cost, by turn and subagent |
 | `/context` | What is using the context window now |
 | Enter while working | Queue a message for the next turn |

@@ -11,7 +11,7 @@ from sheru_cli.config import ConfigError, Resolved, resolve
 from sheru_cli.render import ChatDisplay, Totals, clean
 from typer.testing import CliRunner
 
-MODEL = ModelProfile(id="fake", context_window=1000, max_output_tokens=100)
+MODEL = ModelProfile(id="fake", context_window=32_768, max_output_tokens=100)
 
 
 def call(name: str, **args) -> ToolCall:
@@ -202,3 +202,43 @@ def test_unknown_cost_is_not_zero():
     totals.add(Usage(input_tokens=5))
     assert totals.footer(local=False).endswith("cost unknown")
     assert totals.footer(local=True).endswith("local")
+
+
+# Sessions
+
+
+def test_continue_picks_up_the_latest_session_in_this_folder(script):
+    script(reply("Noted: 42."))
+    assert run("-p", "remember 42").exit_code == 0
+    provider = script(reply("It was 42."))
+    result = run("-c", "-p", "what number?")
+    assert result.exit_code == 0 and "It was 42." in result.output
+    sent = [m.text for m in provider.requests[0].messages if m.role == "user"]
+    assert sent == ["remember 42", "what number?"]
+
+
+def test_resume_needs_a_session_that_exists(script):
+    script()
+    result = run("-r", "nope", "-p", "hi")
+    assert result.exit_code == 2 and "No single session" in result.output
+
+
+def test_sessions_are_listed_and_deleted(script):
+    script(reply("ok"))
+    run("-p", "first task")
+    listed = CliRunner().invoke(main.tools_app, ["sessions", "list"])
+    assert "first task" in listed.output
+    session_id = listed.output.split()[0]
+    deleted = CliRunner().invoke(main.tools_app, ["sessions", "delete", session_id])
+    assert deleted.exit_code == 0
+    assert "No sessions" in CliRunner().invoke(main.tools_app, ["sessions", "list"]).output
+
+
+def test_tree_branches_from_before_an_earlier_message(script):
+    provider = script(reply("A"), reply("B"), reply("C"))
+    typed = "one\ntwo\n/tree\n/tree 2\nthree\n"
+    result = CliRunner().invoke(main.chat_app, [], input=typed)
+    assert result.exit_code == 0, result.output
+    assert "  1. one" in result.output and "  2. two" in result.output
+    sent = [m.text for m in provider.requests[2].messages if m.role == "user"]
+    assert sent == ["one", "three"]  # "two" is on the old branch
