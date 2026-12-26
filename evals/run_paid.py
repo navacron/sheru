@@ -112,6 +112,12 @@ def command(harness: str, args: argparse.Namespace, task: str, attempt: int) -> 
     return [*common, "-a", "pi", "--ak", f"version={PI_VERSION}", *out]
 
 
+def finished(harbor: list[str]) -> bool:
+    """Whether the job this harbor command would write already has a task result."""
+    job = Path(harbor[harbor.index("-o") + 1]) / harbor[harbor.index("--job-name") + 1]
+    return any("task_name" in json.loads(p.read_text()) for p in job.glob("**/result.json"))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--name", required=True)
@@ -143,6 +149,8 @@ def main() -> int:
     # attempts than another.
     plan = [(attempt, task) for attempt in range(1, args.attempts + 1) for task in tasks]
     for attempt, task in plan:
+        if all(finished(command(h, args, task, attempt)) for h in ("sheru", "pi")):
+            continue  # done by an earlier run that the limit stopped
         spent = sum(cautious_cost(job) for job in jobs)
         if spent + largest_pair > args.limit:
             print(f"Stopping before {task}: ${spent:.2f} of ${args.limit:.2f} (cautious)")
