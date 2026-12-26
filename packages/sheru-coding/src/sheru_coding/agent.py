@@ -1,10 +1,12 @@
 """The coding agent: the loop, with the coding tools, permissions and prompt attached."""
 
+import json
 from pathlib import Path
 
-from sheru_agent import AgentConfig, AgentEnd, Emit, Hooks, ToolRegistry, run_agent
+from sheru_agent import AgentConfig, AgentEnd, Emit, Hooks, Notice, ToolRegistry, run_agent
 from sheru_ai import ImageBlock, Message, ModelProfile, Provider
 
+from .context import CHARS_PER_TOKEN, ContextManager
 from .files import FileState, file_tools
 from .output import OutputCap
 from .permissions import Approver, Permissions
@@ -36,15 +38,27 @@ class CodingAgent:
         max_turns: int = 200,
         system: str | None = None,
         keep_background: bool = False,  # ablation 002: background jobs outlive their command
+        summaries: bool = True,  # compaction's last step; off leaves only caps and elision
     ) -> None:
         cwd = cwd.resolve()
         self.permissions = Permissions(cwd, approver, yolo=yolo)
-        hooks: list[Hooks] = [self.permissions, OutputCap()]
+        system = system if system is not None else system_prompt(cwd)
+        tools = core_tools(images=model.image_input, keep_background=keep_background)
+        fixed = len(system + json.dumps([t.model_dump() for t in tools.specs()]))
+        self.context = ContextManager(
+            provider,
+            model,
+            fixed // CHARS_PER_TOKEN,
+            summaries=summaries,
+            notify=lambda text: emit(Notice(text=text)),
+        )
+        # Order matters: permissions first, then the safety cap, then the context budget.
+        hooks: list[Hooks] = [self.permissions, OutputCap(), self.context]
         self.config = AgentConfig(
             provider=provider,
             model=model,
-            system=system if system is not None else system_prompt(cwd),
-            tools=core_tools(images=model.image_input, keep_background=keep_background),
+            system=system,
+            tools=tools,
             cwd=cwd,
             hooks=hooks,
             max_turns=max_turns,

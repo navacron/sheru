@@ -94,7 +94,7 @@ Total spend so far: about $5.1 as reported: $5.00 for 2b's counted attempts, plu
 | Do benchmark images run acceptably on an ARM Mac? | M3, with 2a. Yes, under emulation: the 10 tasks took about 20 minutes, with both harnesses running at once. Two QEMU tasks failed setup for both, because a Debian mirror returned 404s |
 | Is one replacement per `edit` call enough, or are several better? | M3, from transcripts |
 | Should `task` be on by default? | M5 |
-| Should `after_tool` hooks run when a tool raises an exception? Today they do not, so a logging hook misses those calls and `OutputCap` never sees the error text. Found while writing [the tour](../codebase.md) | M4, with context management, which is also an `after_tool` hook |
+| Should `after_tool` hooks run when a tool raises an exception? Found while writing [the tour](../codebase.md) | M4: yes, decided 2026-12-26. Every result passes through them, so a log or the context budget misses nothing |
 
 ## Your review
 

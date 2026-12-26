@@ -9,6 +9,7 @@ from sheru_agent import (
     AgentEnd,
     AgentEvent,
     ModelDelta,
+    Notice,
     ToolEnd,
     ToolStart,
     TurnEnd,
@@ -110,6 +111,9 @@ class ChatDisplay:
                     )
             case TurnEnd(usage=used):
                 self.totals.add(used)
+            case Notice(text=text):
+                self._end_line()
+                self.console.print(Text(clean(text), style="dim yellow"))
             case AgentEnd(reason=reason, error=error):
                 self._end_line()
                 if reason != "done":

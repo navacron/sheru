@@ -1,6 +1,7 @@
 """Turn the general loop into a coding agent."""
 
 from .agent import CodingAgent, core_tools
+from .context import Budget, ContextManager, elide, estimate
 from .files import MAX_IMAGE_BYTES, FileState, file_tools, image_type, load_image
 from .output import OutputCap, cap
 from .permissions import (
@@ -17,6 +18,8 @@ from .shell import shell_tool
 __all__ = [
     "MAX_IMAGE_BYTES",
     "ApprovalReply",
+    "Budget",
+    "ContextManager",
     "ApprovalRequest",
     "Approver",
     "CodingAgent",
@@ -27,6 +30,8 @@ __all__ = [
     "check_command",
     "check_path",
     "core_tools",
+    "elide",
+    "estimate",
     "file_tools",
     "image_type",
     "load_image",

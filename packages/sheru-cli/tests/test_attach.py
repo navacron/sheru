@@ -7,7 +7,7 @@ from sheru_cli.config import Resolved
 from typer.testing import CliRunner
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 20
-SEES = ModelProfile(id="fake", context_window=1000, max_output_tokens=100, image_input=True)
+SEES = ModelProfile(id="fake", context_window=32_768, max_output_tokens=100, image_input=True)
 
 
 def test_dropped_paths_are_found_with_spaces_quotes_and_at(tmp_path):

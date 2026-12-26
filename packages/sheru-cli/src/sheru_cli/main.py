@@ -45,6 +45,11 @@ def keep_background() -> bool:
     return os.environ.get("SHERU_KEEP_BACKGROUND") == "1"
 
 
+def summaries() -> bool:
+    """Compaction's summarizing step, on unless SHERU_SUMMARIES=0. For ablations."""
+    return os.environ.get("SHERU_SUMMARIES") != "0"
+
+
 def setup(runner: asyncio.Runner, model: str | None) -> Resolved:
     """Find the model, or exit with code 2 (bad configuration) or 1 (server problem)."""
     try:
@@ -137,6 +142,7 @@ def run_once(
         yolo=yolo,
         max_turns=turns,
         keep_background=keep_background(),
+        summaries=summaries(),
     )
     try:
         end = runner.run(agent.prompt(prompt))
@@ -179,6 +185,7 @@ def run_chat(
         yolo=yolo,
         max_turns=turns,
         keep_background=keep_background(),
+        summaries=summaries(),
     )
     console.print(
         Text(

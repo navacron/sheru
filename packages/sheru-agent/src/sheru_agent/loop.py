@@ -26,6 +26,7 @@ from .events import (
     AgentEnd,
     AgentEvent,
     AgentStart,
+    HistoryReplaced,
     MessageAdded,
     ModelDelta,
     ToolEnd,
@@ -81,7 +82,7 @@ async def _loop(config: AgentConfig, messages: list[Message], emit: Emit) -> Age
     for turn in range(1, config.max_turns + 1):
         await emit(TurnStart(turn=turn))
         for hook in config.hooks:
-            _replace(messages, await hook.before_request(list(messages)))
+            await _replace(messages, await hook.before_request(list(messages)), emit)
 
         reply = await _ask_model(config, messages, emit)
         await _add(messages, [reply], emit)
@@ -108,7 +109,7 @@ async def _ask_model(config: AgentConfig, messages: list[Message], emit: Emit) -
         for hook in config.hooks:
             shorter = await hook.on_overflow(list(messages))
             if shorter is not None:
-                _replace(messages, shorter)
+                await _replace(messages, shorter, emit)
                 return await _stream_reply(config, messages, emit)
         raise
 
@@ -185,11 +186,17 @@ async def _run_call(
             assert tool is not None  # checked by _why_not
             context = ToolContext(cwd=config.cwd, call_id=call.id, on_update=on_update)
             output = await tool.run(call.arguments, context)
-        for hook in config.hooks:
-            output = await hook.after_tool(call, output)
-        return output
     except Exception as error:  # a broken tool is the model's problem to solve, not a crash
-        return ToolOutput(text=f"{type(error).__name__}: {error}", is_error=True)
+        output = ToolOutput(text=f"{type(error).__name__}: {error}", is_error=True)
+    # Hooks see every result, errors included, so a log or a budget misses nothing.
+    for hook in config.hooks:
+        try:
+            output = await hook.after_tool(call, output)
+        except Exception as error:
+            return ToolOutput(
+                text=f"{type(error).__name__} in {type(hook).__name__}: {error}", is_error=True
+            )
+    return output
 
 
 async def _why_not(config: AgentConfig, call: ToolCall, reply: AssistantMessage) -> str | None:
@@ -228,7 +235,12 @@ async def _add(messages: list[Message], new: list[Message], emit: Emit) -> None:
         await emit(MessageAdded(message=message))
 
 
-def _replace(messages: list[Message], new: list[Message]) -> None:
+async def _replace(messages: list[Message], new: list[Message], emit: Emit) -> None:
     """Accept a hook's version of the conversation."""
-    only_appended = new[: len(messages)] == messages
-    messages[:] = new if only_appended else without_thinking(new)
+    if new == messages:
+        return
+    if new[: len(messages)] == messages:  # only added to
+        await _add(messages, new[len(messages) :], emit)
+        return
+    messages[:] = without_thinking(new)
+    await emit(HistoryReplaced(messages=list(messages)))
