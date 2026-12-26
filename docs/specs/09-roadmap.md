@@ -23,7 +23,7 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
 
 **M4: built, not yet measured.** On `main` since 2026-12-26: the context manager (result caps, elision, summaries; `SHERU_SUMMARIES=0` turns summaries off), sessions (`-c`, `-r ID`, `sheru sessions`, `/tree`), skills with folder trust (`--no-skills`), and notes, off by default (`--notes`). Also `/compact`, `/context`, `/model`, messages typed while the agent works, and a project `.sheru/config.toml` under folder trust. Left: a tier 1 task larger than the window and a killed-session task, the round of runs, and chapters 11-14.
 
-**M3: in progress.** The baseline exists, and [proposal 01](../proposals/01-after-m3-baseline.md) was approved on 2026-12-25. Its order:
+**M3: done** (2026-12-26). The baseline exists, both exit criteria are met, and its open questions are answered below. [Proposal 01](../proposals/01-after-m3-baseline.md), approved on 2026-12-25, set its order:
 
 1. Image input in `read`, with spec changes to 01, 02, 03, 04, 06 and 07.
 2. Three new tier 1 tasks: an image, and two that need more context than a 32K window.
@@ -96,7 +96,7 @@ Total spend so far: about $5.1 as reported: $5.00 for 2b's counted attempts, plu
 | Which local model is reliable enough at tool calls on 24 GB? | M2, with `doctor`. `qwen-local` (Qwen4-35B-A3B, UD-Q4_K_M) passes. Its memory size has not been checked against 24 GB |
 | Which hosted model for tier 2? Cheaper models allow more attempts | Claude Haiku 5.5, chosen before M3 |
 | Do benchmark images run acceptably on an ARM Mac? | M3, with 2a. Yes, under emulation: the 10 tasks took about 20 minutes, with both harnesses running at once. Two QEMU tasks failed setup for both, because a Debian mirror returned 404s |
-| Is one replacement per `edit` call enough, or are several better? | M3, from transcripts |
+| Is one replacement per `edit` call enough, or are several better? | M3: enough, decided 2026-12-26 from transcripts. Pi's `edit` takes a list, `edits[]`: in 2b its 30 calls carried 76 replacements. Sheru's models send several `edit` calls in one reply instead: Haiku's 19 replies with edits carried 29, and Qwen's 120 in 198 tier 1 attempts carried up to 20 each. A list would save no turns. Only 8 times in those 198 did Qwen follow one edit with another to the same file a turn later. Sheru's 2 failed edits in 2b were both its stale-file check, after a `bash` script had rewritten the file: the check doing its job |
 | Should `task` be on by default? | M5 |
 | Should `after_tool` hooks run when a tool raises an exception? Found while writing [the tour](../codebase.md) | M4: yes, decided 2026-12-26. Every result passes through them, so a log or the context budget misses nothing |
 
