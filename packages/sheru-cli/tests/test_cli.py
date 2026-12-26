@@ -155,7 +155,7 @@ def test_model_names_and_providers(monkeypatch):
     assert resolve("big", config).model.context_window == 131072
     with pytest.raises(ConfigError, match="unknown kind"):
         resolve("x/y", {"providers": {"x": {"kind": "nope"}}})
-    with pytest.raises(ConfigError, match="Set OPENROUTER_API_KEY"):
+    with pytest.raises(ConfigError, match="sheru auth login or`, or set OPENROUTER_API_KEY"):
         monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
         resolve(
             "or/m",

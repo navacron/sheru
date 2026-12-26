@@ -144,6 +144,9 @@ def decide(cwd: Path, call: ToolCall, readable: tuple[Path, ...] = ()) -> tuple[
             return (*check_path(cwd, args["path"], writing=True), f"{call.name} {args['path']}")
         case "bash":
             return (*check_command(cwd, args["command"]), args["command"])
+        case "advisor":
+            # It changes nothing. Sending the conversation is confirmed by the advisor itself.
+            return "allow", "", "advisor"
     return "ask", "it is not a built-in tool", f"{call.name} {args}"
 
 

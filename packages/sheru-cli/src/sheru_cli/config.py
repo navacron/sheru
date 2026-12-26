@@ -20,6 +20,8 @@ from sheru_ai import (
     local_profile,
 )
 
+from . import auth
+
 USER_FILE = Path("~/.config/sheru/config.toml")
 DEFAULT_SERVER = LOCAL_SERVERS["ollama"]
 
@@ -100,7 +102,20 @@ def _providers(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
     built_in: dict[str, dict[str, Any]] = {
         name: {"kind": "openai-compat", "base_url": url} for name, url in LOCAL_SERVERS.items()
     }
-    built_in["anthropic"] = {"kind": "anthropic"}
+    # Hosted providers. Each key comes from its environment variable, then from auth.json.
+    built_in["anthropic"] = {"kind": "anthropic", "api_key_env": "ANTHROPIC_API_KEY"}
+    built_in["openrouter"] = {
+        "kind": "openai-compat",
+        "base_url": "https://openrouter.ai/api/v1",
+        "api_key_env": "OPENROUTER_API_KEY",
+        "paid": True,
+    }
+    built_in["openai"] = {
+        "kind": "openai-compat",
+        "base_url": "https://api.openai.com/v1",
+        "api_key_env": "OPENAI_API_KEY",
+        "paid": True,
+    }
     built_in["local"] = {
         "kind": "openai-compat",
         "base_url": os.environ.get("SHERU_BASE_URL", DEFAULT_SERVER),
@@ -119,10 +134,7 @@ def resolve(model_option: str | None, config: dict[str, Any] | None = None) -> R
         provider_name, model_id = "local", choice
 
     settings = _providers(config)[provider_name]
-    key_env = settings.get("api_key_env")
-    key = os.environ.get(key_env) if key_env else None
-    if key_env and not key and provider_name != "local":
-        raise ConfigError(f"Set {key_env} for provider {provider_name!r}")
+    key = find_key(provider_name, settings)
 
     match settings.get("kind"):
         case "anthropic":
@@ -141,6 +153,26 @@ def resolve(model_option: str | None, config: dict[str, Any] | None = None) -> R
             raise ConfigError("Name an Anthropic model, for example anthropic/claude-haiku-5-5")
         return Resolved(provider_name, provider, None, paid)
     return Resolved(provider_name, provider, profile(config, provider_name, model_id, paid), paid)
+
+
+def find_key(provider_name: str, settings: dict[str, Any]) -> str | None:
+    """The provider's key: its environment variable first, then auth.json (spec 10)."""
+    key_env = settings.get("api_key_env")
+    if key_env and os.environ.get(key_env):
+        return os.environ[key_env]
+    try:
+        key = auth.key_for(provider_name)
+    except auth.AuthError as error:
+        raise ConfigError(str(error)) from None
+    if key:
+        return key
+    # Local servers rarely need a key, and with none the Anthropic SDK uses `ant auth login`.
+    if key_env and provider_name != "local" and settings.get("kind") != "anthropic":
+        raise ConfigError(
+            f"No key for {provider_name!r}. Run `sheru auth login {provider_name}`, "
+            f"or set {key_env}"
+        )
+    return None
 
 
 def profile(config: dict[str, Any], provider_name: str, model_id: str, paid: bool) -> ModelProfile:

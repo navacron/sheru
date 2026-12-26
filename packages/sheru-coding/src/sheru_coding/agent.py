@@ -24,6 +24,7 @@ from sheru_ai import (
     without_thinking,
 )
 
+from .advisor import Advisor, AdvisorChoice
 from .context import CHARS_PER_TOKEN, ContextManager, estimate, size
 from .files import FileState, file_tools
 from .output import OutputCap
@@ -58,8 +59,20 @@ class CodingAgent:
         skills: bool = True,
         trusted: bool = False,  # the user trusts this folder's own skills
         notes: bool = False,  # off until evals show a benefit (spec 04)
+        advisor: AdvisorChoice | None = None,  # a second model, offered as a tool (spec 10)
     ) -> None:
         cwd = cwd.resolve()
+        self.messages: list[Message] = []
+        self.advisor: Advisor | None = None
+        if advisor is not None:
+            self.advisor = Advisor(
+                advisor.provider,
+                advisor.model,
+                lambda: self.messages,
+                max_calls=advisor.max_calls,
+                max_output_tokens=advisor.max_output_tokens,
+                confirm=advisor.confirm,
+            )
         self.skills = []
         if skills:
             self.skills = find_skills(user_skills()) + (
@@ -77,13 +90,14 @@ class CodingAgent:
                 "Project instructions": system_prompt(cwd, instructions)[len(base) :],
                 "Skills list": skills_section(self.skills) or "",
                 "Notes": notes_section(cwd) if notes else "",
+                "Advisor": self.advisor.prompt_section if self.advisor else "",
             }
-            extra = [self.prompt_parts["Skills list"], self.prompt_parts["Notes"]]
+            extra = [self.prompt_parts[k] for k in ("Skills list", "Notes", "Advisor")]
             system = system_prompt(cwd, instructions, extra=[part for part in extra if part])
         else:
             self.prompt_parts = {"System prompt": system}
         self.keep_background = keep_background
-        tools = core_tools(images=model.image_input, keep_background=keep_background)
+        tools = self._tools(model)
         self.context = ContextManager(
             provider,
             model,
@@ -102,8 +116,15 @@ class CodingAgent:
             hooks=hooks,
             max_turns=max_turns,
         )
-        self.messages: list[Message] = []
         self._emit = emit
+
+    def _tools(self, model: ModelProfile) -> ToolRegistry:
+        """The core tools, then the advisor if there is one: the core prefix stays the same."""
+        tools = core_tools(images=model.image_input, keep_background=self.keep_background)
+        if self.advisor is None:
+            return tools
+        tools.add(self.advisor.tool())
+        return tools
 
     @staticmethod
     def _fixed(system: str, tools: ToolRegistry) -> int:
@@ -111,6 +132,8 @@ class CodingAgent:
         return len(system + json.dumps([t.model_dump() for t in tools.specs()])) // CHARS_PER_TOKEN
 
     async def prompt(self, text: str, images: list[ImageBlock] | None = None) -> AgentEnd:
+        if self.advisor is not None:
+            self.advisor.new_message()
         return await run_agent(self.config, self.messages, text, self._emit, images)
 
     async def compact(self, focus: str = "") -> bool:
@@ -127,7 +150,7 @@ class CodingAgent:
         """Continue the same conversation with another model. Its prompt cache starts empty.
 
         The tools are rebuilt, because `read` returns images only to a model that sees them."""
-        tools = core_tools(images=model.image_input, keep_background=self.keep_background)
+        tools = self._tools(model)
         self.config.provider, self.config.model, self.config.tools = provider, model, tools
         self.context.use(provider, model, self._fixed(self.config.system, tools))
 

@@ -1,5 +1,6 @@
 """Turn the general loop into a coding agent."""
 
+from .advisor import Advisor, AdvisorChoice
 from .agent import CodingAgent, core_tools
 from .context import Budget, ContextManager, elide, estimate
 from .files import MAX_IMAGE_BYTES, FileState, file_tools, image_type, load_image
@@ -17,6 +18,8 @@ from .shell import shell_tool
 from .skills import Skill, find_skills, is_trusted, trust
 
 __all__ = [
+    "Advisor",
+    "AdvisorChoice",
     "MAX_IMAGE_BYTES",
     "ApprovalReply",
     "Budget",
