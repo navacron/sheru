@@ -136,7 +136,7 @@ python "$REPO/evals/local/field-reports/environment/app/make_reports.py" reports
 uv run --project "$REPO" "$REPO/chapters/12_compaction/agent.py"
 ```
 
-1. Paste the task from [`instruction.md`](../../evals/local/field-reports/instruction.md). Watch for `[Context: old tool results elided ...]` as it reads. Type `/context` when it is done: tool results are now small. Check its answers with the hidden test's generator, `make_reports.generate(None)`.
+1. Paste the task from [`instruction.md`](../../evals/local/field-reports/instruction.md), and add `Read each report in full, one at a time.` Watch for `[Context: old tool results elided ...]` as it reads. Type `/context` when it is done: tool results are now small. Without that last sentence, a model with a shell may not read them all: in Sheru's own evals, Qwen read five, saw that the reports reuse phrases, and found the rest with `grep`. That is a good strategy, and it is why tasks that truly need compaction are hard to write.
 2. In a new session, ask about one report, then another, then `/compact keep the report numbers`, then `Which reports did we discuss?`.
 3. Set `context_window = 8192` in `model.toml` and repeat 1. With so little room, summaries happen often. Read `.chapter12.jsonl` afterwards: the first message is a summary. Is your goal still in it?
 
