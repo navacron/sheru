@@ -46,7 +46,7 @@ from .render import ChatDisplay, Totals, banner, clean, stderr_console
 from .signin import SignInError, sign_in_openrouter
 
 EXIT_CODES = {"done": 0, "error": 1, "length": 3, "max_turns": 3, "cancelled": 130}
-SUBCOMMANDS = {"doctor", "models", "sessions", "setup", "auth"}
+SUBCOMMANDS = {"doctor", "models", "sessions", "auth"}
 HELP = """\
 /help     show this
 /paste    attach the clipboard's image to your next message
@@ -56,6 +56,7 @@ HELP = """\
 /compact  summarize the conversation now; /compact FOCUS says what to keep
 /model    show the model; /model NAME switches, keeping the conversation
 /advisor  show the advisor; /advisor off, /advisor on, /advisor NAME switches its model
+/setup    change the model or the advisor, and save it for next time
 /permissions  choose what asks first: guarded or ask
 /quit     exit (or Ctrl+D)
 To attach an image file, drop it on the terminal, or write its full path or @path.
@@ -71,6 +72,7 @@ COMMANDS = {
     "/model",
     "/advisor",
     "/permissions",
+    "/setup",
     "/quit",
     "/exit",
 }
@@ -192,8 +194,8 @@ def chat(
     if needs_setup(model, print_prompt is not None):
         if print_prompt is not None:
             stderr_console().print(
-                "No model is configured. Run `sheru setup`, or pass --model, or set "
-                "SHERU_BASE_URL and SHERU_MODEL."
+                "No model is configured. Run `sheru` in a terminal once to choose one, or "
+                "pass --model, or set SHERU_BASE_URL and SHERU_MODEL."
             )
             raise typer.Exit(2)
         if first_run.run_setup(check=check_model) is None:
@@ -571,6 +573,9 @@ def run_chat(
         if name == "/permissions":
             permissions_command(rest.strip(), console, agent, reader.next)
             continue
+        if name == "/setup":
+            resolved = setup_in_chat(runner, console, agent, display, resolved, reader, features)
+            continue
         if is_command(text):
             if handle_command(text, console, display):
                 return
@@ -700,7 +705,7 @@ def advisor_command(rest: str, console: Console, agent: CodingAgent, features: F
     if advisor is None:
         console.print(
             Text(  # Text, so Rich does not read [advisor] as a style
-                'No advisor. Add one with `sheru setup`, or [advisor] model = "provider/name" '
+                'No advisor. Add one with /setup, or [advisor] model = "provider/name" '
                 "in ~/.config/sheru/config.toml, or start with --advisor provider/name."
             )
         )
@@ -730,6 +735,46 @@ def advisor_command(rest: str, console: Console, agent: CodingAgent, features: F
             f"Advisor {advisor.model.id} ({state}): {plural(advisor.calls, 'call')} so far, "
             f"at most {advisor.max_calls} per message." + advisor_summary(advisor)
         )
+
+
+def setup_in_chat(
+    runner: asyncio.Runner,
+    console: Console,
+    agent: CodingAgent,
+    display: ChatDisplay,
+    resolved: Resolved,
+    reader: LineReader,
+    features: Features,
+) -> Resolved:
+    """/setup: setup's questions, answered here. A new working model is used at once, like
+    /model. An advisor is built into the prompt when a session starts, so a new one is
+    swapped in only if there is one already; otherwise it starts with the next session."""
+    old = load_file()
+    prompts = first_run.Prompts(ask=reader.ask, secret=reader.ask_hidden, say=print)
+    new = first_run.run_setup(prompts, check=check_model, in_chat=True)
+    if new is None:
+        return resolved
+    if new.get("model") != old.get("model"):
+        resolved = switch_model(runner, console, agent, display, resolved, new["model"], features)
+    before = (old.get("advisor") or {}).get("model")
+    after = (new.get("advisor") or {}).get("model")
+    if after == before:
+        return resolved
+    advisor = agent.advisor
+    if after is None:
+        if advisor is not None:
+            advisor.enabled = False
+        console.print("It is off for the rest of this session too.")
+    elif advisor is not None:
+        advisor_command(after, console, agent, features)
+        advisor.enabled = True
+    else:
+        console.print(
+            Text(
+                f"The advisor {after} is saved. It joins when you next start sheru.", style="yellow"
+            )
+        )
+    return resolved
 
 
 def say_resume(console: Console, session: Recorder) -> None:
@@ -901,12 +946,6 @@ def doctor(
     raise typer.Exit(0 if passed else 1)
 
 
-@tools_app.command("setup")
-def setup_command() -> None:
-    """Choose a model, and optionally an advisor, and store its key."""
-    first_run.run_setup(check=check_model)
-
-
 @auth_app.command("list")
 def auth_list() -> None:
     """Show which providers have a key, and how it is stored. Never the key."""
@@ -1037,6 +1076,9 @@ def sessions_delete(session_id: str) -> None:
 
 def main() -> None:
     args = sys.argv[1:]
+    if args == ["setup"]:  # the old command: setup now runs in a chat
+        print("Setup runs the first time you start `sheru`, and from /setup in a chat.")
+        raise SystemExit(2)
     if args and args[0] in SUBCOMMANDS:
         tools_app(args, prog_name="sheru")
     else:

@@ -8,8 +8,7 @@ Today Sheru runs from a clone: `git clone`, then `uv run sheru`, or `uv tool ins
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/navacron/sheru/main/install.sh | bash
-sheru setup
-sheru
+sheru            # the first time, it asks for a model
 ```
 
 People who already use uv should be able to use it directly, once the packages are on PyPI:
@@ -111,7 +110,7 @@ At the repository root, readable, using only `bash`, `curl`, `uname` and a SHA-2
 3. Find the release: the latest stable one from the GitHub API, or `SHERU_VERSION=v0.1.0`. Missing releases, rate limits and network errors each get a clear message.
 4. Download the four wheels and `SHA256SUMS` from that one release into a temporary folder, removed on exit, and verify them.
 5. Install with `uv tool install --python 3.12`, all four wheels given explicitly, so no lookalike package from an index can be chosen.
-6. Run the installed `sheru --version`, and say what to do next: `sheru setup`, `sheru doctor`, `sheru`. If `~/.local/bin` is not on PATH, say to run `uv tool update-shell` and open a new terminal. The installer never edits shell startup files itself.
+6. Run the installed `sheru --version`, and say what to do next: `sheru` (which sets up a model the first time) and `sheru doctor`. If `~/.local/bin` is not on PATH, say to run `uv tool update-shell` and open a new terminal. The installer never edits shell startup files itself.
 
 It never uses `sudo`, downloads models, asks for keys, changes project files or calls a model. Run again, it upgrades or reinstalls. If a `sheru` command already exists that this installer did not make, it stops and says so rather than replacing it. Uninstalling is `uv tool uninstall sheru-cli`, which keeps settings, keys and sessions; removing those is a separate, deliberate step.
 

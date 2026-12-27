@@ -92,6 +92,25 @@ class LineReader:
             with self._ready:
                 self._asking = False
 
+    def ask_hidden(self, prompt: str) -> str:
+        """Like ask, but what is typed is not shown: for a key pasted in /setup. The terminal
+        stops echoing, so the line the reading thread is waiting for arrives unseen."""
+        try:
+            import termios
+
+            fd = sys.stdin.fileno()
+            saved = termios.tcgetattr(fd)
+        except (ImportError, OSError, ValueError):  # not a terminal: nothing to hide
+            return self.ask(prompt)
+        quiet = termios.tcgetattr(fd)
+        quiet[3] &= ~termios.ECHO
+        termios.tcsetattr(fd, termios.TCSADRAIN, quiet)
+        try:
+            return self.ask(prompt)
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, saved)
+            print()
+
     def keep(self, text: str) -> None:
         """Put a line back, first in the queue: the agent's next turn or the chat prompt
         takes it."""

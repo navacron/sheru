@@ -57,9 +57,8 @@ uv tool install "git+https://github.com/navacron/sheru#subdirectory=packages/she
 Then, in the folder of a project you want to work on:
 
 ```bash
-sheru setup                                       # choose a model: local server, OpenRouter, Anthropic or OpenAI
+sheru                                             # the first time, choose a model; then chat here
 sheru doctor                                      # can this model run an agent?
-sheru                                             # chat in the current folder
 sheru -p "explain main.py"                        # run once, print only the answer
 ```
 
@@ -86,8 +85,7 @@ To read the code, run the chapters or change Sheru, clone it. You need [uv](http
 ```bash
 git clone https://github.com/navacron/sheru.git && cd sheru
 uv run pytest                                     # everything offline, no model needed
-uv run sheru setup                                # the same commands, run from the checkout
-uv run sheru
+uv run sheru                                      # the same commands, run from the checkout
 uv tool install --editable packages/sheru-cli     # a sheru command that runs this checkout
 ```
 
@@ -105,7 +103,7 @@ Setup finds local servers by itself, and keeps keys in `~/.config/sheru/auth.jso
 | **Local and hosted models** | Anthropic, and any OpenAI-compatible server. `sheru doctor` checks tool calling, context size, caching and image input |
 | **Images** | From `read`, dropped files and the clipboard, for models that accept them |
 | **Long work** | Results capped to the window, old results elided, then summarized; sessions resumed with `-c`, branched with `/tree`; skills and notes |
-| **Setup and keys** | `sheru setup` for a local server, OpenRouter (with browser sign-in), Anthropic or OpenAI. `sheru auth` manages keys |
+| **Setup and keys** | The first chat asks for a model: a local server, OpenRouter (with browser sign-in), Anthropic or OpenAI. `/setup` in a chat changes the model or only the advisor. `sheru auth` manages keys |
 | **An advisor** | A stronger model the working model may ask for advice, such as a local Qwen advised by Claude. `--advisor provider/name`, or `[advisor]` in the config |
 
 **Coming next:** measuring the advisor (milestone 5), then subagents and MCP (milestone 6). See the [roadmap](docs/specs/09-roadmap.md#status).

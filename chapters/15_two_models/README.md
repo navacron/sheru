@@ -140,7 +140,7 @@ Whether the advice is worth its cost is a question for measurement, not for this
 
 [`sheru_coding/advisor.py`](../../packages/sheru-coding/src/sheru_coding/advisor.py) has `Advisor` and `AdvisorChoice`, with the same rules: `max_calls` per user message, `fit` keeping the start and the end, no tools, and a failure returned as a tool error. [`CodingAgent`](../../packages/sheru-coding/src/sheru_coding/agent.py) adds the tool and its prompt lines only when an advisor is chosen, so with none, requests are unchanged.
 
-The advisor is chosen in `~/.config/sheru/config.toml`, by `sheru setup` or by hand:
+The advisor is chosen in `~/.config/sheru/config.toml`, by setup (the first chat, or `/setup` in any chat, which can change the advisor alone) or by hand:
 
 ```toml
 [advisor]
