@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> ·
+  <a href="#install">Install</a> ·
   <a href="chapters/README.md">Chapters</a> ·
   <a href="#results-so-far">Results</a> ·
   <a href="#documentation">Docs</a> ·
@@ -32,21 +32,66 @@ Sheru has two halves:
 
 Sheru is first a teaching project, then a useful tool. "Useful" has a measured meaning here: with the same model and tasks, it should solve about as many tasks as [Pi](https://github.com/earendil-works/pi), a mature coding agent, using no more tokens.
 
-## Quick start
+## Install
 
-You need [uv](https://docs.astral.sh/uv/) and a model: a local server such as Ollama, LM Studio or `mlx_lm.server`, or a key for OpenRouter, Anthropic or OpenAI.
+On macOS, Linux, or Windows inside WSL:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/navacron/sheru/main/install.sh | bash
+```
+
+It installs [uv](https://docs.astral.sh/uv/) if you do not have it, then Sheru from the latest version tag (the `main` branch until the first release is tagged), with its own Python. It needs `git`, and it never uses `sudo`, changes your system Python, asks for keys or calls a model. To read it before running it:
+
+```bash
+curl -fsSL -o install.sh https://raw.githubusercontent.com/navacron/sheru/main/install.sh
+less install.sh
+bash install.sh                                   # SHERU_VERSION=v0.1.0 bash install.sh pins a version
+```
+
+If you already use uv, the installer does only this:
+
+```bash
+uv tool install "git+https://github.com/navacron/sheru#subdirectory=packages/sheru-cli"
+```
+
+Then, in the folder of a project you want to work on:
+
+```bash
+sheru setup                                       # choose a model: local server, OpenRouter, Anthropic or OpenAI
+sheru doctor                                      # can this model run an agent?
+sheru                                             # chat in the current folder
+sheru -p "explain main.py"                        # run once, print only the answer
+```
+
+You need a model: a local server such as Ollama, LM Studio or `mlx_lm.server`, or a key for OpenRouter, Anthropic or OpenAI.
+
+| System | Status |
+|---|---|
+| macOS (Apple Silicon) | Tested by hand, and by CI after each merge |
+| Linux (x86_64) | Tested by CI on every pull request and merge |
+| Windows, inside WSL 2 | Should work like Linux; not yet tested |
+| Windows, natively | Not supported yet: use WSL 2 (`wsl --install`) |
+
+- **Upgrade:** run the installer again, or `uv tool upgrade sheru-cli`.
+- **Uninstall:** `uv tool uninstall sheru-cli`. Your settings, keys and sessions stay in `~/.config/sheru` and `~/.local/share/sheru` until you delete them.
+- **`sheru: command not found`:** run `uv tool update-shell` once, then open a new terminal.
+- **`git is needed`:** on macOS, `xcode-select --install`; on Linux, install git with your package manager.
+
+Sheru is not on PyPI yet. The `sheru` package on PyPI is an unrelated project; do not install it. How the installer works, and the plan for releases and PyPI, are in [proposal 02](docs/proposals/02-installable-sheru.md).
+
+## Learn from source
+
+To read the code, run the chapters or change Sheru, clone it. You need [uv](https://docs.astral.sh/uv/).
 
 ```bash
 git clone https://github.com/navacron/sheru.git && cd sheru
 uv run pytest                                     # everything offline, no model needed
-
-uv run sheru setup                                # choose a model; the first chat also asks
-uv run sheru doctor                               # can this model run an agent?
-uv run sheru                                      # chat in the current folder
-uv run sheru -p "explain main.py"                 # run once, print only the answer
+uv run sheru setup                                # the same commands, run from the checkout
+uv run sheru
+uv tool install --editable packages/sheru-cli     # a sheru command that runs this checkout
 ```
 
-Setup finds local servers by itself, and keeps keys in `~/.config/sheru/auth.json`, apart from the settings. Without setup, `SHERU_BASE_URL` names a local server, and `--model anthropic/claude-haiku-5-5` a hosted model. To work on another project, run Sheru from that folder with `uv run --project /path/to/sheru sheru`. Models and servers can be set in `~/.config/sheru/config.toml` ([format](docs/specs/06-cli.md#configuration)).
+Setup finds local servers by itself, and keeps keys in `~/.config/sheru/auth.json`, apart from the settings. Without setup, `SHERU_BASE_URL` names a local server, and `--model anthropic/claude-haiku-5-5` a hosted model. From a checkout, run Sheru in another project with `uv run --project /path/to/sheru sheru`, or install it with `--editable` as above. Models and servers can be set in `~/.config/sheru/config.toml` ([format](docs/specs/06-cli.md#configuration)).
 
 **Images:** in a chat, drop a screenshot on the terminal or type `/paste`, and the model sees it. The agent's `read` tool also returns image files. Claude models accept images. For a local model, `sheru doctor` checks whether it can see them, and `image_input = true` turns them on.
 

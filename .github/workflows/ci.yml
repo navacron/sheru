@@ -1,0 +1,67 @@
+# Tests on every pull request and push to main. No secrets and no model calls: the suite is
+# offline, and the jobs get read-only access to the repository.
+#
+# Pull requests run on Ubuntu only. macOS runs after a merge to main: GitHub's macOS runners
+# can queue for so long that jobs are cancelled before they start, which would block pull
+# requests for no fault of their own.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
+        python: ["3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: ${{ matrix.python }}
+      - name: Install from the lockfile
+        run: uv sync --locked
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Offline tests
+        run: uv run pytest -q
+
+  install:
+    name: Installer (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the test installs this commit from the checkout with git
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+      - name: ShellCheck
+        if: runner.os == 'Linux'
+        run: shellcheck install.sh
+      - name: Install, run from another folder, reinstall and uninstall
+        env:
+          SHERU_INSTALL_TEST: "1"
+        run: |
+          uv sync --locked
+          uv run pytest -q tests/test_install.py

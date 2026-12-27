@@ -1,6 +1,6 @@
 # Proposal 02: an installable Sheru
 
-**Status:** proposed on 2026-12-27, reviewed below, not yet approved or built. Nothing is published until the maintainer approves each public step: a tag, a GitHub release, a PyPI upload.
+**Status:** proposed and reviewed on 2026-12-27. **Phase 1, installing from git, approved and built** on branch `feat/distribution`: see [Decisions](#decisions). Release wheels and PyPI are later phases, not yet approved. Nothing is published until the maintainer approves each public step: a tag, a GitHub release, a PyPI upload.
 
 ## The goal
 
@@ -71,6 +71,16 @@ The plan below is the maintainer's, checked against the repository on 2026-12-27
 7. **The repository is already public.** The raw `install.sh` URL works as soon as the file is on `main`. Everything in the history is public too, including commits from before Sheru that are unrelated to it. That is worth settling before the install command is shared widely.
 8. **Phase it.** Sections 5 and 6 together are a large first step: an installer with a mock release server and failure tests for each case. A smaller first release is enough to start: CI on pull requests, a release workflow that builds and tests the wheels and attaches them with `SHA256SUMS`, and an installer tested against a local folder of wheels. PyPI, Homebrew and Windows follow.
 9. **No personal names in public files.** The plan's checklist is addressed to the maintainer by name. In the repository it says "the maintainer".
+
+## Decisions
+
+Made with the maintainer on 2026-12-27, after the review.
+
+- **The package users install stays `sheru-cli`.** It matches the four layers the repository teaches, users type it only to install, upgrade and uninstall, and the name is free on PyPI. `sheru` on PyPI is an unrelated project, so the docs never say `pip install sheru` or `uvx sheru`.
+- **Phase 1 installs from git; PyPI is not needed for it.** `install.sh` installs uv if it is missing, then runs `uv tool install "sheru-cli @ git+https://github.com/navacron/sheru@TAG#subdirectory=packages/sheru-cli"`, where TAG is the newest version tag, or `main` until the first tag exists. Git checks the content it downloads, so there are no release files or checksums to manage yet. The cost is that users need `git`. `uv tool upgrade sheru-cli` follows the branch for a branch install, checked with a new commit; a tag install stays on its tag until the installer is run again.
+- **Built in phase 1:** `install.sh`; [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), which runs lint and the offline tests with Python 3.12 and 3.14, then ShellCheck and a real install of the commit under test: on Ubuntu for pull requests, and on Ubuntu and macOS after a merge to `main`, because macOS runners queued so long on the first pull request that GitHub cancelled them unstarted; [`tests/test_install.py`](../../tests/test_install.py); and the README's install section.
+- **Checked on macOS with Bash 3.2:** a first install; installing again; refusing a `sheru` that another program installed; refusing native Windows with advice to use WSL; a version that does not exist; a repository that cannot be reached; a clean home folder with no uv, where uv was installed first; and uninstalling, which kept the settings. ShellCheck is clean.
+- **Later phases:** GitHub releases with wheels and `SHA256SUMS`, then PyPI with Trusted Publishing, as planned below. When PyPI comes, all four names are uploaded in the same release, and the internal dependencies are pinned.
 
 ## The plan
 
