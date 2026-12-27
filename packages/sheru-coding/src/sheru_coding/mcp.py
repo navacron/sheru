@@ -23,14 +23,23 @@ import asyncio
 import json
 import os
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal, TextIO
 
 import httpx2
 import jsonschema
 from mcp import Client, StdioServerParameters
+from mcp.client.oauth import (
+    AuthorizationRequiredError,
+    FileOAuthStore,
+    OAuthApp,
+    OAuthError,
+    UserAuth,
+    authorize_in_browser,
+)
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
 from mcp_types import CallToolResult
@@ -43,6 +52,7 @@ from .skills import PROJECT_MCP
 
 USER_MCP = Path("~/.config/sheru/mcp.json")
 LOGS = Path("~/.local/share/sheru/mcp-logs")
+OAUTH = Path("~/.config/sheru/mcp-oauth")  # sign-in tokens: a SQLite file only you can read
 CONNECT_SECONDS = 10.0
 CALL_SECONDS = 120.0
 SEARCH_LIMIT = 10
@@ -70,6 +80,8 @@ class ServerConfig(BaseModel):
     exposure: Literal["search", "direct"] = "search"
     allow: list[str] = []  # tools that run without asking; honored only in the user's file
     timeout: float = Field(CALL_SECONDS, gt=0)  # seconds for one call
+    disabled: bool = False  # kept in the file, but not used
+    auth: Literal["oauth", "none"] = "oauth"  # oauth: sign in with `sheru mcp login` if asked
     type: str | None = None  # some files say "stdio" or "http"; the fields above decide
 
     @model_validator(mode="after")
@@ -143,12 +155,68 @@ def expand(text: str) -> str:
     return VARIABLE.sub(value, text)
 
 
+def oauth_app(
+    open_url: Callable[[str], Awaitable[object]] | None = None, *, browser: bool = False
+) -> OAuthApp:
+    """The SDK's OAuth client: discovery, client registration, PKCE, refresh. With browser,
+    a sign-in opens the browser; without, a request that needs one raises instead, so a
+    chat or a script never opens a browser by surprise."""
+    folder = Path(os.environ.get("SHERU_MCP_OAUTH", OAUTH)).expanduser()
+    handler = partial(authorize_in_browser, open_url=open_url) if browser else None
+    # Not encrypted: like auth.json, the file is readable by you alone.
+    store = FileOAuthStore(folder, encryption_key=None)
+    return OAuthApp("Sheru", store=store, authorization_handler=handler)
+
+
+def user_auth(config: ServerConfig, app: OAuthApp | None = None) -> UserAuth | None:
+    """The sign-in for one HTTP server, or None if it has none: a command, `"auth": "none"`,
+    or an Authorization header of its own. It sends a token only once you have signed in."""
+    headers = {key.lower() for key in config.headers}
+    if config.url is None or config.auth == "none" or "authorization" in headers:
+        return None
+    return (app or oauth_app()).auth(expand(config.url), user_id="local")
+
+
+async def login(
+    config: ServerConfig, open_url: Callable[[str], Awaitable[object]] | None = None
+) -> None:
+    """Sign in to a server in the browser and keep the tokens. Raises McpError."""
+    auth = user_auth(config, oauth_app(open_url, browser=True))
+    if auth is None:
+        raise McpError("this server has no sign-in: it is a command, or sends its own header")
+    try:
+        await auth.authorize()
+    except (OAuthError, httpx2.HTTPError) as error:
+        raise McpError(f"sign-in failed: {_reason(error)}") from None
+
+
+async def logout(config: ServerConfig) -> bool:
+    """Forget the server's tokens, and ask the server to revoke them. False if none."""
+    auth = user_auth(config)
+    if auth is None or await auth.get_tokens() is None:
+        return False
+    try:
+        await auth.delete_tokens()
+    except (OAuthError, httpx2.HTTPError):
+        await auth.delete_tokens(revoke=False)
+    return True
+
+
+async def signed_in(config: ServerConfig) -> str:
+    """ "signed in", "sign-in expired", or "" when there are no tokens or no sign-in."""
+    auth = user_auth(config)
+    if auth is None:
+        return ""
+    state = (await auth.status()).state
+    return {"authorized": "signed in", "expired": "sign-in expired"}.get(state, "")
+
+
 @asynccontextmanager
-async def _http(url: str, headers: dict[str, str]) -> AsyncIterator[Any]:
+async def _http(url: str, headers: dict[str, str], auth: UserAuth | None) -> AsyncIterator[Any]:
     # The SDK's own timeouts: a server may hold a response stream open for a while.
     timeout = httpx2.Timeout(30.0, read=300.0)
     async with (
-        httpx2.AsyncClient(headers=headers, timeout=timeout) as http,
+        httpx2.AsyncClient(headers=headers, timeout=timeout, auth=auth) as http,
         streamable_http_client(url, http_client=http) as streams,
     ):
         yield streams
@@ -174,7 +242,7 @@ class Connection:
         c = self.config
         if c.url is not None:
             headers = {key: expand(value) for key, value in c.headers.items()}
-            return _http(expand(c.url), headers)
+            return _http(expand(c.url), headers, user_auth(c))
         assert c.command is not None
         params = StdioServerParameters(
             command=expand(c.command),
@@ -205,7 +273,7 @@ class Connection:
                 ) from None
             except Exception as error:
                 await self.close()
-                raise McpError(f"{self.name} could not start: {error}{self._see_log()}") from None
+                raise McpError(self._explain(f"{self.name} could not start", error)) from None
             return self._client
 
     async def _hold(self, transport: Any, ready: "asyncio.Future[Client]") -> None:
@@ -216,7 +284,9 @@ class Connection:
                 await self._stop.wait()
         except BaseException as error:  # noqa: BLE001 - every failure ends this one server
             if not ready.done():
-                ready.set_exception(McpError(_reason(error)))
+                # The error itself, so client() can tell a needed sign-in from a crash.
+                failure = error if isinstance(error, Exception) else McpError(_reason(error))
+                ready.set_exception(failure)
             if isinstance(error, asyncio.CancelledError):
                 raise
         finally:
@@ -230,12 +300,23 @@ class Connection:
             client = await self.client()
             found: list[McpTool] = []
             cursor = None
-            for _ in range(100):  # a server whose pages never end cannot hang us
-                page = await client.list_tools(cursor=cursor)
-                found += page.tools
-                cursor = page.next_cursor
-                if not cursor:
-                    break
+            try:
+                for _ in range(100):  # a server whose pages never end cannot hang us
+                    page = await asyncio.wait_for(
+                        client.list_tools(cursor=cursor), self.config.timeout + 1
+                    )
+                    found += page.tools
+                    cursor = page.next_cursor
+                    if not cursor:
+                        break
+            except Exception as error:
+                # Like a failed call: this server's error alone, and the next use starts again.
+                await self.close()
+                if isinstance(error, TimeoutError):
+                    raise McpError(f"{self.name} did not list its tools in time") from None
+                raise McpError(
+                    self._explain(f"{self.name} could not list its tools", error)
+                ) from None
             self._tools = found
         return self._tools
 
@@ -253,9 +334,7 @@ class Connection:
             # The connection is likely gone, as after a crash: the next use starts it again.
             # A tool's own failure is not an exception: it comes back as an error result.
             await self.close()
-            raise McpError(
-                f"{self.name}/{tool} failed: {_reason(error)}{self._see_log()}"
-            ) from None
+            raise McpError(self._explain(f"{self.name}/{tool} failed", error)) from None
 
     async def close(self) -> None:
         self._stop.set()
@@ -271,6 +350,14 @@ class Connection:
                     pass
         self._client, self._task = None, None
 
+    def _explain(self, what: str, error: BaseException) -> str:
+        if _needs_login(error):
+            return (
+                f"{self.name} needs you to sign in: run `sheru mcp login {self.name}`, "
+                f"or /mcp login {self.name} in a chat. Then try again."
+            )
+        return f"{what}: {_reason(error)}{self._see_log()}"
+
     def _see_log(self) -> str:
         if self.config.command is None or not self.log_path.is_file():
             return ""
@@ -281,8 +368,21 @@ def _reason(error: BaseException) -> str:
     """The first real cause, out of the exception groups that anyio wraps errors in."""
     while isinstance(error, BaseExceptionGroup) and error.exceptions:
         error = error.exceptions[0]
+    if _needs_login(error):
+        return "it needs you to sign in"
     text = str(error) or type(error).__name__
     return text if len(text) < 300 else text[:300] + "..."
+
+
+def _needs_login(error: BaseException | None) -> bool:
+    seen = 0
+    while error is not None and seen < 10:
+        if isinstance(error, AuthorizationRequiredError):
+            return True
+        if isinstance(error, BaseExceptionGroup):
+            return any(_needs_login(e) for e in error.exceptions)
+        error, seen = error.__cause__ or error.__context__, seen + 1
+    return False
 
 
 class McpArgs(BaseModel):
@@ -310,9 +410,9 @@ class Mcp:
         logs: Path | None = None,
     ) -> None:
         logs = logs or Path(os.environ.get("SHERU_MCP_LOGS", LOGS)).expanduser()
-        self.servers = servers
+        self.servers = {name: c for name, c in servers.items() if not c.disabled}
         self.connections = {
-            name: Connection(name, config, cwd, logs) for name, config in servers.items()
+            name: Connection(name, config, cwd, logs) for name, config in self.servers.items()
         }
 
     @property
@@ -331,12 +431,9 @@ class Mcp:
 
     def allowed(self) -> set[str]:
         """Permission keys for the tools the user's file allows (see Permissions.remembered)."""
-        keys = set()
-        for server, config in self.servers.items():
-            for tool in config.allow:
-                keys.add(f"mcp:{server}/{tool}")
-                keys.add(f"tool:{direct_name(server, tool)}")
-        return keys
+        # Keyed by server and tool, never by the joined direct name, which two different
+        # pairs can share: "docs" + "read__all" and "docs__read" + "all".
+        return {f"mcp:{server}/{tool}" for server, c in self.servers.items() for tool in c.allow}
 
     def tool(self) -> FunctionTool[McpArgs]:
         return FunctionTool("mcp", DESCRIPTION, McpArgs, self.run)
@@ -420,14 +517,25 @@ class Mcp:
         """Connect the `direct` servers, at most 10 seconds each, and declare their tools."""
         found: list[DirectTool] = []
         problems = []
+        taken: set[str] = set()
         for name, config in self.servers.items():
             if config.exposure != "direct":
                 continue
             try:
-                for tool in await self.connections[name].tools():
-                    found.append(DirectTool(self, name, tool))
+                tools = await self.connections[name].tools()
             except McpError as error:
                 problems.append(str(error))
+                continue
+            for tool in tools:
+                direct = DirectTool(self, name, tool)
+                if direct.spec.name in taken:  # another server's tool has the same name
+                    problems.append(
+                        f"{name}/{tool.name} is not listed directly: the name "
+                        f"{direct.spec.name} is taken. The `mcp` tool still reaches it."
+                    )
+                    continue
+                taken.add(direct.spec.name)
+                found.append(direct)
         return found, problems
 
     async def close(self) -> None:

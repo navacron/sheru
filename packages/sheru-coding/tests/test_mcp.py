@@ -12,12 +12,13 @@ import sys
 import time
 from pathlib import Path
 
+import httpx2
 import pytest
 import tiktoken
 from sheru_agent import ToolContext
 from sheru_ai import FakeProvider, ModelProfile, ToolCall, ToolResultMessage, reply
 from sheru_coding import ApprovalReply, CodingAgent, Mcp, McpError, ServerConfig, load_servers
-from sheru_coding.mcp import McpArgs, expand, read_file
+from sheru_coding.mcp import McpArgs, expand, login, logout, read_file, signed_in
 from sheru_coding.skills import fingerprint, trust
 
 SERVER = Path(__file__).parent / "fixtures" / "mcp_server.py"
@@ -248,13 +249,12 @@ async def test_a_direct_servers_tools_are_declared_by_name(tmp_path):
 # --- Over streamable HTTP --------------------------------------------------------------------
 
 
-@pytest.fixture
-def http_server():
+def start(mode: str):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     process = subprocess.Popen(
-        [sys.executable, str(SERVER), "http", str(port)],
+        [sys.executable, str(SERVER), mode, str(port)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -264,7 +264,21 @@ def http_server():
             if attempt.connect_ex(("127.0.0.1", port)) == 0:
                 break
         time.sleep(0.1)
-    yield f"http://127.0.0.1:{port}/mcp"
+    return process, f"http://127.0.0.1:{port}/mcp"
+
+
+@pytest.fixture
+def http_server():
+    process, url = start("http")
+    yield url
+    process.terminate()
+    process.wait(timeout=10)
+
+
+@pytest.fixture
+def oauth_server():
+    process, url = start("oauth")
+    yield url
     process.terminate()
     process.wait(timeout=10)
 
@@ -350,3 +364,128 @@ def test_no_servers_means_no_tool_and_no_prompt_lines(tmp_path):
     agent = CodingAgent(FakeProvider(), MODEL, tmp_path, None, emit, mcp=Mcp({}, tmp_path))
     assert "mcp" not in agent.config.tools.names()
     assert "MCP servers" not in agent.config.system
+
+
+# --- Signing in (OAuth) ----------------------------------------------------------------------
+
+
+async def click_allow(url: str) -> None:
+    """The browser: follow the redirects to the authorization server, which approves at once,
+    and back to Sheru's callback on this machine. Started, not awaited, as a browser would be."""
+
+    async def visit():
+        async with httpx2.AsyncClient(follow_redirects=True, timeout=30) as browser:
+            await browser.get(url)
+
+    asyncio.get_running_loop().create_task(visit())
+
+
+async def test_a_server_that_needs_a_sign_in_says_how(oauth_server, tmp_path):
+    mcp = Mcp({"site": ServerConfig(url=oauth_server)}, tmp_path)
+    try:
+        result = await run(mcp, action="search", query="echo")
+        assert result.is_error and "sheru mcp login site" in result.text
+    finally:
+        await mcp.close()
+
+
+async def test_signing_in_keeps_tokens_that_later_calls_use(oauth_server, tmp_path):
+    config = ServerConfig(url=oauth_server)
+    assert await signed_in(config) == ""
+    await login(config, open_url=click_allow)
+    assert await signed_in(config) == "signed in"
+    mcp = Mcp({"site": config}, tmp_path)
+    try:
+        result = await run(mcp, action="call", server="site", tool="echo", arguments={"text": "hi"})
+        assert not result.is_error and result.text == "hi"
+    finally:
+        await mcp.close()
+    assert await logout(config)
+    assert await signed_in(config) == "" and not await logout(config)
+
+
+async def test_a_server_with_its_own_key_header_is_not_signed_in(tmp_path):
+    keyed = ServerConfig(url="https://example.com/mcp", headers={"Authorization": "Bearer x"})
+    with pytest.raises(McpError, match="no sign-in"):
+        await login(keyed)
+    assert await signed_in(keyed) == ""
+
+
+def test_a_disabled_server_is_left_out(tmp_path):
+    mcp = Mcp({"on": stdio(), "off": stdio(disabled=True)}, tmp_path)
+    assert list(mcp.servers) == ["on"] and "off" not in mcp.prompt_section
+
+
+def test_switching_mcp_off_and_on_changes_the_prompt_and_tools(tmp_path):
+    async def emit(event):
+        pass
+
+    mcp = Mcp({"calc": stdio(description="Sums")}, tmp_path)
+    agent = CodingAgent(FakeProvider(), MODEL, tmp_path, None, emit, mcp=mcp, mcp_on=False)
+    assert "mcp" not in agent.config.tools.names() and "calc" not in agent.config.system
+    agent.use_mcp(True)
+    assert "mcp" in agent.config.tools.names() and "- calc: Sums" in agent.config.system
+    agent.use_mcp(False)
+    assert "mcp" not in agent.config.tools.names() and "calc" not in agent.config.system
+
+
+# --- From review: identities and isolation ---------------------------------------------------
+
+
+async def test_allowing_a_tool_does_not_allow_a_direct_tool_with_the_same_joined_name(tmp_path):
+    """docs + read__all and docs__read + all both join to docs__read__all."""
+    from sheru_coding import Permissions
+
+    mcp = Mcp(
+        {"docs": stdio(allow=["read__all"]), "docs__read": stdio(exposure="direct")}, tmp_path
+    )
+    hook = Permissions(tmp_path, None)
+    hook.always.update(mcp.allowed())
+    hook.direct_keys = {"docs__read__all": "mcp:docs__read/all"}
+    joined = ToolCall(id="c", name="docs__read__all", arguments={})
+    assert "Denied" in await hook.before_tool(joined, None)  # it asks, and no one can say yes
+    allowed = ToolCall(
+        id="d", name="mcp", arguments={"action": "call", "server": "docs", "tool": "read__all"}
+    )
+    assert await hook.before_tool(allowed, None) is None
+
+
+async def test_two_direct_tools_with_one_name_keep_only_the_first(tmp_path):
+    from mcp_types import Tool as McpTool
+
+    schema = {"type": "object", "properties": {}}
+    mcp = Mcp({"a": stdio(exposure="direct"), "a__b": stdio(exposure="direct")}, tmp_path)
+    listed = {
+        "a": [McpTool(name="b__c", input_schema=schema)],
+        "a__b": [McpTool(name="c", input_schema=schema)],
+    }
+    for name, tools in listed.items():
+
+        async def fixed(tools=tools):
+            return tools
+
+        mcp.connections[name].tools = fixed
+    found, problems = await mcp.direct_tools()
+    assert [(t.server, t.tool.name) for t in found] == [("a", "b__c")]
+    assert "a__b/c is not listed directly" in problems[0]
+
+
+async def test_a_server_that_fails_to_list_its_tools_does_not_stop_the_others(tmp_path):
+    class Broken:
+        async def list_tools(self, cursor=None):
+            raise RuntimeError("tools/list went wrong")
+
+    mcp = Mcp({"bad": stdio(), "test": stdio()}, tmp_path)
+
+    async def broken_client():
+        return Broken()
+
+    mcp.connections["bad"].client = broken_client
+    try:
+        result = await run(mcp, action="search", query="weather")
+        assert "  weather:" in result.text
+        assert "bad could not list its tools: tools/list went wrong" in result.text
+        found, problems = await mcp.direct_tools()  # no direct servers: nothing to fail
+        assert found == [] and problems == []
+    finally:
+        await mcp.close()

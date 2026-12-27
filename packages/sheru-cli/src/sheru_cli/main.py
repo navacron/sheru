@@ -29,11 +29,15 @@ from sheru_coding import (
     CodingAgent,
     Mcp,
     McpError,
+    ServerConfig,
     Subagents,
     is_trusted,
     load_servers,
     trust,
 )
+from sheru_coding.mcp import login as mcp_login
+from sheru_coding.mcp import logout as mcp_logout
+from sheru_coding.mcp import signed_in as mcp_signed_in
 from sheru_coding.permissions import Mode
 from sheru_coding.sessions import MESSAGE, Recorder, SessionStore
 from sheru_coding.skills import fingerprint
@@ -68,6 +72,7 @@ HELP = """\
 /advisor  show the advisor; /advisor off, /advisor on, /advisor NAME switches its model
 /setup    change the model or the advisor, and save it for next time
 /subagents  show the task tool; /subagents on or off for this session
+/mcp        show MCP servers; /mcp on or off; /mcp login NAME, /mcp logout NAME
 /permissions  choose what asks first: guarded or ask
 /quit     exit (or Ctrl+D)
 To attach an image file, drop it on the terminal, or write its full path or @path.
@@ -85,6 +90,7 @@ COMMANDS = {
     "/permissions",
     "/setup",
     "/subagents",
+    "/mcp",
     "/quit",
     "/exit",
 }
@@ -133,23 +139,41 @@ def subagents_on(option: bool) -> bool:
         return False
 
 
-def mcp_servers(enabled: bool, trusted: bool) -> Mcp | None:
+def mcp_on(option: bool | None) -> bool:
+    """MCP (spec 05): --mcp, SHERU_MCP_ON=1, or `mcp = true` in the user's config.toml.
+    Off by default: a small local model does best with few tools and a short prompt.
+    --no-mcp wins over the rest."""
+    if option is not None:
+        return option
+    if os.environ.get("SHERU_MCP_ON") == "1":
+        return True
+    try:
+        return load_file().get("mcp") is True
+    except ConfigError:
+        return False
+
+
+def mcp_servers(on: bool, trusted: bool) -> Mcp | None:
     """The servers in ~/.config/sheru/mcp.json, and a trusted project's .sheru/mcp.json.
-    Nothing starts here: a server starts when the model first uses it."""
-    if not enabled or os.environ.get("SHERU_MCP_OFF") == "1":
-        return None
+    Nothing starts here: a server starts when the model first uses it. When MCP is off they
+    are still read, quietly, so /mcp on can add them later."""
     try:
         servers, notes = load_servers(Path.cwd(), trusted)
     except McpError as error:
-        stderr_console().print(f"MCP servers not loaded: {error}")
+        if on:
+            stderr_console().print(f"MCP servers not loaded: {error}")
         return None
-    for note in notes:
-        stderr_console().print(note)
-    return Mcp(servers, Path.cwd()) if servers else None
+    if on:
+        for note in notes:
+            stderr_console().print(note)
+    mcp = Mcp(servers, Path.cwd())
+    return mcp if mcp.servers else None
 
 
 def connect_direct(runner: asyncio.Runner, agent: CodingAgent) -> None:
     """Start the servers marked "exposure": "direct", whose tools are declared by name."""
+    if not agent.mcp_on:
+        return
     for problem in runner.run(agent.connect_mcp()):
         stderr_console().print(f"MCP: {problem}")
 
@@ -232,9 +256,10 @@ def chat(
         bool,
         typer.Option("--subagents", help="Let the model hand tasks to fresh agents (`task`)"),
     ] = False,
-    no_mcp: Annotated[
-        bool, typer.Option("--no-mcp", help="Do not use the MCP servers in mcp.json")
-    ] = False,
+    mcp: Annotated[
+        bool | None,
+        typer.Option("--mcp/--no-mcp", help="Use the MCP servers in mcp.json (off by default)"),
+    ] = None,
     show_version: Annotated[
         bool, typer.Option("--version", help="Print the version and exit")
     ] = False,
@@ -274,7 +299,8 @@ def chat(
             advisor=chosen,
             permissions=permissions_mode(),
             subagents=subagents_on(subagents),
-            mcp=mcp_servers(not no_mcp, trusted),
+            mcp=mcp_servers(mcp_on(mcp), trusted),
+            mcp_on=mcp_on(mcp),
         )
         if print_prompt == "-":  # keeps the prompt out of the process list
             print_prompt = sys.stdin.read()
@@ -325,7 +351,8 @@ class Features:
     advisor: AdvisorSettings | None = None
     permissions: Mode = "guarded"
     subagents: bool = False
-    mcp: Mcp | None = None
+    mcp: Mcp | None = None  # the configured servers, kept even while MCP is off
+    mcp_on: bool = False
 
 
 def permissions_mode() -> Mode:
@@ -379,6 +406,71 @@ def advisor_summary(advisor: Advisor | None) -> str:
     price = "local" if not advisor.paid else "cost unknown" if cost is None else f"${cost:.4f}"
     calls = plural(advisor.calls, "call")
     return f" · advisor {calls}, out {advisor.usage.output_tokens:,}, {price}"
+
+
+def mcp_command(rest: str, runner: asyncio.Runner, console: Console, agent: CodingAgent) -> None:
+    """/mcp shows the servers; on and off add or remove them; login and logout sign in."""
+    word, _, name = rest.partition(" ")
+    name = name.strip()
+    if agent.mcp is None:
+        console.print(
+            "No MCP servers are configured. Add them to ~/.config/sheru/mcp.json; "
+            "`sheru mcp list` checks them."
+        )
+        return
+    if word in ("on", "off") and not name:
+        on = word == "on"
+        if on == agent.mcp_on:
+            console.print(f"MCP is already {word}.")
+            return
+        agent.use_mcp(on)
+        if on:
+            connect_direct(runner, agent)
+        console.print(
+            Text(
+                f"MCP is on for this session: {', '.join(agent.mcp.servers)}, through the `mcp` "
+                "tool. `mcp = true` in config.toml turns it on for every session."
+                if on
+                else "MCP is off for this session.",
+                style="yellow" if on else "",
+            )
+        )
+        console.print(
+            Text(
+                "The tool list changed, so the next request reads the conversation uncached.",
+                style="dim",
+            )
+        )
+        return
+    if word in ("login", "logout"):
+        config = agent.mcp.servers.get(name)
+        if config is None:
+            console.print(f"Type /mcp {word} NAME, with one of: {', '.join(agent.mcp.servers)}")
+            return
+        try:
+            if word == "login":
+                console.print(f"Opening the browser to sign in to {name}...")
+                runner.run(mcp_login(config))
+                console.print(f"Signed in to {name}.")
+            else:
+                gone = runner.run(mcp_logout(config))
+                console.print(f"Signed out of {name}." if gone else f"Not signed in to {name}.")
+        except McpError as error:
+            console.print(Text(f"{name}: {error}", style="red"))
+        except KeyboardInterrupt:
+            console.print(Text("\nStopped.", style="yellow"))
+        return
+    if rest:
+        console.print("Type /mcp, /mcp on, /mcp off, /mcp login NAME or /mcp logout NAME.")
+        return
+    state = "on" if agent.mcp_on else "off"
+    console.print(f"MCP is {state}." + ("" if agent.mcp_on else " /mcp on adds the `mcp` tool."))
+    for server, config in agent.mcp.servers.items():
+        login_state = runner.run(mcp_signed_in(config))
+        console.print(
+            f"  {server}: {config.description or config.url or config.command}"
+            + (f" ({login_state})" if login_state else "")
+        )
 
 
 def subagents_command(rest: str, console: Console, agent: CodingAgent) -> None:
@@ -530,6 +622,7 @@ def run_once(
         subagents=features.subagents,
         record_child=child_sessions(session),
         mcp=features.mcp,
+        mcp_on=features.mcp_on,
     )
     connect_direct(runner, agent)
     agent.messages = session.load()
@@ -636,6 +729,7 @@ def run_chat(
         subagents=features.subagents,
         record_child=child_sessions(session),
         mcp=features.mcp,
+        mcp_on=features.mcp_on,
     )
     connect_direct(runner, agent)
     agent.messages = session.load()
@@ -711,6 +805,9 @@ def run_chat(
             continue
         if name == "/subagents":
             subagents_command(rest.strip(), console, agent)
+            continue
+        if name == "/mcp":
+            mcp_command(rest.strip(), runner, console, agent)
             continue
         if name == "/setup":
             resolved = setup_in_chat(runner, console, agent, display, resolved, reader, features)
@@ -1241,10 +1338,14 @@ def mcp_list(
     mcp = Mcp(servers, cwd)
 
     async def count(name: str) -> str:
+        if name not in mcp.connections:
+            return "disabled"
+        login_state = await mcp_signed_in(servers[name])
         try:
-            return f"{len(await mcp.connections[name].tools())} tools"
+            tools = f"{len(await mcp.connections[name].tools())} tools"
         except McpError as error:
             return f"failed: {error}"
+        return f"{tools}, {login_state}" if login_state else tools
 
     async def check_all() -> list[str]:
         try:
@@ -1257,10 +1358,45 @@ def mcp_list(
         where = "yours" if name in mine else "project"
         how = config.url or " ".join([config.command or "", *config.args])
         extra = ", direct" if config.exposure == "direct" else ""
+        extra += ", disabled" if config.disabled else ""
         allowed = f", allows {', '.join(config.allow)}" if config.allow else ""
         print(f"{name} ({where}{extra}{allowed}): {how}")
-        if state:
+        if state and not config.disabled:
             print(f"  {state}")
+    if not mcp_on(None):
+        print("MCP is off in chats: use --mcp, /mcp on, or `mcp = true` in config.toml.")
+
+
+def mcp_server_named(name: str) -> ServerConfig:
+    try:
+        servers, _ = load_servers(Path.cwd(), is_trusted(Path.cwd()))
+    except McpError as error:
+        stderr_console().print(Text(str(error), style="red"))
+        raise typer.Exit(2) from error
+    if name not in servers:
+        known = ", ".join(servers) or "none"
+        stderr_console().print(f"There is no MCP server {name!r}. Configured: {known}")
+        raise typer.Exit(2)
+    return servers[name]
+
+
+@mcp_app.command("login")
+def mcp_login_command(name: str) -> None:
+    """Sign in to a server in the browser (OAuth). The tokens stay on this machine."""
+    config = mcp_server_named(name)
+    try:
+        asyncio.run(mcp_login(config))
+    except McpError as error:
+        stderr_console().print(Text(f"{name}: {error}", style="red"))
+        raise typer.Exit(1) from error
+    print(f"Signed in to {name}.")
+
+
+@mcp_app.command("logout")
+def mcp_logout_command(name: str) -> None:
+    """Forget a server's sign-in, and ask the server to revoke it."""
+    gone = asyncio.run(mcp_logout(mcp_server_named(name)))
+    print(f"Signed out of {name}." if gone else f"Not signed in to {name}.")
 
 
 def main() -> None:

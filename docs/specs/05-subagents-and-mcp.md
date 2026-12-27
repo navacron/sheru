@@ -55,7 +55,7 @@ Review the change described in the task. Report only problems you can explain.
 
 ## MCP
 
-**Status** (2026-12-27): built in [`mcp.py`](../../packages/sheru-coding/src/sheru_coding/mcp.py), with `sheru mcp list` and `--no-mcp` (spec [06](06-cli.md)). It is on whenever `mcp.json` names a server. The comparison of `search` and `direct` is still to be measured. A chapter is still to come.
+**Status** (2026-12-27): built in [`mcp.py`](../../packages/sheru-coding/src/sheru_coding/mcp.py), with `sheru mcp list`, `sheru mcp login` and `/mcp` in a chat (spec [06](06-cli.md)). It is off by default, like subagents, so a local model keeps a short prompt and few tools: `--mcp`, `mcp = true` in the user's `config.toml`, or `/mcp on` turns it on. While it is off, no tool, no prompt line and no server is added. The comparison of `search` and `direct` is still to be measured. A chapter is still to come.
 
 MCP servers often offer dozens of tools. Declaring them all can cost more than the rest of the prompt. Sheru declares one `mcp` tool and lets the model look up what it needs. With a 100-tool server, the `mcp` tool costs under 200 tokens and the server's prompt line about 20.
 
@@ -111,7 +111,7 @@ The common `mcpServers` format, so existing entries can be copied:
 
 User file: `~/.config/sheru/mcp.json`. Project file: `.sheru/mcp.json`, loaded only for trusted projects, because a server entry is a command that runs on your machine. It is part of what trust covers, so changing it asks again. `allow` is honored only in the user file, and a project's server cannot replace one of yours with the same name.
 
-Other fields: `env` and `cwd` for a command, `timeout` in seconds for one call (default 120), and `${NAME}` in any value, read from the environment so tokens stay out of the file. `type` is accepted and ignored, so entries copied from other tools load.
+Other fields: `disabled: true` keeps an entry but leaves it out, `env` and `cwd` for a command, `timeout` in seconds for one call (default 120), and `${NAME}` in any value, read from the environment so tokens stay out of the file. `type` is accepted and ignored, so entries copied from other tools load.
 
 ### Behavior
 
@@ -123,7 +123,9 @@ Other fields: `env` and `cwd` for a command, `timeout` in seconds for one call (
 - `search` and `describe` only read the server's list, so they run without asking. `call` asks in both permission modes, unless `allow` lists the tool. "Always" covers that one tool. In `-p` mode nothing can be approved, so a call that would ask is denied.
 - `direct` tools are named `server__tool`, are checked against their schemas like `mcp` calls, and run one at a time.
 - Tool descriptions and results are untrusted text. A server's claim that a tool is read-only does not grant permission.
-- Not supported in v1: OAuth sign-in, resources, prompts, sampling and elicitation.
+- **Signing in.** An HTTP server that needs an API key gets it in `headers`, such as `"X-Royal-MCP-API-Key": "${ROYAL_MCP_KEY}"`. One that uses OAuth (discovery, dynamic client registration, PKCE, refresh, all from the SDK) is signed in to with `sheru mcp login NAME` or `/mcp login NAME`, which opens the browser. Tokens are kept in `~/.config/sheru/mcp-oauth/`, readable by you alone, and refreshed as needed. A server that needs a sign-in never opens a browser by itself: its tool error says which command to run. `"auth": "none"`, or an `Authorization` header of the entry's own, turns this off. `sheru mcp logout NAME` forgets the tokens and asks the server to revoke them.
+- **Permissions are keyed by server and tool,** as `mcp:server/tool`, for `direct` tools too. A direct name such as `docs__read__all` can be read two ways, so it never decides a permission. Two direct tools with the same name: the first is declared, and the other is reached through `mcp`.
+- Not supported in v1: resources, prompts, sampling and elicitation.
 
 ## Acceptance tests
 

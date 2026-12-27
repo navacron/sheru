@@ -12,3 +12,4 @@ def private_sessions(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("SHERU_AUTH", str(tmp_path_factory.mktemp("auth") / "auth.json"))
     monkeypatch.setenv("SHERU_MCP", str(tmp_path_factory.mktemp("mcp") / "mcp.json"))
     monkeypatch.setenv("SHERU_MCP_LOGS", str(tmp_path_factory.mktemp("mcp-logs")))
+    monkeypatch.setenv("SHERU_MCP_OAUTH", str(tmp_path_factory.mktemp("mcp-oauth")))
