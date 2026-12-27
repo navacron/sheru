@@ -10,7 +10,7 @@ This page is for when you have read the [chapters](../chapters/README.md) and wa
 | A tool is a function and an argument class | [2](../chapters/02_tools/README.md) | [`sheru_agent/tools.py`](../packages/sheru-agent/src/sheru_agent/tools.py), [`sheru_coding/files.py`](../packages/sheru-coding/src/sheru_coding/files.py), [`shell.py`](../packages/sheru-coding/src/sheru_coding/shell.py) |
 | The loop reports events; the screen listens | [3](../chapters/03_events/README.md) | [`sheru_agent/events.py`](../packages/sheru-agent/src/sheru_agent/events.py), [`sheru_cli/render.py`](../packages/sheru-cli/src/sheru_cli/render.py) |
 | One message format, an adapter per vendor | [4](../chapters/04_providers/README.md) | [`sheru_ai/openai_compat.py`](../packages/sheru-ai/src/sheru_ai/openai_compat.py), [`anthropic_provider.py`](../packages/sheru-ai/src/sheru_ai/anthropic_provider.py) |
-| Hooks around the loop; permissions | [5](../chapters/05_hooks/README.md) | [`sheru_agent/hooks.py`](../packages/sheru-agent/src/sheru_agent/hooks.py), [`sheru_coding/permissions.py`](../packages/sheru-coding/src/sheru_coding/permissions.py), [`output.py`](../packages/sheru-coding/src/sheru_coding/output.py) |
+| Hooks around the loop; permissions | [5](../chapters/05_hooks/README.md) | [`sheru_agent/hooks.py`](../packages/sheru-agent/src/sheru_agent/hooks.py), [`sheru_coding/permissions.py`](../packages/sheru-coding/src/sheru_coding/permissions.py), [`guard.py`](../packages/sheru-coding/src/sheru_coding/guard.py), [`output.py`](../packages/sheru-coding/src/sheru_coding/output.py) |
 | Typed messages, checked where they enter | [6](../chapters/06_types/README.md) | [`sheru_ai/types.py`](../packages/sheru-ai/src/sheru_ai/types.py) |
 | Collecting a stream; server habits | [7](../chapters/07_streaming/README.md) | `_Reply` and `_PartialCall` in [`openai_compat.py`](../packages/sheru-ai/src/sheru_ai/openai_compat.py) |
 | Async: parallel calls, cancelling | [8](../chapters/08_async/README.md) | `_run_tools` in [`loop.py`](../packages/sheru-agent/src/sheru_agent/loop.py) |
@@ -99,11 +99,15 @@ def count_tool() -> FunctionTool[CountArgs]:
 
 1. **Put it in `sheru-coding`**, in a new file or next to similar tools, and add it to the list in `core_tools` in [`agent.py`](../packages/sheru-coding/src/sheru_coding/agent.py).
 2. **Decide `sequential`.** `False` only if the tool changes nothing, so several calls may run at once ([chapter 8](../chapters/08_async/README.md)).
-3. **Teach permissions about it.** `decide` in [`permissions.py`](../packages/sheru-coding/src/sheru_coding/permissions.py) asks about any tool it does not know, and with no one to ask, denies it. For a read-only tool that takes a path, add a `case` that allows it inside the project and asks outside it:
+3. **Teach permissions about it.** There are two `decide` functions, one per mode: in [`permissions.py`](../packages/sheru-coding/src/sheru_coding/permissions.py) for the strict `ask` mode, and in [`guard.py`](../packages/sheru-coding/src/sheru_coding/guard.py) for `guarded`, the default. Both ask about any tool they do not know, and with no one to ask, deny it. For a read-only tool that takes a path, add a `case` to each. The strict one allows it inside the project and asks outside it; the guarded one allows it anywhere except files that may hold secrets:
 
    ```python
+           # permissions.py
            case "count_lines":
                return (*check_path(cwd, args["path"], writing=False), f"count_lines {args['path']}")
+           # guard.py
+           case "count_lines":
+               return check_read(cwd, args["path"])
    ```
 4. **Check the budget.** Every tool's description is sent with every request. `test_fixed_prompt_fits_the_budget` in [`sheru-coding/tests/test_agent.py`](../packages/sheru-coding/tests/test_agent.py) fails if the prompt and tools pass 1,500 tokens. A new core tool should earn its tokens: say in the pull request what it does that `bash` cannot.
 5. **Test it through the loop**, with a scripted call:

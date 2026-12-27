@@ -1,5 +1,9 @@
 """Decide whether a tool call may run, and ask the user when it is not clearly safe.
 
+This file holds the strict mode, `ask`, which allows only what clearly just reads, and the hook
+that applies a mode. The default mode, `guarded`, is in guard.py: it allows ordinary work and
+asks only before what is hard to undo.
+
 This is a guardrail, not a sandbox: an approved command runs with all of the user's permissions.
 """
 
@@ -232,7 +236,8 @@ def decide(cwd: Path, call: ToolCall, readable: tuple[Path, ...] = ()) -> tuple[
 
 
 class Permissions(Hooks):
-    """Allows what is clearly safe, asks about the rest, and denies when no one can answer."""
+    """Allows what the mode says is safe, asks about the rest, and denies when no one can
+    answer. "Always" answers are remembered for the session."""
 
     def __init__(
         self,

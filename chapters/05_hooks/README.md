@@ -70,6 +70,7 @@ uv run --project "$REPO" "$REPO/chapters/05_hooks/agent.py"
 1. Add "always" to the question, so that approving the same command again is not needed.
 2. Write a hook that logs every call and its output to a file. Did you need to change `agent_loop`?
 3. Add `git status` and `git diff` to the read-only list. Which `git` options would make them unsafe?
+4. Turn the policy around: allow every command, and ask only when its first word is `rm`, `sudo` or `pip`. Then try `ls; rm x`, `cd src && rm x` and `bash -c 'rm x'`. Why does the check have to look at every part of a command? Compare your answer with [`guard.py`](../../packages/sheru-coding/src/sheru_coding/guard.py).
 
 ## Where this lives in production
 

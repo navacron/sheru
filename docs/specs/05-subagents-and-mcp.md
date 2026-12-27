@@ -23,7 +23,7 @@ class TaskArgs(BaseModel):
 
 | Type | Tools | Use |
 |---|---|---|
-| `explore` | `read`, and `bash` limited to the read-only list | Finding things in the codebase |
+| `explore` | `read`, and `bash` limited to the read-only list ([04](04-coding.md#permissions)), in either permission mode | Finding things in the codebase |
 | `worker` | All core tools | A self-contained change |
 
 ### Rules
