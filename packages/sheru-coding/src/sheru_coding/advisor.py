@@ -103,7 +103,8 @@ class Advisor:
         self.provider, self.model, self.history = provider, model, history
         self.max_calls, self.max_output_tokens = max_calls, max_output_tokens
         self.confirm = confirm
-        self.allowed: bool | None = None if confirm else True
+        self.allowed: bool | None = None if confirm else True  # the user's answer, once asked
+        self.enabled = True  # /advisor off and on; the tool stays, so the prompt cache holds
         self.calls_this_message = 0
         self.calls = 0
         self.usage = Usage(cost_usd=0.0)  # cost_usd becomes None once any call's cost is unknown
@@ -126,6 +127,11 @@ class Advisor:
         )
 
     async def ask(self, args: AdvisorArgs, ctx: ToolContext) -> ToolOutput:
+        if not self.enabled:
+            return ToolOutput(
+                text="The user has turned the advisor off for now. Continue without it.",
+                is_error=True,
+            )
         if self.allowed is None and self.confirm is not None:
             self.allowed = await self.confirm()
         if not self.allowed:

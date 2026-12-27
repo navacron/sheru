@@ -229,6 +229,17 @@ def merged(config: dict[str, Any], worker: Choice, advisor: Choice | None) -> di
     """The user's config with the choices on top. Other settings are kept."""
     result = dict(config)
     result["model"] = worker.name
+    if advisor is not None and advisor.provider_table and worker.provider_table:
+        if advisor.provider_table != worker.provider_table:
+            # Two local servers: the advisor's gets its own name, or it would replace the other.
+            model = advisor.name.split("/", 1)[1]
+            advisor = Choice(
+                f"local-advisor/{model}",
+                advisor.provider_table,
+                advisor.model_table,
+                advisor.key,
+                advisor.paid,
+            )
     for choice in (worker, advisor):
         if choice is None:
             continue

@@ -171,3 +171,15 @@ def test_a_paid_check_needs_a_typed_yes(config_file):
     prompts, _ = answers("4", "2", "", "gpt-model", "n", "")  # Enter at "Check now?"
     run_setup(prompts, check=checked.append)
     assert checked == []
+
+
+def test_two_local_servers_keep_their_own_addresses(config_file):
+    servers = {"http://localhost:11434/v1": ["small"], "http://localhost:8000/v1": ["big"]}
+    # Ollama's model as the worker, then the server on port 8000 as the advisor.
+    prompts, _ = answers("1", "1", "1", "", "y", "1", "2", "1", "")
+    run_setup(prompts, probe=servers.get)
+    saved = tomllib.loads(config_file.read_text())
+    assert saved["providers"]["local"]["base_url"] == "http://localhost:11434/v1"
+    assert saved["providers"]["local-advisor"]["base_url"] == "http://localhost:8000/v1"
+    assert saved["advisor"]["model"] == "local-advisor/big"
+    assert advisor_settings(saved, resolve(None, saved)).resolved.label == "local-advisor/big"

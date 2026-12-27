@@ -1,6 +1,7 @@
 """The acceptance tests in docs/specs/06-cli.md, with a scripted model."""
 
 import json
+from pathlib import Path
 
 import pytest
 from rich.console import Console
@@ -347,3 +348,13 @@ def test_print_mode_leaves_out_an_advisor_that_must_ask(script, monkeypatch):
     final = json.loads(result.output.strip().splitlines()[-1])
     assert "advisor" not in final
     assert "advisor" not in [t.name for t in worker.requests[0].tools]
+
+
+def test_brackets_in_messages_are_shown_as_typed(script, monkeypatch):
+    """Rich markup is off: a message such as `[/x]` must not vanish or crash the display."""
+    from rich.console import Console
+
+    console = Console(record=True, width=80, color_system=None, markup=False)
+    console.print("fix [bold]x[/bold] and [/x]")
+    assert "fix [bold]x[/bold] and [/x]" in console.export_text()
+    assert "markup=False" in Path(main.__file__).read_text()

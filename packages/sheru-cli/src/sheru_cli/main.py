@@ -228,7 +228,7 @@ def needs_setup(model: str | None, printing: bool) -> bool:
 
 def check_model(name: str) -> bool:
     """doctor's checks, for setup. The caller has already asked before a paid one."""
-    console = Console(highlight=False)
+    console = Console(highlight=False, markup=False)
 
     def say(passed: bool | None, check: str, detail: str) -> None:
         mark, style = {True: ("✓", "green"), False: ("✗", "red"), None: ("i", "dim")}[passed]
@@ -275,13 +275,17 @@ def advisor_choice(settings: AdvisorSettings, confirm: Any = None) -> AdvisorCho
     )
 
 
+def plural(count: int, word: str) -> str:
+    return f"{count} {word}" + ("" if count == 1 else "s")
+
+
 def advisor_summary(advisor: Advisor) -> str:
     if not advisor.calls:
         return ""
     cost = advisor.usage.cost_usd
     price = "cost unknown" if cost is None else f"${cost:.4f}"
-    plural = "s" if advisor.calls > 1 else ""
-    return f" · advisor {advisor.calls} call{plural}, out {advisor.usage.output_tokens:,}, {price}"
+    calls = plural(advisor.calls, "call")
+    return f" · advisor {calls}, out {advisor.usage.output_tokens:,}, {price}"
 
 
 def ask_trust() -> bool:
@@ -410,8 +414,11 @@ def once_advisor(settings: AdvisorSettings | None) -> AdvisorChoice | None:
         return None
     if settings.confirm:
         stderr_console().print(
-            f"The advisor {settings.resolved.label} was not used: it would send the conversation "
-            "to another provider, and no one can confirm. Set confirm = false in [advisor]."
+            Text(
+                f"The advisor {settings.resolved.label} was not used: it would send the "
+                "conversation to another provider, and no one can confirm. Set confirm = false "
+                "in [advisor]."
+            )
         )
         return None
     return advisor_choice(settings)
@@ -427,7 +434,7 @@ def run_chat(
     features: Features,
 ) -> None:
     assert resolved.model is not None
-    console = Console(highlight=False)
+    console = Console(highlight=False, markup=False)
     reader = LineReader()
     display = ChatDisplay(console, Totals(resolved.model), local=not resolved.paid, ask=reader.ask)
     reader.on_queued = lambda line: console.print(
@@ -647,15 +654,19 @@ def advisor_command(rest: str, console: Console, agent: CodingAgent, features: F
     advisor = agent.advisor
     if advisor is None:
         console.print(
-            'No advisor. Add one with `sheru setup`, or [advisor] model = "provider/name" in '
-            "~/.config/sheru/config.toml, or start with --advisor provider/name."
+            Text(  # Text, so Rich does not read [advisor] as a style
+                'No advisor. Add one with `sheru setup`, or [advisor] model = "provider/name" '
+                "in ~/.config/sheru/config.toml, or start with --advisor provider/name."
+            )
         )
         return
     if rest == "off":
-        advisor.allowed = False  # the tool stays, so the prompt cache keeps working
+        advisor.enabled = False
         console.print("The advisor is off for this session. /advisor on turns it back on.")
     elif rest == "on":
-        advisor.allowed = True
+        advisor.enabled = True
+        if advisor.allowed is False:
+            advisor.allowed = None  # refused earlier: ask again at the next call
         console.print(f"The advisor {advisor.model.id} is on.")
     elif rest:
         try:
@@ -669,9 +680,9 @@ def advisor_command(rest: str, console: Console, agent: CodingAgent, features: F
         advisor.provider, advisor.model = chosen.provider, chosen.model
         console.print(f"The advisor is now {chosen.label}.")
     else:
-        state = "on" if advisor.allowed is not False else "off"
+        state = "on" if advisor.enabled and advisor.allowed is not False else "off"
         console.print(
-            f"Advisor {advisor.model.id} ({state}): {advisor.calls} calls in this session, "
+            f"Advisor {advisor.model.id} ({state}): {plural(advisor.calls, 'call')} so far, "
             f"at most {advisor.max_calls} per message." + advisor_summary(advisor)
         )
 
@@ -772,7 +783,7 @@ def doctor(
     yes: Annotated[bool, typer.Option("--yes", help="Use a paid provider without asking")] = False,
 ) -> None:
     """Check the endpoint, tool calling and context size of a model."""
-    console = Console(highlight=False)
+    console = Console(highlight=False, markup=False)
     with asyncio.Runner() as runner:
         resolved = setup(runner, model)
         if resolved.paid and not yes:

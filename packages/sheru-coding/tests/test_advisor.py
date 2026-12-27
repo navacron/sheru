@@ -101,3 +101,18 @@ def test_a_long_transcript_keeps_the_task_and_the_newest_part():
     text = "TASK " + "x" * 50_000 + " NEWEST"
     cut = fit(text, 10_000)
     assert cut.startswith("TASK") and cut.endswith("NEWEST") and len(cut) < 10_100
+
+
+async def test_turned_off_is_not_a_refusal(tmp_path):
+    worker = FakeProvider(
+        reply(call("advisor", 1)), reply("ok"), reply(call("advisor", 2)), reply("ok")
+    )
+    advisor = FakeProvider(reply("Advice."))
+    agent, events = agent_with(tmp_path, worker, advisor)
+    agent.advisor.enabled = False
+    await agent.prompt("one")
+    agent.advisor.enabled = True
+    await agent.prompt("two")
+    texts = [e.output.text for e in events if isinstance(e, ToolEnd)]
+    assert "turned the advisor off" in texts[0] and "do not call it again" not in texts[0]
+    assert texts[1] == "Advice."
