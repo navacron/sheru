@@ -23,7 +23,7 @@ from sheru_ai import (
     Usage,
     UserMessage,
 )
-from sheru_coding import Advisor, AdvisorChoice, CodingAgent, is_trusted, trust
+from sheru_coding import Advisor, AdvisorChoice, CodingAgent, Subagents, is_trusted, trust
 from sheru_coding.permissions import Mode
 from sheru_coding.sessions import MESSAGE, Recorder, SessionStore
 from sheru_coding.skills import fingerprint
@@ -106,6 +106,17 @@ def notes_on(option: bool) -> bool:
     return option or os.environ.get("SHERU_NOTES") == "1"
 
 
+def subagents_on(option: bool) -> bool:
+    """The `task` tool (spec 05): --subagents, SHERU_SUBAGENTS=1, or `subagents = true` in the
+    user's config.toml. Off by default until the M6 ablation decides."""
+    if option or os.environ.get("SHERU_SUBAGENTS") == "1":
+        return True
+    try:
+        return load_file().get("subagents") is True
+    except ConfigError:
+        return False
+
+
 def summaries() -> bool:
     """Compaction's summarizing step, on unless SHERU_SUMMARIES=0. For ablations."""
     return os.environ.get("SHERU_SUMMARIES") != "0"
@@ -180,6 +191,10 @@ def chat(
     notes: Annotated[
         bool, typer.Option("--notes", help="Keep project notes in .sheru/notes.md")
     ] = False,
+    subagents: Annotated[
+        bool,
+        typer.Option("--subagents", help="Let the model hand tasks to fresh agents (`task`)"),
+    ] = False,
     show_version: Annotated[
         bool, typer.Option("--version", help="Print the version and exit")
     ] = False,
@@ -218,6 +233,7 @@ def chat(
             trusted=trusted,
             advisor=chosen,
             permissions=permissions_mode(),
+            subagents=subagents_on(subagents),
         )
         if print_prompt == "-":  # keeps the prompt out of the process list
             print_prompt = sys.stdin.read()
@@ -263,6 +279,7 @@ class Features:
     trusted: bool
     advisor: AdvisorSettings | None = None
     permissions: Mode = "guarded"
+    subagents: bool = False
 
 
 def permissions_mode() -> Mode:
@@ -309,13 +326,35 @@ def plural(count: int, word: str) -> str:
     return f"{count} {word}" + ("" if count == 1 else "s")
 
 
-def advisor_summary(advisor: Advisor) -> str:
-    if not advisor.calls:
+def advisor_summary(advisor: Advisor | None) -> str:
+    if advisor is None or not advisor.calls:
         return ""
     cost = advisor.usage.cost_usd
     price = "local" if not advisor.paid else "cost unknown" if cost is None else f"${cost:.4f}"
     calls = plural(advisor.calls, "call")
     return f" · advisor {calls}, out {advisor.usage.output_tokens:,}, {price}"
+
+
+def tasks_summary(children: Subagents | None) -> str:
+    """For the footer: what subagents used, apart from the agent's own tokens."""
+    if children is None or not children.tasks:
+        return ""
+    u = children.usage
+    price = "" if u.cost_usd is None or not u.cost_usd else f", ${u.cost_usd:.4f}"
+    return (
+        f" · {plural(children.tasks, 'task')}: in {u.input_tokens + u.cache_write_tokens:,}, "
+        f"out {u.output_tokens:,}{price}"
+    )
+
+
+def child_sessions(session: Recorder) -> Callable[[str], Any]:
+    """Each subagent gets its own session, linked to this one: `sheru sessions show` lists it."""
+
+    def start(kind: str) -> Any:
+        child = session.store.create(Path.cwd(), parent_session_id=session.session_id)
+        return Recorder(session.store, child).record
+
+    return start
 
 
 def ask_trust() -> bool:
@@ -405,12 +444,20 @@ def run_once(
         trusted=features.trusted,
         notes=features.notes,
         advisor=once_advisor(features.advisor),
+        subagents=features.subagents,
+        record_child=child_sessions(session),
     )
     agent.messages = session.load()
     try:
         end = runner.run(agent.prompt(prompt))
     except KeyboardInterrupt:
         end = AgentEnd(reason="cancelled")
+    children = agent.subagents
+    if children is not None:  # the total includes the children's tokens (spec 05)
+        for field in ("input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens"):
+            setattr(usage, field, getattr(usage, field) + getattr(children.usage, field))
+        extra = children.usage.cost_usd
+        cost = None if cost is None or extra is None else cost + extra
     if json_mode:
         result: dict[str, Any] = {
             "type": "result",
@@ -422,6 +469,8 @@ def run_once(
                 update={"cost_usd": cost if turn_count else None}
             ).model_dump(),
         }
+        if children is not None:  # only then, so the format is unchanged without them
+            result["subagents"] = {"tasks": children.tasks, "usage": children.usage.model_dump()}
         if agent.advisor is not None:  # only then, so the format is unchanged without one
             result["advisor"] = {
                 "model": agent.advisor.model.id,
@@ -499,11 +548,11 @@ def run_chat(
         trusted=features.trusted,
         notes=features.notes,
         advisor=chat_advisor(features.advisor, console, display),
+        subagents=features.subagents,
+        record_child=child_sessions(session),
     )
     agent.messages = session.load()
-    if agent.advisor is not None:
-        advisor = agent.advisor
-        display.extra = lambda: advisor_summary(advisor)
+    display.extra = lambda: advisor_summary(agent.advisor) + tasks_summary(agent.subagents)
     agent.config.hooks.append(
         Queued(
             reader,
@@ -1061,6 +1110,8 @@ def sessions_show(session_id: str) -> None:
                 print(f"  [{call.name}] {json.dumps(call.arguments)[:120]}")
             if message.text:
                 print(f"{message.text}\n")
+    for child in store.children(info.id):
+        print(f"Subagent session {child.id}: {child.title or ''}  (sheru sessions show {child.id})")
 
 
 @sessions_app.command("delete")

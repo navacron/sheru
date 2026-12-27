@@ -100,3 +100,16 @@ def test_finding_listing_and_deleting(tmp_path):
 def test_the_file_is_private(tmp_path):
     SessionStore(tmp_path / "s.db")
     assert (tmp_path / "s.db").stat().st_mode & 0o777 == 0o600
+
+
+def test_a_subagents_session_hangs_under_its_parent(tmp_path):
+    store = SessionStore(tmp_path / "s.db")
+    parent = store.create(tmp_path)
+    store.append(parent, "message", UserMessage(text="parent").model_dump_json())
+    child = store.create(tmp_path, parent_session_id=parent)
+    store.append(child, "message", UserMessage(text="child").model_dump_json())
+    assert store.latest(tmp_path).id == parent  # sheru -c never continues a child
+    assert [s.id for s in store.recent(tmp_path)] == [parent]
+    assert [s.id for s in store.children(parent)] == [child]
+    store.delete(parent)
+    assert store.find(child) is None

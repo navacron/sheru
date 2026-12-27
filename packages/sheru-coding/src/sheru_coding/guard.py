@@ -314,7 +314,7 @@ def decide(
             return check_write(cwd, args["path"])
         case "bash":
             return check_command(cwd, args["command"])
-        case "advisor":
+        case "advisor" | "task":  # a task's steps are checked by the child's own rules
             return "allow", ""
     return "ask", "it is not a built-in tool"
 

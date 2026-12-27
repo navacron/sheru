@@ -1,6 +1,7 @@
 """The coding agent: the loop, with the coding tools, permissions and prompt attached."""
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 from sheru_agent import (
@@ -32,6 +33,7 @@ from .permissions import Approver, Mode, Permissions
 from .prompt import project_instructions, system_prompt
 from .shell import shell_tool
 from .skills import PROJECT_SKILLS, find_skills, notes_section, skills_section, user_skills
+from .subagents import ChildEmit, Kind, Subagents
 
 
 def core_tools(*, images: bool = False, keep_background: bool = False) -> ToolRegistry:
@@ -61,6 +63,8 @@ class CodingAgent:
         trusted: bool = False,  # the user trusts this folder's own skills
         notes: bool = False,  # off until evals show a benefit (spec 04)
         advisor: AdvisorChoice | None = None,  # a second model, offered as a tool (spec 10)
+        subagents: bool = False,  # the `task` tool (spec 05); off until ablations decide
+        record_child: Callable[[Kind], ChildEmit] | None = None,  # saves each child's session
     ) -> None:
         cwd = cwd.resolve()
         self.messages: list[Message] = []
@@ -101,6 +105,19 @@ class CodingAgent:
         else:
             self.prompt_parts = {"System prompt": system}
         self.keep_background = keep_background
+        self.subagents: Subagents | None = None
+        if subagents:
+            base = system_prompt(cwd, instructions=None) if system is None else system
+            self.subagents = Subagents(
+                provider,
+                model,
+                cwd,
+                self.permissions,
+                lambda: core_tools(images=model.image_input, keep_background=keep_background),
+                lambda section: f"{base}\n\n{section}",
+                summaries=summaries,
+                recorder=record_child,
+            )
         tools = self._tools(model)
         self.context = ContextManager(
             provider,
@@ -125,9 +142,10 @@ class CodingAgent:
     def _tools(self, model: ModelProfile) -> ToolRegistry:
         """The core tools, then the advisor if there is one: the core prefix stays the same."""
         tools = core_tools(images=model.image_input, keep_background=self.keep_background)
-        if self.advisor is None:
-            return tools
-        tools.add(self.advisor.tool())
+        if self.subagents is not None:
+            tools.add(self.subagents.tool())
+        if self.advisor is not None:
+            tools.add(self.advisor.tool())
         return tools
 
     @staticmethod
@@ -155,6 +173,8 @@ class CodingAgent:
 
         The tools are rebuilt, because `read` returns images only to a model that sees them."""
         tools = self._tools(model)
+        if self.subagents is not None:
+            self.subagents.use(provider, model)
         self.config.provider, self.config.model, self.config.tools = provider, model, tools
         self.context.use(provider, model, self._fixed(self.config.system, tools))
 
