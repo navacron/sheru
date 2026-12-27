@@ -251,7 +251,7 @@ def test_two_local_servers_keep_their_own_addresses(config_file):
 
 
 def test_a_reported_context_length_is_the_default(config_file):
-    servers = {"http://localhost:8000/v1": {"qwen": 102_400}}
+    servers = {"http://localhost:8000/v1": {"qwen": first_run.Listed(102_400)}}
     prompts, said = answers("1", "1", "1", "", "n", "")
     run_setup(prompts, probe=servers.get)
     saved = tomllib.loads(config_file.read_text())
@@ -265,10 +265,30 @@ def test_probe_reads_the_reported_length(monkeypatch):
 
     from sheru_cli import first_run
 
-    body = {"data": [{"id": "a", "max_model_len": 8192}, {"id": "b", "meta": {"n_ctx_train": 9}}]}
+    body = {
+        "data": [
+            {"id": "a", "max_model_len": 8192, "vision": True},
+            {"id": "b", "meta": {"n_ctx_train": 9}},
+            {"id": "c", "input_modalities": ["text", "image"]},
+        ]
+    }
     monkeypatch.setattr(
         first_run.urllib.request,
         "urlopen",
         lambda url, timeout: io.BytesIO(json.dumps(body).encode()),
     )
-    assert first_run.probe("http://x/v1") == {"a": 8192, "b": None}
+    assert first_run.probe("http://x/v1") == {
+        "a": first_run.Listed(8192, images=True),
+        "b": first_run.Listed(None),
+        "c": first_run.Listed(None, images=True),
+    }
+
+
+def test_a_local_model_that_sees_images_gets_image_input(config_file):
+    servers = {"http://localhost:8000/v1": {"qwen": first_run.Listed(102400, images=True)}}
+    prompts, said = answers("1", "1", "1", "", "n")  # local, server, model, its window
+    run_setup(prompts, probe=servers.get)
+    saved = tomllib.loads(config_file.read_text())
+    assert saved["models"]["local/qwen"] == {"context_window": 102400, "image_input": True}
+    assert resolve(None, saved).model.image_input
+    assert any("can see images" in line for line in said)

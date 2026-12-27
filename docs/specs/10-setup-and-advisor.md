@@ -74,7 +74,7 @@ max_output_tokens = 1500
 
 1. **Where is your model?** Local server, OpenRouter, Anthropic, OpenAI. Each line says what it costs: `local, free`, `paid per token`.
 2. **Sign in or paste a key,** for paid choices, and choose how to store it.
-3. **Choose a model** from the list the provider reports. OpenRouter offers `~anthropic/claude-opus-latest` and `~openai/gpt-astra-latest`, names that always go to the newest model of their family, or any name from openrouter.ai/models. For a local model, Sheru asks for the context window when the server does not report it.
+3. **Choose a model** from the list the provider reports. OpenRouter offers `~anthropic/claude-opus-latest` and `~openai/gpt-astra-latest`, names that always go to the newest model of their family, or any name from openrouter.ai/models. For a local model, Sheru asks for the context window when the server does not report it. When the server says the model accepts images (`vision: true`, or `image` among its `input_modalities`), setup writes `image_input = true` for it.
 4. **Check it** with `sheru doctor`'s first three checks. A paid provider is checked only after you agree, since checking costs a little.
 5. **Add an advisor?** Optional, and explained in one paragraph: what it is, that it costs the advisor model's price per call, and that it reads the conversation, including the files read. Choosing one repeats steps 1 to 4 for the advisor.
 6. **Write** `config.toml` and `auth.json`, and print both paths.

@@ -63,19 +63,35 @@ class Choice:
 WINDOW_FIELDS = ("context_length", "max_model_len")
 
 
-def probe(url: str, timeout: float = 1.0) -> dict[str, int | None] | None:
-    """The models a local server lists, each with its context length if the server says it,
-    or None if nothing answers at `url`."""
+@dataclass(frozen=True)
+class Listed:
+    """What a local server says about one of its models."""
+
+    window: int | None = None  # the context length it was started with
+    images: bool = False  # the server says the model accepts images
+
+
+def sees_images(entry: dict[str, Any]) -> bool:
+    """Servers say it in different ways: `vision: true`, or "image" among the input
+    modalities. Saying nothing means no."""
+    modalities = entry.get("input_modalities") or entry.get("modalities") or []
+    return entry.get("vision") is True or (isinstance(modalities, list) and "image" in modalities)
+
+
+def probe(url: str, timeout: float = 1.0) -> dict[str, Listed] | None:
+    """The models a local server lists, each with what the server says about it, or None if
+    nothing answers at `url`."""
     try:
         with urllib.request.urlopen(f"{url.rstrip('/')}/models", timeout=timeout) as response:
             data = json.loads(response.read())
     except (urllib.error.URLError, TimeoutError, OSError, ValueError):
         return None
-    models: dict[str, int | None] = {}
+    models: dict[str, Listed] = {}
     for entry in data.get("data", []) if isinstance(data, dict) else []:
         if isinstance(entry, dict) and isinstance(entry.get("id"), str):
             sizes = [entry.get(field) for field in WINDOW_FIELDS]
-            models[entry["id"]] = next((n for n in sizes if isinstance(n, int) and n > 0), None)
+            window = next((n for n in sizes if isinstance(n, int) and n > 0), None)
+            models[entry["id"]] = Listed(window, sees_images(entry))
     return models
 
 
@@ -132,7 +148,7 @@ def key_value(
 def choose_model(
     prompts: Prompts,
     question: str,
-    probe: Callable[[str], list[str] | None] = probe,
+    probe: Callable[[str], dict[str, Listed] | list[str] | None] = probe,
     sign_in: Callable[..., str] = sign_in_openrouter,
     which: Callable[[str], str | None] = shutil.which,
 ) -> Choice:
@@ -176,7 +192,7 @@ def choose_model(
 
 
 def choose_local(
-    prompts: Prompts, probe: Callable[[str], dict[str, int | None] | list[str] | None]
+    prompts: Prompts, probe: Callable[[str], dict[str, Listed] | list[str] | None]
 ) -> Choice:
     prompts.say("Looking for model servers on this computer...")
     found = [(name, url, models) for name, url in LOCAL_CHOICES.items() if (models := probe(url))]
@@ -197,7 +213,8 @@ def choose_local(
         model = names[pick(prompts, "Which model?", names)]
     else:
         model = typed(prompts, "Model name")
-    reported = models.get(model) if isinstance(models, dict) else None
+    listed = models.get(model) if isinstance(models, dict) else None
+    reported = listed.window if isinstance(listed, Listed) else None
     if reported:
         prompts.say(f"The server says {model} holds {reported} tokens. Press Enter to use that.")
     else:
@@ -209,6 +226,9 @@ def choose_local(
     table: dict[str, Any] = {}
     if window.isdigit() and int(window) != 32_768:
         table["context_window"] = int(window)
+    if isinstance(listed, Listed) and listed.images:
+        table["image_input"] = True
+        prompts.say(f"The server says {model} can see images, so Sheru will send it images.")
     provider = {"kind": "openai-compat", "base_url": url}
     return Choice(f"local/{model}", provider_table=provider, model_table=table, paid=False)
 
