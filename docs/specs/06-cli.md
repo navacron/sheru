@@ -27,6 +27,7 @@ Common options: `--model provider/name`, `--advisor provider/name`, `--no-adviso
 | `/paste` | Attach the clipboard's image to the next message |
 | A full path or `@path` to an image | Attaches it to the message. Dropping a file on most terminals types its full path |
 | `/model [NAME]` | Show the model, or change it and keep the conversation. Warns that the prompt cache restarts, and when the new model is paid |
+| `/subagents`, `/subagents on\|off` | Show whether the `task` tool is on and what tasks used; add or remove it for this session. The tool list changes, so the next request starts a new prompt cache |
 | `/setup` | Setup's questions in the chat: change the working model, the advisor alone, or remove the advisor, and save it ([10](10-setup-and-advisor.md#first-run)). A chat with nothing configured starts setup before it opens |
 | `/advisor`, `/advisor off\|on\|NAME` | Show the advisor and its calls and cost; turn it off or on for this session; switch its model. Off keeps the tool, so the prompt cache keeps working, and calls are refused |
 | `/compact [focus]` | Summarize now, all but the most recent part. The focus tells the summarizer what to keep |

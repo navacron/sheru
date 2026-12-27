@@ -62,7 +62,7 @@ Chapters 6 to 9 build on each other, each starting from the previous chapter's c
 
 - **Size:** `agent.py` is at most 150 lines in chapter 1 and 600 in chapter 18, not counting blank lines and comments. If a chapter needs more, it is teaching two ideas.
 - **One new idea.** The difference from the previous chapter should be readable in one sitting. If an earlier feature is not needed for the lesson, leave it out and say so.
-- **Dependencies:** `openai` and `pydantic`, plus `rich` from chapter 3, `anthropic` from chapter 4, `tiktoken` from chapter 11 and `mcp` in chapter 16.
+- **Dependencies:** `openai` and `pydantic`, plus `rich` from chapter 3, `anthropic` from chapter 4, `tiktoken` from chapter 11 and `mcp` in chapter 17.
 - **Nothing assumed beyond basic Python.** A library or language feature is explained, with real output, in the first chapter that uses it: Pydantic basics in chapter 2, labelled unions and saving in chapter 6, extra fields in chapter 7, `async` in chapter 8, settings classes in chapter 9, and bootstrap intervals in chapter 10. `Protocol`, generics and `@dataclass` are explained in chapter 6's production section, where the packages first need them.
 - **Same settings everywhere:** `SHERU_BASE_URL`, `SHERU_MODEL` and `SHERU_API_KEY`, defaulting to a local server.
 - **Honest numbers.** Token costs in READMEs come from a script in the repo, not from estimates.

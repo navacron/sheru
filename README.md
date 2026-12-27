@@ -27,7 +27,7 @@
 
 Sheru has two halves:
 
-- **Chapters:** short, runnable lessons. Each adds one idea to an agent, starting from a loop with a single tool, until you could have written Sheru yourself. Fifteen of eighteen are written, including one on measuring an agent.
+- **Chapters:** short, runnable lessons. Each adds one idea to an agent, starting from a loop with a single tool, until you could have written Sheru yourself. Sixteen of eighteen are written, including one on measuring an agent.
 - **Packages:** the full agent, in four layers. It works with local models as well as hosted ones, asks before risky actions, and keeps its fixed prompt and tool definitions to about 510 tokens.
 
 Sheru is first a teaching project, then a useful tool. "Useful" has a measured meaning here: with the same model and tasks, it should solve about as many tasks as [Pi](https://github.com/earendil-works/pi), a mature coding agent, using no more tokens.
@@ -104,7 +104,7 @@ Setup finds local servers by itself, and keeps keys in `~/.config/sheru/auth.jso
 | **Images** | From `read`, dropped files and the clipboard, for models that accept them |
 | **Long work** | Results capped to the window, old results elided, then summarized; sessions resumed with `-c`, branched with `/tree`; skills and notes |
 | **Setup and keys** | The first chat asks for a model: a local server, OpenRouter (with browser sign-in), Anthropic or OpenAI. `/setup` in a chat changes the model or only the advisor. `sheru auth` manages keys |
-| **Subagents** | With `--subagents`, the model can hand a task to a fresh agent: `explore` only reads, so a search of thirty files comes back as one paragraph; `worker` makes a self-contained change. Off by default until measured |
+| **Subagents** | With `--subagents` or `/subagents on`, the model can hand a task to a fresh agent: `explore` only reads, so a search of thirty files comes back as one paragraph; `worker` makes a self-contained change. Off by default until measured |
 | **An advisor** | A stronger model the working model may ask for advice, such as a local Qwen advised by Claude. `--advisor provider/name`, or `[advisor]` in the config |
 
 **Coming next:** measuring the advisor (milestone 5), then subagents and MCP (milestone 6). See the [roadmap](docs/specs/09-roadmap.md#status).

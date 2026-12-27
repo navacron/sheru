@@ -57,6 +57,7 @@ HELP = """\
 /model    show the model; /model NAME switches, keeping the conversation
 /advisor  show the advisor; /advisor off, /advisor on, /advisor NAME switches its model
 /setup    change the model or the advisor, and save it for next time
+/subagents  show the task tool; /subagents on or off for this session
 /permissions  choose what asks first: guarded or ask
 /quit     exit (or Ctrl+D)
 To attach an image file, drop it on the terminal, or write its full path or @path.
@@ -73,6 +74,7 @@ COMMANDS = {
     "/advisor",
     "/permissions",
     "/setup",
+    "/subagents",
     "/quit",
     "/exit",
 }
@@ -333,6 +335,43 @@ def advisor_summary(advisor: Advisor | None) -> str:
     price = "local" if not advisor.paid else "cost unknown" if cost is None else f"${cost:.4f}"
     calls = plural(advisor.calls, "call")
     return f" · advisor {calls}, out {advisor.usage.output_tokens:,}, {price}"
+
+
+def subagents_command(rest: str, console: Console, agent: CodingAgent) -> None:
+    """/subagents shows them; /subagents on and off add or remove the task tool."""
+    if rest in ("on", "off"):
+        on = rest == "on"
+        if on == agent.subagents_on:
+            console.print(f"Subagents are already {rest}.")
+            return
+        agent.use_subagents(on)
+        console.print(
+            Text(
+                "Subagents are on for this session: the model can call `task`, with explore "
+                "(reads only, asks nothing) or worker (can change files, and asks as usual). "
+                "`subagents = true` in config.toml turns them on for every session."
+                if on
+                else "Subagents are off for this session.",
+                style="yellow" if on else "",
+            )
+        )
+        console.print(
+            Text(
+                "The tool list changed, so the next request reads the conversation uncached.",
+                style="dim",
+            )
+        )
+        return
+    if rest:
+        console.print("Type /subagents, /subagents on or /subagents off.")
+        return
+    state = "on" if agent.subagents_on else "off"
+    used = tasks_summary(agent.subagents).removeprefix(" · ")
+    console.print(
+        f"Subagents are {state}."
+        + (f" So far {used}." if used else "")
+        + ("" if agent.subagents_on else " /subagents on adds the task tool.")
+    )
 
 
 def tasks_summary(children: Subagents | None) -> str:
@@ -621,6 +660,9 @@ def run_chat(
             continue
         if name == "/permissions":
             permissions_command(rest.strip(), console, agent, reader.next)
+            continue
+        if name == "/subagents":
+            subagents_command(rest.strip(), console, agent)
             continue
         if name == "/setup":
             resolved = setup_in_chat(runner, console, agent, display, resolved, reader, features)

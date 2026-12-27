@@ -521,3 +521,18 @@ def test_a_chat_shows_a_tasks_steps_and_its_tokens(script):
     assert "▸ task explore: find main" in result.output
     assert "· explore: $ ls" in result.output
     assert "1 task: in 20, out 10" in " ".join(result.output.split())  # it may wrap
+
+
+def test_subagents_can_be_switched_on_in_a_chat(script, monkeypatch):
+    monkeypatch.delenv("SHERU_SUBAGENTS", raising=False)
+    provider = script(reply("hi"), reply(task("explore", "look")), reply("found"), reply("ok"))
+    typed = "hello\n/subagents\n/subagents on\nfind it\n/subagents\n/subagents off\n"
+    result = CliRunner().invoke(main.chat_app, [], input=typed)
+    assert result.exit_code == 0, result.output
+    text = " ".join(result.output.split())
+    assert "Subagents are off. /subagents on adds the task tool." in text
+    assert "Subagents are on for this session" in text
+    assert "Subagents are on. So far 1 task: in 10, out 5." in text
+    assert "Subagents are off for this session." in text
+    assert "task" not in [s.name for s in provider.requests[0].tools]
+    assert "task" in [s.name for s in provider.requests[1].tools]

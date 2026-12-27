@@ -254,3 +254,26 @@ async def test_bad_arguments_are_refused(tmp_path, bad):
 
 def test_core_tools_alone_have_no_task():
     assert "task" not in core_tools().names()
+
+
+async def test_subagents_can_be_turned_on_and_off_in_a_session(tmp_path):
+    async def emit(event):
+        pass
+
+    provider = FakeProvider(
+        reply("plain"), reply(task("explore", "look")), reply("found"), reply("ok"), reply("bye")
+    )
+    agent = CodingAgent(provider, MODEL, tmp_path, None, emit)
+    await agent.prompt("one")
+    assert "task" not in [s.name for s in provider.requests[0].tools]
+    before = agent.context.fixed
+    agent.use_subagents(True)
+    assert agent.context.fixed > before  # the tool's description is counted in the budget
+    await agent.prompt("two")
+    assert "task" in [s.name for s in provider.requests[1].tools]
+    assert agent.subagents.tasks == 1
+    agent.use_subagents(False)
+    await agent.prompt("three")
+    assert "task" not in [s.name for s in provider.requests[4].tools]
+    assert agent.subagents.tasks == 1  # kept, so the footer still counts what it used
+    assert agent.context.fixed == before

@@ -105,19 +105,13 @@ class CodingAgent:
         else:
             self.prompt_parts = {"System prompt": system}
         self.keep_background = keep_background
+        # The task tool. Kept once made, so its usage survives /subagents off and on.
         self.subagents: Subagents | None = None
+        self.subagents_on = subagents
+        self._child_system = system_prompt(cwd, instructions=None) if system is None else system
+        self._record_child, self._summaries = record_child, summaries
         if subagents:
-            base = system_prompt(cwd, instructions=None) if system is None else system
-            self.subagents = Subagents(
-                provider,
-                model,
-                cwd,
-                self.permissions,
-                lambda: core_tools(images=model.image_input, keep_background=keep_background),
-                lambda section: f"{base}\n\n{section}",
-                summaries=summaries,
-                recorder=record_child,
-            )
+            self.subagents = self._make_subagents(provider, model, cwd)
         tools = self._tools(model)
         self.context = ContextManager(
             provider,
@@ -139,10 +133,41 @@ class CodingAgent:
         )
         self._emit = emit
 
+    def _make_subagents(self, provider: Provider, model: ModelProfile, cwd: Path) -> Subagents:
+        base = self._child_system
+        return Subagents(
+            provider,
+            model,
+            cwd,
+            self.permissions,
+            # Read when each child starts, so a child of a switched model gets its tools.
+            lambda: core_tools(
+                images=self.subagents.model.image_input if self.subagents else False,
+                keep_background=self.keep_background,
+            ),
+            lambda section: f"{base}\n\n{section}",
+            summaries=self._summaries,
+            recorder=self._record_child,
+        )
+
+    def use_subagents(self, on: bool) -> None:
+        """/subagents on and off: add or remove the task tool. The tool list changes, so the
+        next request starts a new prompt cache, as after /model."""
+        if on and self.subagents is None:
+            self.subagents = self._make_subagents(
+                self.config.provider, self.config.model, self.config.cwd
+            )
+        self.subagents_on = on
+        tools = self._tools(self.config.model)
+        self.config.tools = tools
+        self.context.use(
+            self.config.provider, self.config.model, self._fixed(self.config.system, tools)
+        )
+
     def _tools(self, model: ModelProfile) -> ToolRegistry:
         """The core tools, then the advisor if there is one: the core prefix stays the same."""
         tools = core_tools(images=model.image_input, keep_background=self.keep_background)
-        if self.subagents is not None:
+        if self.subagents is not None and self.subagents_on:
             tools.add(self.subagents.tool())
         if self.advisor is not None:
             tools.add(self.advisor.tool())

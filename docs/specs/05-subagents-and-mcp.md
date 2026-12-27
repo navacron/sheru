@@ -4,7 +4,7 @@ Both features can fill the context they are meant to extend. Each therefore uses
 
 ## Subagents
 
-**Status** (2026-12-27): `explore` and `worker` are built in [`subagents.py`](../../packages/sheru-coding/src/sheru_coding/subagents.py), off by default (`--subagents`, spec [06](06-cli.md)) until the M6 ablation decides. Custom types are not built yet.
+**Status** (2026-12-27): `explore` and `worker` are built in [`subagents.py`](../../packages/sheru-coding/src/sheru_coding/subagents.py), off by default (`--subagents`, `/subagents on` in a chat, spec [06](06-cli.md)) until the M6 ablation decides. [Chapter 16](../../chapters/16_subagents/README.md) builds the same idea in one file. Custom types are not built yet.
 
 A subagent is another call to `run_agent` with an empty history. The [advisor](10-setup-and-advisor.md#the-advisor), built first in M5, is a narrow form of one: it reads the parent's conversation, has no tools and uses another model. The benefit is isolation: a child can read thirty files, and the parent receives one paragraph.
 
