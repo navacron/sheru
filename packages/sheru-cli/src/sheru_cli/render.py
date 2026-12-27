@@ -183,37 +183,85 @@ def stderr_console() -> Console:
     return Console(file=sys.stderr, highlight=False, markup=False)
 
 
-# Sheru means lion. Drawn for this project; every line is the same width, so the text beside
-# it lines up.
-LION = (
-    " ▄███▄       ▄███▄ ",
-    " █████▄▄▄▄▄▄▄█████ ",
-    " ██             ██ ",
-    " ██   ●     ●   ██ ",
-    " ██     ▀█▀     ██ ",
-    " ██   ▀▄▄▄▄▄▀   ██ ",
-    "  ▀██▄▄▄▄▄▄▄▄▄██▀  ",
+# Sheru means lion: a cub like docs/images/sheru.png, as pixel art. Each text cell holds two
+# pixels, one above the other: "▀" in the top pixel's colour on the bottom pixel's colour.
+LION_PIXELS = (
+    "...OOO....MM....OOO...",
+    "..OPPPO.MMMMMM.OPPPO..",
+    "..OPPFOMMDMMDMMOFPPO..",
+    "...OOMMMMMMMMMMMMOO...",
+    "..DMMMFFFFFFFFFFMMMD..",
+    ".DMMFFFFFFFFFFFFFFMMD.",
+    ".DMFFFWEFFFFFFWEFFFMD.",
+    ".DMFFFEEFFFFFFEEFFFMD.",
+    ".DMFFFEEFFFFFFEEFFFMD.",
+    ".DMFFFFFFNNNNFFFFFFMD.",
+    ".DMMFFFLLLNNLLLFFFMMD.",
+    ".DMMMFFLRLLLLRLFFMMMD.",
+    "..DMMMFLLRTTRLLFMMMD..",
+    "...DMMMFFLLLLFFMMMD...",
+    "....DDMMMMMMMMMMDD....",
+    ".....DCCCCCCCCCCD.....",
+    "......CCCCAACCCC......",
+    ".......DMLLLLLLMD.....",
+    "........DLLLLLLD......",
+    "......................",
 )
-LION_STYLE = "bold orange1"
+LION_COLORS = {
+    "O": "#e68227",  # the ears' rim
+    "P": "#eda08c",  # inside the ears
+    "M": "#c8681e",  # mane
+    "D": "#8a4214",  # the mane's darker edge
+    "F": "#fcc068",  # face
+    "L": "#fde4b8",  # muzzle and chest
+    "E": "#241208",  # eyes
+    "W": "#ffffff",  # the light in each eye
+    "N": "#5a2e1e",  # nose
+    "R": "#a23929",  # mouth
+    "T": "#e7715b",  # tongue
+    "C": "#1fa9c4",  # collar
+    "A": "#8bf5fa",  # the collar's light
+}
 
 
-def banner(version: str, model: str, folder: str, note: str) -> Text:
-    """The chat's opening lines: the lion, with what Sheru is running beside it."""
+def lion() -> list[Text]:
+    """The lion's rows, two pixel rows per line of text."""
+    rows = []
+    for top, bottom in zip(LION_PIXELS[::2], LION_PIXELS[1::2], strict=True):
+        line = Text()
+        for upper, lower in zip(top, bottom, strict=True):
+            fg, bg = LION_COLORS.get(upper), LION_COLORS.get(lower)
+            if fg and bg:
+                line.append("▀", style=f"{fg} on {bg}")
+            elif fg:
+                line.append("▀", style=fg)
+            elif bg:
+                line.append("▄", style=bg)
+            else:
+                line.append(" ")
+        rows.append(line)
+    return rows
+
+
+def banner(version: str, model: str, folder: str, note: str, color: bool = True) -> Text:
+    """The chat's opening lines: the lion, with what Sheru is running beside it. Without
+    colour the pixels would be a shapeless block, so only the text is shown."""
+    art = lion() if color else []
     beside = [
-        Text(),
-        Text(),
         Text.assemble(("Sheru", "bold"), (f" {version}", "dim")),
         Text(model),
         Text(folder, style="dim"),
         Text(note, style="dim"),
-        Text(),
     ]
+    if not art:
+        return Text("\n").join(beside)
+    first = (len(art) - len(beside)) // 2
     lines = Text()
-    for index, (art, words) in enumerate(zip(LION, beside, strict=True)):
+    for index, row in enumerate(art):
         if index:
             lines.append("\n")
-        lines.append(art, style=LION_STYLE)
-        if words.plain:
+        lines.append_text(row)
+        if first <= index < first + len(beside):
             lines.append("  ")
-            lines.append_text(words)
+            lines.append_text(beside[index - first])
     return lines

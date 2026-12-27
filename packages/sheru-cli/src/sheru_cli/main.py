@@ -515,6 +515,7 @@ def run_chat(
             resolved.label,
             str(Path.cwd()),
             f"Permissions: {mode} · /help for commands · Ctrl+D to quit",
+            color=console.color_system is not None and not console.no_color,
         )
     )
     if agent.messages:
