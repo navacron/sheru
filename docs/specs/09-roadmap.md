@@ -117,6 +117,7 @@ Total spend so far: about $5.1 as reported: $5.00 for 2b's counted attempts, plu
 | Should `task` be on by default? | M6 |
 | May Sheru sign in with a ChatGPT or Codex subscription? Only if OpenAI's terms allow third-party tools to | M5: not until they do |
 | Other hybrid approaches, such as routing hard turns to the capable model | After the advisor is measured on tasks Qwen fails |
+| How do people install Sheru without a clone? [Proposal 02](../proposals/02-installable-sheru.md): release wheels, an install script, then PyPI | Proposed 2026-12-27, not yet approved |
 | Is the advisor worth its cost for a local working model? | M5, ablation 004a: not answered. Qwen solved all of tier 1 without it, so it had nothing to add; it cost $0.0001 per solved attempt. To measure again on tasks Qwen fails |
 | Should `after_tool` hooks run when a tool raises an exception? Found while writing [the tour](../codebase.md) | M4: yes, decided 2026-12-26. Every result passes through them, so a log or the context budget misses nothing |
 

@@ -133,6 +133,7 @@ These are early numbers. The local tasks are small, and eight Terminal-Bench tas
 | [Chapters](docs/specs/07-chapters.md) | The learning path, and how chapters are written |
 | [Evals](docs/specs/08-evals.md) | Benchmarks, fairness rules, spending limits |
 | [Roadmap](docs/specs/09-roadmap.md) | Build order, status and exit criteria |
+| [Installable Sheru](docs/proposals/02-installable-sheru.md) | Proposed: a one-command install, releases and PyPI, and how installing a Python program works |
 | [Research](docs/research.md) and [references](docs/references.md) | The evidence behind these choices, and the repositories studied |
 
 ## Credits
