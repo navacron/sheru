@@ -20,9 +20,13 @@ tool under `allow`.
 """
 
 import asyncio
+import base64
+import binascii
 import json
+import mimetypes
 import os
 import re
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from functools import partial
@@ -46,7 +50,7 @@ from mcp_types import CallToolResult
 from mcp_types import Tool as McpTool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sheru_agent import FunctionTool, ToolContext, ToolOutput
-from sheru_ai import ImageBlock, ToolSpec
+from sheru_ai import ToolSpec
 
 from .skills import PROJECT_MCP
 
@@ -58,7 +62,8 @@ CALL_SECONDS = 120.0
 SEARCH_LIMIT = 10
 NAME = re.compile(r"[A-Za-z0-9_-]{1,40}")
 VARIABLE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
-IMAGE_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
+OUTPUT = Path(".sheru/mcp-output")  # files a tool returns, in the project, kept out of git
+MAX_FILE_BYTES = 50_000_000
 
 
 class McpError(Exception):
@@ -410,6 +415,7 @@ class Mcp:
         logs: Path | None = None,
     ) -> None:
         logs = logs or Path(os.environ.get("SHERU_MCP_LOGS", LOGS)).expanduser()
+        self.cwd = cwd
         self.servers = {name: c for name, c in servers.items() if not c.disabled}
         self.connections = {
             name: Connection(name, config, cwd, logs) for name, config in self.servers.items()
@@ -508,7 +514,7 @@ class Mcp:
                 is_error=True,
             )
         result = await self.connections[server].call(tool.name, arguments)
-        return _output(result)
+        return _output(result, Saver(self.cwd, server, tool.name))
 
     def _no_server(self, name: str) -> str:
         return f"There is no MCP server {name!r}. Configured: {', '.join(self.connections)}"
@@ -570,7 +576,7 @@ class DirectTool:
             result = await self.owner.connections[self.server].call(self.tool.name, args)
         except McpError as error:
             return ToolOutput(text=str(error), is_error=True)
-        return _output(result)
+        return _output(result, Saver(self.owner.cwd, self.server, self.tool.name))
 
 
 def _check(tool: McpTool, arguments: dict[str, Any]) -> str:
@@ -597,23 +603,65 @@ def _first_line(text: str | None) -> str:
     return line if len(line) <= 160 else line[:157] + "..."
 
 
-def _output(result: CallToolResult) -> ToolOutput:
+class Saver:
+    """Writes the files one call returned, such as a generated image or speech, into the
+    project's .sheru/mcp-output/. The model gets the path, not the bytes: an image would fill
+    the context on every later request, and a model without image input cannot use it at all.
+    The model can `read` an image to look at it, or copy the file where it belongs."""
+
+    def __init__(self, cwd: Path, server: str, tool: str) -> None:
+        self.cwd, self.server, self.tool = cwd, server, tool
+        self.count = 0
+
+    def save(self, data: str, mime_type: str, kind: str) -> str:
+        try:
+            raw = base64.b64decode(data, validate=True)
+        except (binascii.Error, ValueError):
+            return f"[{kind} content that was not valid base64, left out]"
+        if len(raw) > MAX_FILE_BYTES:
+            return f"[{kind} content of {len(raw):,} bytes, too large to save]"
+        folder = self.cwd / OUTPUT
+        folder.mkdir(parents=True, exist_ok=True)
+        ignore = folder / ".gitignore"
+        if not ignore.exists():
+            ignore.write_text("*\n")  # results, not source: never committed by accident
+        self.count += 1
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        extension = mimetypes.guess_extension(mime_type.split(";")[0].strip()) or ".bin"
+        stem = re.sub(r"[^A-Za-z0-9_-]", "_", f"{self.server}-{self.tool}")[:60]
+        path = folder / f"{stem}-{stamp}-{self.count}{extension}"
+        path.write_bytes(raw)
+        shown = path.relative_to(self.cwd)
+        return f"[Saved {kind} ({mime_type}, {_size(len(raw))}) to {shown}]"
+
+
+def _size(count: int) -> str:
+    if count >= 1_000_000:
+        return f"{count / 1_000_000:.1f} MB"
+    return f"{count // 1000} KB" if count >= 1000 else f"{count} bytes"
+
+
+def _output(result: CallToolResult, saver: Saver) -> ToolOutput:
     texts: list[str] = []
-    images: list[ImageBlock] = []
     for block in result.content:
         match block.type:
             case "text":
                 texts.append(block.text)
-            case "image" if block.mime_type in IMAGE_TYPES:
-                images.append(ImageBlock(mime_type=block.mime_type, data=block.data))
+            case "image" | "audio":
+                texts.append(saver.save(block.data, block.mime_type, block.type))
             case "resource":
                 inner = block.resource
-                texts.append(getattr(inner, "text", None) or f"[a file: {inner.uri}]")
+                if getattr(inner, "text", None) is not None:
+                    texts.append(inner.text)
+                else:
+                    mime = inner.mime_type or "application/octet-stream"
+                    texts.append(saver.save(inner.blob, mime, "file"))
             case "resource_link":
                 texts.append(f"[a link: {block.uri}]")
             case other:
                 texts.append(f"[{other} content left out]")
     if not texts and result.structured_content is not None:
         texts.append(json.dumps(result.structured_content))
-    text = "\n".join(texts) or ("(no text)" if images else "(empty result)")
-    return ToolOutput(text=text, is_error=result.is_error, images=images)
+    if saver.count:
+        texts.append("Read an image to see it. Copy a file where it belongs if it should stay.")
+    return ToolOutput(text="\n".join(texts) or "(empty result)", is_error=result.is_error)

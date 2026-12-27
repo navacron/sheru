@@ -79,7 +79,7 @@ class McpArgs(BaseModel):
 |---|---|
 | `search` | Up to 10 matching tools, grouped under each server's name: tool name and one-line description. Matching counts the query's words in each tool's name and description |
 | `describe` | One tool's full description and argument schema |
-| `call` | The tool's result, under the usual output cap |
+| `call` | The tool's result, under the usual output cap. Files in it are saved, and the model gets their paths (below) |
 
 The system prompt has one line per configured server, taken from configuration. It does not depend on whether the server has connected, so the prefix stays stable.
 
@@ -124,6 +124,7 @@ Other fields: `disabled: true` keeps an entry but leaves it out, `env` and `cwd`
 - `direct` tools are named `server__tool`, are checked against their schemas like `mcp` calls, and run one at a time.
 - Tool descriptions and results are untrusted text. A server's claim that a tool is read-only does not grant permission.
 - **Signing in.** An HTTP server that needs an API key gets it in `headers`, such as `"X-Royal-MCP-API-Key": "${ROYAL_MCP_KEY}"`. One that uses OAuth (discovery, dynamic client registration, PKCE, refresh, all from the SDK) is signed in to with `sheru mcp login NAME` or `/mcp login NAME`, which opens the browser. Tokens are kept in `~/.config/sheru/mcp-oauth/`, readable by you alone, and refreshed as needed. A server that needs a sign-in never opens a browser by itself: its tool error says which command to run. `"auth": "none"`, or an `Authorization` header of the entry's own, turns this off. `sheru mcp logout NAME` forgets the tokens and asks the server to revoke them.
+- **Files in results are saved, not sent.** An image, audio, or binary file a tool returns, such as a generated image, is written to `.sheru/mcp-output/` in the project, which gets a `.gitignore` of its own. The result says where, with its type and size. An image in the conversation would be sent again with every later request, and a model without image input could not use it, so the model `read`s the file if it needs to look, and copies it where it belongs. At most 50 MB a file. A link a tool returns stays a link.
 - **Permissions are keyed by server and tool,** as `mcp:server/tool`, for `direct` tools too. A direct name such as `docs__read__all` can be read two ways, so it never decides a permission. Two direct tools with the same name: the first is declared, and the other is reached through `mcp`.
 - Not supported in v1: resources, prompts, sampling and elicitation.
 

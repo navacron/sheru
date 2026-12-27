@@ -140,6 +140,21 @@ def crash() -> str:
     os._exit(3)
 
 
+# The smallest valid PNG: one transparent pixel.
+PIXEL = bytes.fromhex(
+    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+    "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"
+)
+
+
+@server.tool()
+def picture(title: str = "") -> list:
+    """Draw a picture, as an image generator would. For file-saving tests."""
+    from mcp.server.mcpserver import Image
+
+    return [f"Here is {title or 'your picture'}.", Image(data=PIXEL, format="png")]
+
+
 @server.tool()
 def pid() -> int:
     """The server's process id, so a test can check that it stopped."""

@@ -489,3 +489,46 @@ async def test_a_server_that_fails_to_list_its_tools_does_not_stop_the_others(tm
         assert found == [] and problems == []
     finally:
         await mcp.close()
+
+
+# --- Files in results ------------------------------------------------------------------------
+
+
+async def test_an_image_is_saved_in_the_project_and_the_model_gets_its_path(tmp_path):
+    mcp = Mcp({"art": stdio()}, tmp_path)
+    try:
+        result = await run(
+            mcp, action="call", server="art", tool="picture", arguments={"title": "a lion"}
+        )
+    finally:
+        await mcp.close()
+    assert not result.is_error and result.images == []  # the bytes stay out of the context
+    assert result.text.startswith(
+        "Here is a lion.\n[Saved image (image/png, 66 bytes) to .sheru/mcp-output/"
+    )
+    saved = list((tmp_path / ".sheru" / "mcp-output").glob("art-picture-*.png"))
+    assert len(saved) == 1 and saved[0].read_bytes().startswith(b"\x89PNG")
+    assert str(saved[0].relative_to(tmp_path)) in result.text
+    assert (tmp_path / ".sheru" / "mcp-output" / ".gitignore").read_text() == "*\n"
+
+
+def test_audio_and_binary_files_are_saved_too_and_bad_data_is_left_out(tmp_path):
+    import base64
+
+    from mcp_types import AudioContent, BlobResourceContents, CallToolResult, EmbeddedResource
+    from sheru_coding.mcp import Saver, _output
+
+    sound = base64.b64encode(b"ID3 not really an mp3").decode()
+    blob = BlobResourceContents(uri="file:///report.pdf", mime_type="application/pdf", blob=sound)
+    result = CallToolResult(
+        content=[
+            AudioContent(data=sound, mime_type="audio/mpeg"),
+            EmbeddedResource(resource=blob),
+            AudioContent(data="not base64!", mime_type="audio/mpeg"),
+        ]
+    )
+    text = _output(result, Saver(tmp_path, "voice", "speak")).text
+    folder = tmp_path / ".sheru" / "mcp-output"
+    assert sorted(p.suffix for p in folder.glob("voice-speak-*")) == [".mp3", ".pdf"]
+    assert "[Saved audio (audio/mpeg" in text and "[Saved file (application/pdf" in text
+    assert "not valid base64, left out" in text

@@ -622,7 +622,7 @@ def test_mcp_list_shows_each_server_and_its_tools(script):
     mcp_file({"calc": {"allow": ["add"]}, "gone": {"command": "/no/such/program", "args": []}})
     outcome = CliRunner().invoke(main.tools_app, ["mcp", "list"])
     assert "calc (yours, allows add):" in outcome.stdout
-    assert "  6 tools" in outcome.stdout
+    assert "  7 tools" in outcome.stdout
     assert "gone (yours): /no/such/program" in outcome.stdout
     assert "failed:" in outcome.stdout
 
