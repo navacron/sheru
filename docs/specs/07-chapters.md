@@ -43,7 +43,7 @@ Each README has the same sections:
 | 12 | Compaction | Elide first, summarize second, never split a call from its result | `sheru_coding/context.py` |
 | 13 | Sessions | An append-only tree gives resume and branching | `sheru_coding/sessions.py` |
 | 14 | Skills and memory | List knowledge cheaply; load it when needed | `sheru_coding/skills.py`, `sheru_coding/prompt.py` |
-| 15 | Two models | A capable model can be a tool the cheap one calls | `sheru_coding/advisor.py`, `sheru_cli/setup.py`, `sheru_cli/auth.py` |
+| 15 | Two models | A capable model can be a tool the cheap one calls | `sheru_coding/advisor.py`, `sheru_cli/first_run.py`, `sheru_cli/auth.py` |
 | 16 | Subagents | A fresh context is the feature | `sheru_coding/subagents.py` |
 | 17 | MCP | One tool can stand in for a hundred | `sheru_coding/mcp.py` |
 | 18 | Assembly and ablations | Put it together, then measure whether each part helps, with chapter 10's bench | `sheru_coding/agent.py`, `evals/ablations/` |
