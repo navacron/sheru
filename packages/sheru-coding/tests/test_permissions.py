@@ -162,7 +162,7 @@ def asking_approver(asked: list[str]):
 
 async def test_always_covers_the_program_inside_the_project(project):
     asked: list[str] = []
-    hook = Permissions(project, asking_approver(asked))
+    hook = Permissions(project, asking_approver(asked), mode="ask")
     for command in [
         "python -m pytest -q",
         "python -m pytest -x tests/test_app.py",
@@ -206,12 +206,12 @@ async def test_always_covers_the_program_inside_the_project(project):
     ],
 )
 def test_what_always_remembers(project, command, keys):
-    assert remember_keys(project, command) == keys
+    assert remember_keys(project, command, "ask") == keys
 
 
 async def test_a_command_that_cannot_widen_is_remembered_exactly(project):
     asked: list[str] = []
-    hook = Permissions(project, asking_approver(asked))
+    hook = Permissions(project, asking_approver(asked), mode="ask")
     for command in ["python -c 'print(1)'", "python -c 'print(1)'", "python -c 'print(2)'"]:
         assert await hook.before_tool(call("bash", command=command), None) is None
     assert asked == ["python -c 'print(1)'", "python -c 'print(2)'"]
@@ -219,7 +219,7 @@ async def test_a_command_that_cannot_widen_is_remembered_exactly(project):
 
 async def test_always_for_an_mcp_tool_covers_the_tool(project):
     asked: list[str] = []
-    hook = Permissions(project, asking_approver(asked))
+    hook = Permissions(project, asking_approver(asked), mode="ask")
     for query in ["a", "b"]:
         assert await hook.before_tool(call("search", query=query), None) is None
     assert len(asked) == 1
@@ -227,7 +227,7 @@ async def test_always_for_an_mcp_tool_covers_the_tool(project):
 
 async def test_always_for_a_protected_write_covers_that_file_only(project):
     asked: list[str] = []
-    hook = Permissions(project, asking_approver(asked))
+    hook = Permissions(project, asking_approver(asked), mode="ask")
     for path in [".git/hooks/pre-commit", ".git/hooks/pre-commit", ".git/config"]:
         assert await hook.before_tool(call("write", path=path, content=""), None) is None
     assert asked == ["write .git/hooks/pre-commit", "write .git/config"]
@@ -260,7 +260,7 @@ async def test_prompts_appear_one_at_a_time(project):
         open_prompts -= 1
         return ApprovalReply(allow=True)
 
-    hook = Permissions(project, approver)
+    hook = Permissions(project, approver, mode="ask")
     await asyncio.gather(
         *(hook.before_tool(call("read", path=f"/etc/{n}"), None) for n in range(5))
     )

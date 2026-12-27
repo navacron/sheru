@@ -369,3 +369,45 @@ def test_a_local_advisor_costs_nothing():
     assert main.advisor_summary(advisor).endswith(", local")
     advisor.paid = True
     assert main.advisor_summary(advisor).endswith("cost unknown")
+
+
+def test_permissions_come_from_the_user_config(monkeypatch, tmp_path):
+    config = tmp_path / "config.toml"
+    monkeypatch.setenv("SHERU_CONFIG", str(config))
+    monkeypatch.delenv("SHERU_PERMISSIONS", raising=False)
+    assert main.permissions_mode() == "guarded"  # no file: the default
+    config.write_text('permissions = "ask"\n')
+    assert main.permissions_mode() == "ask"
+    config.write_text('permissions = "yolo"\n')  # only --yolo turns everything on
+    with pytest.raises(main.typer.Exit):
+        main.permissions_mode()
+
+
+def test_print_mode_runs_ordinary_work_and_denies_installs(script):
+    script(
+        reply(call("bash", command="echo made > made.txt")),
+        reply(call("bash", command="pip install requests")),
+        reply("Done."),
+    )
+    result = CliRunner().invoke(main.chat_app, ["--json", "-p", "go"])
+    assert result.exit_code == 0
+    assert Path("made.txt").read_text() == "made\n"
+    assert "No one can approve" in result.output
+
+
+def test_the_permissions_command_switches_the_mode(tmp_path):
+    from sheru_coding import CodingAgent
+
+    async def emit(event):
+        pass
+
+    agent = CodingAgent(FakeProvider(), MODEL, tmp_path, None, emit)
+    console = Console(record=True, width=200, markup=False)
+    main.permissions_command("", console, agent)
+    main.permissions_command("ask", console, agent)
+    assert agent.permissions.mode == "ask"
+    main.permissions_command("nonsense", console, agent)
+    assert agent.permissions.mode == "ask"
+    text = console.export_text()
+    assert "Permissions: guarded" in text and "Permissions: ask" in text
+    assert "Use /permissions guarded or /permissions ask." in text

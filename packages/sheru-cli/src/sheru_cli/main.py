@@ -23,6 +23,7 @@ from sheru_ai import (
     UserMessage,
 )
 from sheru_coding import Advisor, AdvisorChoice, CodingAgent, is_trusted, trust
+from sheru_coding.permissions import Mode
 from sheru_coding.sessions import MESSAGE, Recorder, SessionStore
 from sheru_coding.skills import fingerprint
 
@@ -54,6 +55,7 @@ HELP = """\
 /compact  summarize the conversation now; /compact FOCUS says what to keep
 /model    show the model; /model NAME switches, keeping the conversation
 /advisor  show the advisor; /advisor off, /advisor on, /advisor NAME switches its model
+/permissions  what asks first; /permissions ask or /permissions guarded switches
 /quit     exit (or Ctrl+D)
 To attach an image file, drop it on the terminal, or write its full path or @path.
 A message typed while Sheru works is sent at its next turn.
@@ -67,6 +69,7 @@ COMMANDS = {
     "/compact",
     "/model",
     "/advisor",
+    "/permissions",
     "/quit",
     "/exit",
 }
@@ -206,7 +209,13 @@ def chat(
     with asyncio.Runner() as runner:
         resolved = setup(runner, model, trusted)
         chosen = None if no_advisor else find_advisor(resolved, advisor, trusted)
-        features = Features(skills_on(skills), notes_on(notes), trusted=trusted, advisor=chosen)
+        features = Features(
+            skills_on(skills),
+            notes_on(notes),
+            trusted=trusted,
+            advisor=chosen,
+            permissions=permissions_mode(),
+        )
         if print_prompt == "-":  # keeps the prompt out of the process list
             print_prompt = sys.stdin.read()
         if print_prompt is not None:
@@ -250,6 +259,23 @@ class Features:
     notes: bool
     trusted: bool
     advisor: AdvisorSettings | None = None
+    permissions: Mode = "guarded"
+
+
+def permissions_mode() -> Mode:
+    """`permissions` from the user's config.toml, or SHERU_PERMISSIONS. A project's own file
+    cannot set it, so a folder cannot loosen what asks."""
+    try:
+        value = os.environ.get("SHERU_PERMISSIONS") or load_file().get("permissions", "guarded")
+    except ConfigError as error:
+        stderr_console().print(Text(f"Configuration: {error}", style="red"))
+        raise typer.Exit(2) from error
+    if value not in ("guarded", "ask"):
+        stderr_console().print(
+            Text(f"Configuration: permissions must be guarded or ask, not {value!r}", style="red")
+        )
+        raise typer.Exit(2)
+    return value
 
 
 def find_advisor(worker: Resolved, choice: str | None, trusted: bool) -> AdvisorSettings | None:
@@ -368,6 +394,7 @@ def run_once(
         None,
         emit,
         yolo=yolo,
+        permissions=features.permissions,
         max_turns=turns,
         keep_background=keep_background(),
         summaries=summaries(),
@@ -461,6 +488,7 @@ def run_chat(
         display.approve,
         emit,
         yolo=yolo,
+        permissions=features.permissions,
         max_turns=turns,
         keep_background=keep_background(),
         summaries=summaries(),
@@ -485,6 +513,11 @@ def run_chat(
             style="dim",
         )
     )
+    if not yolo:
+        mode = agent.permissions.mode
+        console.print(
+            Text(f"Permissions: {mode}. /permissions explains or changes it.", style="dim")
+        )
     if agent.messages:
         count = sum(isinstance(m, UserMessage) for m in agent.messages)
         console.print(
@@ -534,6 +567,9 @@ def run_chat(
             continue
         if name == "/advisor":
             advisor_command(rest.strip(), console, agent, features)
+            continue
+        if name == "/permissions":
+            permissions_command(rest.strip(), console, agent)
             continue
         if is_command(text):
             if handle_command(text, console, display):
@@ -770,6 +806,37 @@ def paste(console: Console, sees_images: bool) -> list[ImageBlock]:
         Text(f"Attached the clipboard image ({size} KB) to your next message", style="dim")
     )
     return [image]
+
+
+PERMISSION_MODES = {
+    "guarded": "ordinary work runs; Sheru asks before deleting, installing, the network, "
+    "git push and the like, and files outside the project or holding secrets",
+    "ask": "Sheru asks before anything that does not just read inside the project",
+    "yolo": "every action runs without asking (--yolo)",
+}
+
+
+def permissions_command(rest: str, console: Console, agent: CodingAgent) -> None:
+    hook = agent.permissions
+    if rest in ("guarded", "ask"):
+        if hook.mode == "yolo":
+            console.print("--yolo is on for this session; restart without it to change this.")
+            return
+        hook.mode = rest
+    elif rest:
+        console.print("Use /permissions guarded or /permissions ask.")
+        return
+    console.print(f"Permissions: {hook.mode}. {PERMISSION_MODES[hook.mode].capitalize()}.")
+    if hook.always:
+        names = ", ".join(sorted(k.split(":", 1)[1] for k in hook.always))
+        console.print(Text(f"Always allowed this session: {names}", style="dim"))
+    if not rest:
+        console.print(
+            Text(
+                'For every session, set permissions = "ask" or "guarded" in config.toml.',
+                style="dim",
+            )
+        )
 
 
 def handle_command(text: str, console: Console, display: ChatDisplay) -> bool:

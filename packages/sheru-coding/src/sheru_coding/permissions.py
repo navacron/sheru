@@ -14,7 +14,13 @@ from pydantic import BaseModel
 from sheru_agent import Hooks, Tool
 from sheru_ai import ToolCall
 
+from sheru_coding import guard
+
 Decision = Literal["allow", "ask"]
+# guarded (the default): ask only before what is hard to undo (guard.py). ask: allow only what
+# clearly just reads. yolo: allow everything.
+Mode = Literal["guarded", "ask", "yolo"]
+MODES: tuple[Mode, ...] = ("guarded", "ask", "yolo")
 
 # Commands that only read. Each value lists options that would make it write or run something.
 READ_ONLY: dict[str, set[str]] = {
@@ -171,16 +177,21 @@ def program(words: list[str]) -> list[str] | None:
     return [name]
 
 
-def remember_keys(cwd: Path, command: str) -> list[str] | None:
-    """What "always" remembers for a command: each part's program, if every part names one and
-    its other arguments stay inside the project. None: remember only the exact command."""
-    parts = split_command(command)
-    if isinstance(parts, str):
-        return None
+def remember_keys(cwd: Path, command: str, mode: Mode = "ask") -> list[str] | None:
+    """What "always" remembers for a command: the program of each part that asked, if every
+    such part names one and its other arguments stay inside the project. None: remember only
+    the exact command."""
+    if mode == "guarded":
+        parts = guard.risky_parts(cwd, command)
+        if parts is None:
+            return None
+    else:
+        split = split_command(command)
+        if isinstance(split, str):
+            return None
+        parts = [part for part in split if not _part_is_read_only(cwd, part)]
     keys = []
     for part in parts:
-        if _part_is_read_only(cwd, part):
-            continue
         name = program(part)
         if name is None or not _arguments_inside(cwd, part[len(name) :]):
             return None
@@ -229,19 +240,22 @@ class Permissions(Hooks):
         approver: Approver | None,
         *,
         yolo: bool = False,
+        mode: Mode = "guarded",
         readable: tuple[Path, ...] = (),
     ) -> None:
         self.cwd = cwd
         self.approver = approver
-        self.yolo = yolo
+        self.mode: Mode = "yolo" if yolo else mode
         self.readable = readable
         self.always: set[str] = set()
         self._one_at_a_time = asyncio.Lock()
 
     async def before_tool(self, call: ToolCall, tool: Tool) -> str | None:
-        if self.yolo:
+        if self.mode == "yolo":
             return None
         decision, reason, summary = decide(self.cwd, call, self.readable)
+        if self.mode == "guarded":
+            decision, reason = guard.decide(self.cwd, call.name, call.arguments, self.readable)
         keys, label = self.remembered(call, summary)
         if decision == "allow" or all(k in self.always for k in keys):
             return None
@@ -271,7 +285,7 @@ class Permissions(Hooks):
     def remembered(self, call: ToolCall, summary: str) -> tuple[list[str], str]:
         """The keys "always" adds for this call, and how to describe them."""
         if call.name == "bash":
-            keys = remember_keys(self.cwd, call.arguments["command"])
+            keys = remember_keys(self.cwd, call.arguments["command"], self.mode)
             if keys:
                 names = ", ".join(f"`{k.removeprefix('bash:')}`" for k in keys)
                 return keys, f"{names} in this project"

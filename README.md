@@ -56,7 +56,7 @@ Setup finds local servers by itself, and keeps keys in `~/.config/sheru/auth.jso
 |---|---|
 | **Chat, print and JSON modes** | Streamed answers, tool lines, diffs, and a token and cost footer. `-p` for scripts, `--json` for one event per line |
 | **Four core tools** | `read`, `write`, `edit` and `bash`. Edits are atomic, keep line endings, and refuse stale files |
-| **Permissions** | Read-only commands run freely. Anything else asks first, and `.git/` and `.sheru/` are protected. `--yolo` is for sandboxes |
+| **Permissions** | Ordinary work runs. Sheru asks before deleting, installing, the network, `sudo`, `git push` and the like, writes outside the project or to `.git/`, and files holding secrets. `permissions = "ask"` asks about anything that does not just read; `--yolo` is for sandboxes |
 | **Local and hosted models** | Anthropic, and any OpenAI-compatible server. `sheru doctor` checks tool calling, context size, caching and image input |
 | **Images** | From `read`, dropped files and the clipboard, for models that accept them |
 | **Long work** | Results capped to the window, old results elided, then summarized; sessions resumed with `-c`, branched with `/tree`; skills and notes |

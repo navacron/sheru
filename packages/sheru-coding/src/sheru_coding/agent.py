@@ -28,7 +28,7 @@ from .advisor import Advisor, AdvisorChoice
 from .context import CHARS_PER_TOKEN, ContextManager, estimate, size
 from .files import FileState, file_tools
 from .output import OutputCap
-from .permissions import Approver, Permissions
+from .permissions import Approver, Mode, Permissions
 from .prompt import project_instructions, system_prompt
 from .shell import shell_tool
 from .skills import PROJECT_SKILLS, find_skills, notes_section, skills_section, user_skills
@@ -52,6 +52,7 @@ class CodingAgent:
         emit: Emit,
         *,
         yolo: bool = False,
+        permissions: Mode = "guarded",  # what asks first: see permissions.py and guard.py
         max_turns: int = 200,
         system: str | None = None,
         keep_background: bool = False,  # ablation 002: background jobs outlive their command
@@ -80,7 +81,9 @@ class CodingAgent:
                 find_skills(cwd / PROJECT_SKILLS) if trusted else []
             )
         readable = tuple({skill.path.parent for skill in self.skills})
-        self.permissions = Permissions(cwd, approver, yolo=yolo, readable=readable)
+        self.permissions = Permissions(
+            cwd, approver, yolo=yolo, mode=permissions, readable=readable
+        )
         # The parts of the system prompt, by name, for /context.
         self.prompt_parts: dict[str, str] = {}
         if system is None:

@@ -55,13 +55,13 @@ async def test_reads_edits_and_tests_a_file(tmp_path):
     end = await agent.prompt("fix add")
     assert end.reason == "done"
     assert (tmp_path / "app.py").read_text() == "def add(a, b):\n    return a + b\n"
-    assert asked == ["python3 -c 'import app; print(app.add(2, 3))'"]  # read and edit did not ask
+    assert asked == []  # guarded, the default: reading, editing and running Python do not ask
     outputs = [e.output.text for e in events if isinstance(e, ToolEnd)]
     assert outputs[-1].startswith("5\n")
 
 
 async def test_print_mode_denies_without_hanging(tmp_path):
-    provider = FakeProvider(reply(call("bash", command="touch made.txt")), reply("I could not."))
+    provider = FakeProvider(reply(call("bash", command="pip install made")), reply("I could not."))
 
     async def emit(event):
         pass
@@ -69,7 +69,6 @@ async def test_print_mode_denies_without_hanging(tmp_path):
     agent = CodingAgent(provider, MODEL, tmp_path, None, emit)
     assert (await agent.prompt("go")).reason == "done"
     assert "Denied" in agent.messages[2].text
-    assert not (tmp_path / "made.txt").exists()
 
 
 async def test_an_image_reaches_the_model_only_when_it_can_see(tmp_path):

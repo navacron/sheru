@@ -106,23 +106,37 @@ For a 32,768-token local model, usable context is at least 24,576 tokens and the
 
 ## Permissions
 
-| Action | Default |
-|---|---|
-| Read inside the project | Allow |
-| Write or edit inside the project | Allow |
-| Write inside `.git/` or `.sheru/` | Ask: these can cause code to run later |
-| Read or write outside the project | Ask |
-| Shell command on the read-only list | Allow |
-| Any other shell command | Ask |
-| MCP tool call | Ask, unless allowed in user configuration |
+There are three modes. **Guarded** is the default: ordinary work runs, and Sheru asks before what is hard to undo. **Ask** is the strict mode: only what clearly just reads runs without asking. **Yolo** (`--yolo`) allows everything, for containers. Choose with `permissions = "guarded"` or `"ask"` in the user's `config.toml`, `SHERU_PERMISSIONS`, or `/permissions` in a chat. A project's own file cannot set it.
 
+Pi has no permission system: it runs everything and leaves safety to containers. Sheru's earlier default was the strict mode, and on real tasks it asked about nearly every command, so people answered without reading. Guarded keeps a small set of questions that matter, so each one gets read.
+
+| Action | Guarded (default) | Ask |
+|---|---|---|
+| Read inside the project | Allow | Allow |
+| Read outside the project | Allow | Ask |
+| Read a file that may hold secrets: `.env`, keys, `~/.ssh`, `~/.aws`, Sheru's `auth.json` | Ask | Ask if outside |
+| Write or edit inside the project | Allow | Allow |
+| Write inside `.git/` or `.sheru/` | Ask: these can cause code to run later | Ask |
+| Write outside the project | Ask | Ask |
+| Shell command on the read-only list | Allow | Allow |
+| Other shell commands: tests, builds, scripts, `git add`, `git commit`, `mkdir`, `mv`, `sed -i` | Allow, unless a rule below applies | Ask |
+| Deleting: `rm`, `rmdir`, `dd`, `find -delete`, `shred`; changing owners or modes: `chmod`, `chown`; stopping programs: `kill`, `pkill` | Ask | Ask |
+| Installing or removing packages: `pip install`, `uv add`, `npm install`, `cargo install`, and so on; `brew`, `apt` and other system package managers; `npx` and `uvx`, which download and run a package | Ask | Ask |
+| The network: `curl` and `wget` (except to localhost), `ssh`, `scp`, `rsync`, `nc` | Ask | Ask |
+| `sudo`, `su`; system changes: `crontab`, `launchctl`, `systemctl`, `osascript`, `defaults` | Ask | Ask |
+| git that can lose or publish work: `push`, `reset --hard`, `checkout -- …`, `restore`, `clean`, `rebase`, `branch -D`, `stash drop`, `commit --amend`, `config`, `git -c` | Ask | Ask |
+| A command whose parts cannot be checked: `$(…)`, backticks, `eval`, or one that does not parse | Ask | Ask |
+| MCP tool call | Ask | Ask |
+
+- **Every part of a command is checked**, whether joined by `|`, `&&`, `||`, `;`, `&` or a new line. So are the commands that wrappers run (`env`, `timeout`, `nohup`, `xargs`), `sh -c '…'` strings, and `find -exec`. Redirection targets are checked as writes: `> out.txt` is fine, `> ~/.zshrc` asks. The program's name is what counts, so `/bin/rm` is `rm`.
+- **The list errs towards asking less.** A guarded command can still do harm: `python script.py` runs whatever the script says, and `mv` can overwrite a file. The rules catch what a model does by mistake, not what a hostile one hides. The code is in `guard.py`.
 - **Paths** are resolved, including symlinks, before checking.
-- **The read-only list** covers commands such as `ls`, `cat`, `head`, `wc`, `rg`, `grep`, `pwd`, `git status`, `git log` and `git diff`. Commands may be joined with `|` or `&&` if every part qualifies. Redirection, substitution, background jobs, path arguments outside the project, and known unsafe options (such as `rg --pre` or `git diff --output`) all ask. If a command cannot be parsed, Sheru asks.
+- **The read-only list** (used by both modes) covers commands such as `ls`, `cat`, `head`, `wc`, `rg`, `grep`, `pwd`, `git status`, `git log` and `git diff`. Commands may be joined with `|` or `&&` if every part qualifies. Redirection, substitution, background jobs, path arguments outside the project, and known unsafe options (such as `rg --pre` or `git diff --output`) all ask. If a command cannot be parsed, Sheru asks.
 - **"Always" lasts for the session** and covers a program, not one command line: approving `python -m pytest -q` also allows `python -m pytest -x tests/`, but not `python -c …`. The program is the first word (`pytest`, `make`), the subcommand for tools such as `git`, `npm` and `uv` (`git add`), the module or script for Python (`python -m pytest`, `python run.py`), and what a runner runs (`uv run pytest`, `npx tsc`). It covers only arguments inside the project, so `rm build` does not allow `rm ~/x`. Commands that run whatever they are given (`sh`, `sudo`, `xargs`, `env`, `python -c`), ones that use shell features, and writes to protected folders are remembered only as the exact command or file. For an MCP tool, it covers every call of that tool. The prompt says what "always" will cover.
 - **Harmless redirections are ignored:** `2>&1` and `>/dev/null` (also `2>` and `&>`) only merge or discard output, so `pytest 2>&1 | tail` is checked as `pytest | tail`.
 - **Prompts appear one at a time,** even when tool calls run in parallel.
 - **`--yolo`** allows everything. It is meant for containers and shows a constant warning.
-- **No one to ask means no.** Print and JSON modes deny anything that would ask.
+- **No one to ask means no.** Print and JSON modes deny anything that would ask, in either mode.
 
 > **This is a guardrail, not a sandbox.** An approved command runs with all your user permissions, and approving `pytest` runs whatever the project's tests contain. For untrusted code, use a container.
 
