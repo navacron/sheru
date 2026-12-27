@@ -42,5 +42,5 @@ Every number in a study comes from a report folder in [`../reports`](../reports)
 |---|---|---|---|
 | [001](001-image-input.md) | Image input in `read` and chat | Partly measured | On for models that accept images |
 | [002](002-background-processes.md) | Background processes outlive the command | Tier 1 done | No effect on qwen-local: it never started a background job. Undecided; needs the paid run |
-| [003](003-summaries.md) | Summaries when the context is full; 003b repeats it on `helper-bugs` | 003 run, M4; 003b planned | Inconclusive: no task filled the window, so both settings ran the same code. Tokens differed by 18% between them, a measure of run-to-run noise |
-| [004](004-advisor.md) | An advisor for the working model | Planned, M5; needs a spending limit | Not yet run |
+| [003](003-summaries.md) | Summaries when the context is full; 003b repeats it on `helper-bugs` | 003 and 003b run | Inconclusive twice: no conversation filled the window, so both settings ran the same code. Tokens differed by 18% with nothing changed, a measure of noise. Elision alone was enough every time it ran (in 004a); summaries stay on, unmeasured |
+| [004](004-advisor.md) | An advisor for the working model | 004a run (Haiku advisor), M5 | No room to help: Qwen solved 48 of 48 either way. Called in 4 of 48 attempts, $0.005 in all. Off by default; measure again on tasks Qwen fails |

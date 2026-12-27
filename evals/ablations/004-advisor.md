@@ -1,6 +1,6 @@
 # 004. An advisor for the working model
 
-**Status:** planned; needs your approval of a spending limit. **Date:** 2026-12-26.
+**Status:** 004a run with Claude Haiku 5.5: no change in success (48 of 48 both ways, so no room to rise), 4 advisor calls in 48 attempts, $0.005 in all. 004a-2 (Sonnet) not run. **Date:** planned 2026-12-26, run 2026-12-27.
 
 ## Question
 
@@ -42,6 +42,35 @@ Decided before the runs: the advisor is recommended for local models if success 
 
 ## Results
 
+Run on 2026-12-27 at `d67958c` (the report says `-dirty` only because 003b's report, written just before, was an untracked folder), 16 tasks × 3 rounds per setting, interleaved, with a $1 limit. The ledger shows its cost as "local" because only the working model's cost goes there; the advisor's is below. Report: [`2026-12-27-ablation-004a`](../reports/2026-12-27-ablation-004a/summary.md).
+
+| | Advisor on | Advisor off |
+|---|---|---|
+| Success | 48 of 48 | 48 of 48 |
+| Tokens per solved attempt (working model) | 54,558 | 30,550 |
+| The same without `helper-bugs` | 24,330 | 24,234 |
+| Mean turns | 7.6 | 6.7 |
+| Mean agent time | 45.6 s | 32.6 s |
+| Attempts that called the advisor | 4 of 48 | none (no tool) |
+| Advisor tokens | 23,688 written to cache, 16 uncached, 3,817 out | |
+| Advisor cost | $0.0049 in all, $0.0001 per solved attempt | |
+
+Success cannot rise: Qwen solves every tier 1 task without help, so the interval is +0.0 to +0.0. The token difference is all `helper-bugs`: 276,442 to 657,995 tokens with the tool against 102,601 to 167,848 without. Two of those three long attempts never called the advisor; they took 30 and 39 requests, against 10 to 22 elsewhere, which is the run-to-run spread 003 measured on this task, not an effect of the tool. Without that task the two settings match, 1.00×.
+
+### A bug the run found: the limit could not see the advisor's cost
+
+With a local working model the attempt's total cost is unknown, so [`harbor_agent.py`](../harbor_agent.py) reports none, and [`spent.py`](../spent.py) counted every attempt as $0. The $1 limit could therefore not have stopped this run. The real spend was $0.005, so nothing was at risk here, but it was found before a dearer advisor: `spent.py` now uses the advisor's own reported cost when the total is missing, and returns more than any limit when an advised attempt reports no cost at all.
+
 ## What changed in the transcripts
+
+Qwen called the advisor 4 times in 48 attempts, once each, always the same way: after it had diagnosed the problem, to check its plan before or while fixing (tool call 4 of 8, 5 of 12, 7 of 10, and 17 of 22, the last on `helper-bugs` after finding all 30 bugs). It never called it before starting or when stuck, and never as a final check. The questions were good: each restated the bug and the planned fix in a few lines, so the advisor needed no more than the transcript it was sent. One reply, on `helper-bugs`, used all 1,500 tokens it was allowed.
+
+All four attempts were solved, as were all 48 without the advisor, so none of the four needed the advice.
+
+## Decision
+
+The advisor stays off by default, as planned. 004a cannot say whether it helps: on tier 1 Qwen has nothing left to gain. It does show the tool is cheap and does no harm when present: one call in twelve attempts, about $0.001 a call with Haiku, and the same tokens per attempt on every task but the noisiest one.
+
+Next, if it is measured again: tasks Qwen fails, such as the tier 2 set where Haiku itself solved 77%, with the decision rule above. 004a-2 with Sonnet is not worth running on tier 1, for the same reason.
 
 ## Decision

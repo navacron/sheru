@@ -1,6 +1,6 @@
 # 003. Summaries when the context is full
 
-**Status:** 003 run, inconclusive: no task filled the window, so neither setting ever shortened a conversation. 003b planned. **Date:** 2026-12-26.
+**Status:** 003 and 003b run, both inconclusive: in neither did a conversation fill the window, so the two settings ran the same code. Elision has now run on real tasks (in ablation 004a) and was always enough; no summary has been made in any eval. **Date:** 2026-12-26, 003b 2026-12-27.
 
 ## Question
 
@@ -48,6 +48,28 @@ So the difference in tokens, 0.82 times, is the variation between two runs of on
 
 On `field-reports`, Qwen read a few reports and then searched the rest, in every attempt of this study and of the M4 tier 1 run. Pi, on the same model, read the reports one by one, filled the window and compacted. In 2 of its 3 attempts the summary hit its output limit and failed ("Summarization failed: generation hit the token cap and the summary is incomplete"), and the run ended without writing `findings.csv`. That is the failure summaries are meant to prevent, seen in the other harness: a summary of a full window must fit in its reply limit.
 
+## Results of 003b
+
+Run on 2026-12-26 to 27 at `d67958c`, `helper-bugs` only, 5 attempts per setting, interleaved. Report: [`2026-12-27-ablation-003b`](../reports/2026-12-27-ablation-003b/summary.md).
+
+| | Summaries on | Summaries off |
+|---|---|---|
+| Success | 5 of 5 | 5 of 5 |
+| Tokens per solved attempt | 148,676 | 132,998 |
+| Mean turns | 13.2 | 13.2 |
+| Mean agent time | 85.4 s | 73.0 s |
+| Largest request | 16,842 to 20,600 tokens | 15,168 to 19,745 tokens |
+
+Again no attempt shortened its conversation: no context notice in any of the 10 transcripts. Qwen fixed the 30 functions in batches, often several edits in one turn, and ran the tests a few times rather than after every fix, so the conversation stayed under the usable window of about 24,500 tokens. The 1.12× difference in tokens is within the noise 003 measured.
+
+### Elision, seen in ablation 004a
+
+The same task did fill the window in [ablation 004a](004-advisor.md), on the same commit, with summaries on: in 2 of the 3 `helper-bugs` attempts with the advisor tool, and 1 of the 3 `field-reports` attempts. In those three attempts Sheru elided old tool results 4 times (for example "about 30,659 → 14,782 tokens"). Each time eliding alone brought the conversation under 60% of the window, so no summary was asked for, and all three attempts were solved. Those attempts took 20 to 39 requests against 10 to 22 in the others, which is where they came to fill the window.
+
+So on qwen-local's window, the first step does the work, and the summary step has still never run in an eval.
+
 ## Decision
+
+From 003b: summaries stay on, the default, unmeasured. Two runs built to reach the window did not reach it, and the case where a summary matters (eliding is not enough) has not appeared. Measuring it needs a task whose tool results stay needed, or a smaller window, such as `qwen-local` set to 16,384 tokens; that is a new study, not a third repeat of this one.
 
 No decision from 003: summaries stay on, the default, because nothing here argues either way. [003b](#follow-up-003b-on-helper-bugs), on `helper-bugs`, is the run that can decide it.
