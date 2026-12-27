@@ -248,6 +248,21 @@ def test_tree_branches_from_before_an_earlier_message(script):
     assert sent == ["one", "three"]  # "two" is on the old branch
 
 
+@pytest.mark.parametrize("ending", ["/quit\n", "/exit\n", ""])  # "" is Ctrl+D
+def test_leaving_a_chat_says_how_to_continue_it(script, ending):
+    script(reply("ok"))
+    result = CliRunner().invoke(main.chat_app, [], input="hello\n" + ending)
+    assert result.exit_code == 0, result.output
+    session_id = CliRunner().invoke(main.tools_app, ["sessions", "list"]).output.split()[0]
+    assert f"Continue later with: sheru -r {session_id}" in result.output
+
+
+def test_an_empty_chat_has_nothing_to_continue(script):
+    script()
+    result = CliRunner().invoke(main.chat_app, [], input="/quit\n")
+    assert result.exit_code == 0 and "Continue later" not in result.output
+
+
 # M4 chat commands
 
 

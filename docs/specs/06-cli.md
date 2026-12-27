@@ -23,7 +23,7 @@ Common options: `--model provider/name`, `--advisor provider/name`, `--no-adviso
 
 | Input | Effect |
 |---|---|
-| `/help`, `/quit` | Help, exit |
+| `/help`, `/quit` | Help, exit. Leaving a chat that has messages, by `/quit`, `/exit`, Ctrl+D or Ctrl+C twice, prints `Continue later with: sheru -r ID` |
 | `/paste` | Attach the clipboard's image to the next message |
 | A full path or `@path` to an image | Attaches it to the message. Dropping a file on most terminals types its full path |
 | `/model [NAME]` | Show the model, or change it and keep the conversation. Warns that the prompt cache restarts, and when the new model is paid |

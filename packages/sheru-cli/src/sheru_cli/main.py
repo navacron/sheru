@@ -578,6 +578,7 @@ def run_chat(
             continue
         if is_command(text):
             if handle_command(text, console, display):
+                say_resume(console, session)
                 return
             continue
         images = pasted + attached(text, console, resolved.model.image_input)
