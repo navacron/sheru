@@ -192,7 +192,7 @@ LION_PIXELS = (
     "..OOOMMMMMMMMMMMMOOO..",
     "..DMMMFFFFFFFFFFMMMD..",
     ".DMMFFFFFFFFFFFFFFMMD.",
-    ".DMFFFWEFFFFFFEWFFFMD.",
+    ".DMFFFWEFFFFFFWEFFFMD.",
     ".DMFFFEEFFFFFFEEFFFMD.",
     ".DMFFFEEFFFFFFEEFFFMD.",
     ".DMFFFFFFNNNNFFFFFFMD.",
@@ -203,10 +203,6 @@ LION_PIXELS = (
     "....DDMMMMMMMMMMDD....",
     ".....DDDDDDDDDDDD.....",
 )
-# The collar is a line of text, so it can carry letters: C is collar, other letters are drawn.
-LION_COLLAR = "......CCCCAICCCC......"
-COLLAR_STYLE = "on #1fa9c4"
-COLLAR_LETTERS = "bold #e8fdff on #1fa9c4"
 LION_COLORS = {
     "O": "#e68227",  # the ears' rim
     "P": "#eda08c",  # inside the ears
@@ -223,7 +219,7 @@ LION_COLORS = {
 
 
 def lion() -> list[Text]:
-    """The lion's lines: two pixel rows per line of text, then the collar."""
+    """The lion's lines, two pixel rows per line of text."""
     rows = []
     for top, bottom in zip(LION_PIXELS[::2], LION_PIXELS[1::2], strict=True):
         line = Text()
@@ -238,15 +234,6 @@ def lion() -> list[Text]:
             else:
                 line.append(" ")
         rows.append(line)
-    collar = Text()
-    for char in LION_COLLAR:
-        if char == ".":
-            collar.append(" ")
-        else:
-            collar.append(
-                " " if char == "C" else char, style=COLLAR_STYLE if char == "C" else COLLAR_LETTERS
-            )
-    rows.append(collar)
     return rows
 
 

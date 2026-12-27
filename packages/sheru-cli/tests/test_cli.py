@@ -438,16 +438,18 @@ def test_yolo_cannot_be_changed_from_the_chat(tmp_path):
 
 
 def test_the_banner_puts_the_lion_beside_what_is_running():
-    from sheru_cli.render import LION_COLLAR, LION_COLORS, LION_PIXELS, banner
+    from sheru_cli.render import LION_COLORS, LION_PIXELS, banner
 
     assert len(LION_PIXELS) % 2 == 0  # two pixel rows per line of text
-    assert {len(row) for row in LION_PIXELS} == {len(LION_COLLAR)}  # so the text lines up
+    assert len({len(row) for row in LION_PIXELS}) == 1  # so the text beside it lines up
     assert set("".join(LION_PIXELS)) <= set(LION_COLORS) | {"."}
-    assert all(row == row[::-1] for row in LION_PIXELS)  # the face is symmetrical
-    assert "AI" in LION_COLLAR
+    # The face is symmetrical, but for the light in the eyes, which is upper left in both.
+    unlit = [row.replace("W", "E") for row in LION_PIXELS]
+    assert all(row == row[::-1] for row in unlit)
+    assert all(row.index("W") < row.index("E") for row in LION_PIXELS if "W" in row)
+    assert sum(row.count("W") for row in LION_PIXELS) == 2
     lines = banner("1.2.3", "local/qwen-local", "/work", "Permissions: guarded").plain.splitlines()
-    assert len(lines) == len(LION_PIXELS) // 2 + 1
-    assert "AI" in lines[-1]
+    assert len(lines) == len(LION_PIXELS) // 2
     assert lines[2].endswith("Sheru 1.2.3") and lines[3].endswith("local/qwen-local")
 
 
