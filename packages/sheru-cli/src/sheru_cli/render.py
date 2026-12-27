@@ -83,6 +83,8 @@ class ChatDisplay:
         self.totals = totals
         self.local = local
         self.extra: Callable[[], str] = lambda: ""  # more for the footer, such as the advisor's
+        # Text typed at an approval prompt that is not an answer: a message, kept for later.
+        self.keep: Callable[[str], None] = lambda text: None
         self._in_text = False
         self._in_thinking = False
 
@@ -155,12 +157,26 @@ class ChatDisplay:
         )
         try:
             # Blocking on purpose: nothing else should happen while the user decides.
-            answer = self.ask(f"  {choices}: ").strip().lower()
+            answer_text = self.ask(f"  {choices}: ").strip()
+            answer = answer_text.lower()
         except EOFError:
             answer = ""
-        if answer == "a" and request.remember_key:
+        if answer in ("a", "always") and request.remember_key:
             return ApprovalReply(allow=True, remember_for_session=True)
+        if answer not in ANSWERS:
+            # Most likely a message typed as the question appeared. It is a no, as any other
+            # answer is, but the text is not thrown away: it is sent next.
+            self.keep(answer_text)
+            later = "runs at the prompt" if answer.startswith("/") else "is sent next"
+            self.console.print(Text(f"  Taken as no. Your {kind(answer)} {later}.", style="dim"))
         return ApprovalReply(allow=answer in ("y", "yes"))
+
+
+def kind(text: str) -> str:
+    return "command" if text.startswith("/") else "message"
+
+
+ANSWERS = ("", "y", "yes", "a", "always", "n", "no")
 
 
 def stderr_console() -> Console:

@@ -1,6 +1,7 @@
 """Lines typed while the agent works."""
 
 import queue
+import threading
 import time
 
 from sheru_cli.lines import LineReader, Queued
@@ -73,3 +74,34 @@ def test_piped_input_is_read_only_when_wanted():
     reader.working = True
     assert reader.take_queued() == []
     assert reader.next("you> ") == "one"
+
+
+async def test_a_message_typed_at_an_approval_is_a_no_and_is_sent_next():
+    from rich.console import Console
+    from sheru_ai import ModelProfile
+    from sheru_cli.render import ChatDisplay, Totals
+    from sheru_coding import ApprovalRequest
+
+    keys, reader = typist()
+    console = Console(record=True, width=100, color_system=None, markup=False)
+    display = ChatDisplay(
+        console,
+        Totals(ModelProfile(id="m", context_window=8192, max_output_tokens=1024)),
+        local=True,
+        ask=reader.ask,
+    )
+    display.keep = reader.keep
+    request = ApprovalRequest(tool_name="bash", summary="ls | head", reason="it uses pipes")
+
+    async def answer(line):
+        # approve() blocks while it waits, on purpose, so the "typing" comes from a thread.
+        threading.Timer(0.05, keys.put, [line]).start()
+        return await display.approve(request)
+
+    reply = await answer("Write a commit message instead")
+    assert not reply.allow
+    assert reader.take_queued() == ["Write a commit message instead"]
+    assert "sent next" in console.export_text()
+    assert not (await answer("n")).allow and reader.take_queued() == []
+    assert (await answer("Y")).allow
+    keys.put(None)

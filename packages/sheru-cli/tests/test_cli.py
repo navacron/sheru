@@ -358,3 +358,14 @@ def test_brackets_in_messages_are_shown_as_typed(script, monkeypatch):
     console.print("fix [bold]x[/bold] and [/x]")
     assert "fix [bold]x[/bold] and [/x]" in console.export_text()
     assert "markup=False" in Path(main.__file__).read_text()
+
+
+def test_a_local_advisor_costs_nothing():
+    from types import SimpleNamespace
+
+    from sheru_ai import Usage
+
+    advisor = SimpleNamespace(calls=1, paid=False, usage=Usage(output_tokens=5, cost_usd=None))
+    assert main.advisor_summary(advisor).endswith(", local")
+    advisor.paid = True
+    assert main.advisor_summary(advisor).endswith("cost unknown")

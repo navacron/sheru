@@ -64,6 +64,7 @@ class AdvisorChoice:
     max_calls: int = 3  # per user message
     max_output_tokens: int = 1_500
     confirm: Confirm | None = None  # asked once, before the first call
+    paid: bool = True  # False for a free local server: its cost is shown as "local"
 
 
 def fit(text: str, limit: int) -> str:
@@ -99,7 +100,9 @@ class Advisor:
         max_calls: int = 3,
         max_output_tokens: int = 1_500,
         confirm: Confirm | None = None,  # asked before the first call; None: no need to ask
+        paid: bool = True,
     ) -> None:
+        self.paid = paid
         self.provider, self.model, self.history = provider, model, history
         self.max_calls, self.max_output_tokens = max_calls, max_output_tokens
         self.confirm = confirm

@@ -65,6 +65,10 @@ class LineReader:
     def next(self, prompt: str) -> str:
         """The next line, for the chat prompt. Raises EOFError at the end of input."""
         if not self.live:
+            with self._ready:
+                if self._lines:  # kept with keep(), from an approval prompt
+                    print(prompt, end="", flush=True)
+                    return self._lines.popleft()
             return self.read(prompt)
         print(prompt, end="", flush=True)
         if not self._wait(lambda: bool(self._lines)):
@@ -87,6 +91,13 @@ class LineReader:
         finally:
             with self._ready:
                 self._asking = False
+
+    def keep(self, text: str) -> None:
+        """Put a line back, first in the queue: the agent's next turn or the chat prompt
+        takes it."""
+        with self._ready:
+            self._lines.appendleft(text)
+            self._ready.notify_all()
 
     def take_queued(self) -> list[str]:
         """Messages typed while the agent worked, up to the first command: commands wait

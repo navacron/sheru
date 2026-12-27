@@ -183,3 +183,27 @@ def test_two_local_servers_keep_their_own_addresses(config_file):
     assert saved["providers"]["local-advisor"]["base_url"] == "http://localhost:8000/v1"
     assert saved["advisor"]["model"] == "local-advisor/big"
     assert advisor_settings(saved, resolve(None, saved)).resolved.label == "local-advisor/big"
+
+
+def test_a_reported_context_length_is_the_default(config_file):
+    servers = {"http://localhost:8000/v1": {"qwen": 102_400}}
+    prompts, said = answers("1", "1", "1", "", "n", "")
+    run_setup(prompts, probe=servers.get)
+    saved = tomllib.loads(config_file.read_text())
+    assert saved["models"]["local/qwen"]["context_window"] == 102_400
+    assert any("holds 102400 tokens" in line for line in said)
+
+
+def test_probe_reads_the_reported_length(monkeypatch):
+    import io
+    import json
+
+    from sheru_cli import first_run
+
+    body = {"data": [{"id": "a", "max_model_len": 8192}, {"id": "b", "meta": {"n_ctx_train": 9}}]}
+    monkeypatch.setattr(
+        first_run.urllib.request,
+        "urlopen",
+        lambda url, timeout: io.BytesIO(json.dumps(body).encode()),
+    )
+    assert first_run.probe("http://x/v1") == {"a": 8192, "b": None}

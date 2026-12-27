@@ -54,14 +54,25 @@ class Choice:
     paid: bool = True
 
 
-def probe(url: str, timeout: float = 1.0) -> list[str] | None:
-    """The models a local server lists, or None if nothing answers at `url`."""
+# Fields in which some servers report the context length they were started with, such as
+# vLLM's max_model_len. Not llama-server's n_ctx_train: that is what the model was trained on.
+WINDOW_FIELDS = ("context_length", "max_model_len")
+
+
+def probe(url: str, timeout: float = 1.0) -> dict[str, int | None] | None:
+    """The models a local server lists, each with its context length if the server says it,
+    or None if nothing answers at `url`."""
     try:
         with urllib.request.urlopen(f"{url.rstrip('/')}/models", timeout=timeout) as response:
             data = json.loads(response.read())
     except (urllib.error.URLError, TimeoutError, OSError, ValueError):
         return None
-    return [m["id"] for m in data.get("data", []) if isinstance(m, dict) and "id" in m]
+    models: dict[str, int | None] = {}
+    for entry in data.get("data", []) if isinstance(data, dict) else []:
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str):
+            sizes = [entry.get(field) for field in WINDOW_FIELDS]
+            models[entry["id"]] = next((n for n in sizes if isinstance(n, int) and n > 0), None)
+    return models
 
 
 def pick(prompts: Prompts, question: str, options: list[str], default: int = 1) -> int:
@@ -154,7 +165,9 @@ def choose_model(
     return Choice(f"openai/{model}", key=("openai", key) if key else None)
 
 
-def choose_local(prompts: Prompts, probe: Callable[[str], list[str] | None]) -> Choice:
+def choose_local(
+    prompts: Prompts, probe: Callable[[str], dict[str, int | None] | list[str] | None]
+) -> Choice:
     prompts.say("Looking for model servers on this computer...")
     found = [(name, url, models) for name, url in LOCAL_CHOICES.items() if (models := probe(url))]
     options = [f"{name} at {url}: {len(models)} model(s)" for name, url, models in found]
@@ -169,15 +182,20 @@ def choose_local(prompts: Prompts, probe: Callable[[str], list[str] | None]) -> 
         models = probe(url) or []
         if not models:
             prompts.say(f"Nothing lists models at {url} yet. Sheru will use it when it is up.")
-    if models:
-        model = models[pick(prompts, "Which model?", models)]
+    names = list(models or [])
+    if names:
+        model = names[pick(prompts, "Which model?", names)]
     else:
         model = typed(prompts, "Model name")
-    prompts.say(
-        "Sheru cannot ask most servers how much text the model can hold. Give the context "
-        "length the server was started with, or press Enter for 32768."
-    )
-    window = typed(prompts, "Context window in tokens", "32768")
+    reported = models.get(model) if isinstance(models, dict) else None
+    if reported:
+        prompts.say(f"The server says {model} holds {reported} tokens. Press Enter to use that.")
+    else:
+        prompts.say(
+            "This server does not say how much text the model can hold. Give the context "
+            "length it was started with, or press Enter for 32768."
+        )
+    window = typed(prompts, "Context window in tokens", str(reported or 32_768))
     table: dict[str, Any] = {}
     if window.isdigit() and int(window) != 32_768:
         table["context_window"] = int(window)

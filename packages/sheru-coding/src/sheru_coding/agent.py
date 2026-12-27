@@ -72,6 +72,7 @@ class CodingAgent:
                 max_calls=advisor.max_calls,
                 max_output_tokens=advisor.max_output_tokens,
                 confirm=advisor.confirm,
+                paid=advisor.paid,
             )
         self.skills = []
         if skills:

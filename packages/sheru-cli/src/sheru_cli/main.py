@@ -272,6 +272,7 @@ def advisor_choice(settings: AdvisorSettings, confirm: Any = None) -> AdvisorCho
         max_calls=settings.max_calls,
         max_output_tokens=settings.max_output_tokens,
         confirm=confirm if settings.confirm else None,
+        paid=settings.resolved.paid,
     )
 
 
@@ -283,7 +284,7 @@ def advisor_summary(advisor: Advisor) -> str:
     if not advisor.calls:
         return ""
     cost = advisor.usage.cost_usd
-    price = "cost unknown" if cost is None else f"${cost:.4f}"
+    price = "local" if not advisor.paid else "cost unknown" if cost is None else f"${cost:.4f}"
     calls = plural(advisor.calls, "call")
     return f" · advisor {calls}, out {advisor.usage.output_tokens:,}, {price}"
 
@@ -437,8 +438,16 @@ def run_chat(
     console = Console(highlight=False, markup=False)
     reader = LineReader()
     display = ChatDisplay(console, Totals(resolved.model), local=not resolved.paid, ask=reader.ask)
-    reader.on_queued = lambda line: console.print(
-        Text(f"  (queued for the next turn: {clean(line)[:60]})", style="dim")
+    display.keep = reader.keep
+    reader.on_queued = (
+        lambda line: console.print(
+            Text(
+                f"  (queued for the prompt: {clean(line)[:60]})"
+                if line.lstrip().startswith("/")  # commands wait for the chat prompt
+                else f"  (queued for the next turn: {clean(line)[:60]})",
+                style="dim",
+            )
+        )
     )
 
     async def emit(event: AgentEvent) -> None:
@@ -677,7 +686,7 @@ def advisor_command(rest: str, console: Console, agent: CodingAgent, features: F
         if chosen.model is None:
             console.print("Name the advisor's model, as provider/name.")
             return
-        advisor.provider, advisor.model = chosen.provider, chosen.model
+        advisor.provider, advisor.model, advisor.paid = chosen.provider, chosen.model, chosen.paid
         console.print(f"The advisor is now {chosen.label}.")
     else:
         state = "on" if advisor.enabled and advisor.allowed is not False else "off"
