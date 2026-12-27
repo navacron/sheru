@@ -10,8 +10,8 @@
 
 <p align="center">
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-3776ab">
-  <img alt="Status: milestone 3 of 6" src="https://img.shields.io/badge/status-milestone%203%20of%206-d4a017">
-  <img alt="Tests run offline" src="https://img.shields.io/badge/tests-offline-2da44e">
+  <a href="https://github.com/navacron/sheru/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/navacron/sheru/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <img alt="Status: milestone 5 of 7 done" src="https://img.shields.io/badge/status-milestone%205%20of%207%20done-d4a017">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
