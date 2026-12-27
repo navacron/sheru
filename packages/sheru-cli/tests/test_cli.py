@@ -435,3 +435,13 @@ def test_yolo_cannot_be_changed_from_the_chat(tmp_path):
     main.permissions_command("ask", console, agent, lambda prompt: "1")
     assert agent.permissions.mode == "yolo"
     assert "Restart without --yolo" in console.export_text()
+
+
+def test_the_banner_puts_the_lion_beside_what_is_running():
+    from sheru_cli.render import LION, banner
+
+    text = banner("1.2.3", "local/qwen-local", "/work", "Permissions: guarded").plain
+    lines = text.splitlines()
+    assert len(lines) == len(LION)
+    assert lines[0].endswith("Sheru 1.2.3") and lines[1].endswith("local/qwen-local")
+    assert all(len(art) == len(LION[0]) for art in LION)  # the text beside it lines up

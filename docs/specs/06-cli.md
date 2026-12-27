@@ -54,7 +54,7 @@ Ctrl+V needs a line editor that can watch keys, which `input()` cannot do. It ma
 - Footer: model, context used, input, cached and output tokens, cost.
 - Unknown cost shows as `cost unknown`, not `$0.00`. Local models show `local`.
 - Approval prompts show the full command and the reason, with `y` (once), `a` (always this session, when offered, naming what it covers, such as `python -m pytest` in this project) and `n`. The default is `n`.
-- The chat's first line says which permission mode is on ([04](04-coding.md#permissions)). `/permissions` lists the two modes, `guarded` and `ask`, marks the current one, and switches to the one chosen by number or name, for the session (Enter keeps it; `/permissions ask` switches at once). It also lists what was always allowed. Under `--yolo` it cannot be changed; `permissions = "ask"` in `config.toml` sets it for every session.
+- A chat opens with a small lion (Sheru means lion) beside the version, the model, the folder and the permission mode ([04](04-coding.md#permissions)). The prompt is `>`. `/permissions` lists the two modes, `guarded` and `ask`, marks the current one, and switches to the one chosen by number or name, for the session (Enter keeps it; `/permissions ask` switches at once). It also lists what was always allowed. Under `--yolo` it cannot be changed; `permissions = "ask"` in `config.toml` sets it for every session.
 - Control characters in model and tool output are removed, so output cannot rewrite the screen.
 - With `NO_COLOR` or no terminal, output is plain text.
 

@@ -36,8 +36,8 @@ async def test_lines_typed_while_working_are_queued_until_a_command():
     assert [m.text for m in messages] == ["also check the tests"]
     assert announced == ["also check the tests", "/usage", "and then this"]
     reader.working = False
-    assert reader.next("you> ") == "/usage"  # the command waits for the prompt
-    assert reader.next("you> ") == "and then this"
+    assert reader.next("> ") == "/usage"  # the command waits for the prompt
+    assert reader.next("> ") == "and then this"
 
 
 def test_an_approval_takes_only_a_line_typed_after_it():
@@ -62,7 +62,7 @@ def test_end_of_input_ends_the_prompt():
     keys.put(None)
     settle()
     try:
-        reader.next("you> ")
+        reader.next("> ")
     except EOFError:
         return
     raise AssertionError("expected EOFError")
@@ -73,7 +73,7 @@ def test_piped_input_is_read_only_when_wanted():
     reader = LineReader(lambda prompt: next(lines), live=False)
     reader.working = True
     assert reader.take_queued() == []
-    assert reader.next("you> ") == "one"
+    assert reader.next("> ") == "one"
 
 
 async def test_a_message_typed_at_an_approval_is_a_no_and_is_sent_next():

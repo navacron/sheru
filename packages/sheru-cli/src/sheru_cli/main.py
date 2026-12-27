@@ -42,7 +42,7 @@ from .config import (
     with_project,
 )
 from .lines import LineReader, Queued
-from .render import ChatDisplay, Totals, clean, stderr_console
+from .render import ChatDisplay, Totals, banner, clean, stderr_console
 from .signin import SignInError, sign_in_openrouter
 
 EXIT_CODES = {"done": 0, "error": 1, "length": 3, "max_turns": 3, "cancelled": 130}
@@ -508,17 +508,15 @@ def run_chat(
             lambda n: display.note(f"Sending {n} queued message{'s' if n > 1 else ''}"),
         )
     )
+    mode = "yolo" if yolo else agent.permissions.mode
     console.print(
-        Text(
-            f"Sheru · {resolved.label} · {Path.cwd()}. /help for commands, Ctrl+D to quit.",
-            style="dim",
+        banner(
+            package_version("sheru-cli"),
+            resolved.label,
+            str(Path.cwd()),
+            f"Permissions: {mode} · /help for commands · Ctrl+D to quit",
         )
     )
-    if not yolo:
-        mode = agent.permissions.mode
-        console.print(
-            Text(f"Permissions: {mode}. /permissions explains or changes it.", style="dim")
-        )
     if agent.messages:
         count = sum(isinstance(m, UserMessage) for m in agent.messages)
         console.print(
@@ -531,7 +529,7 @@ def run_chat(
         if yolo:
             console.print(Text("--yolo: every action runs without asking", style="bold red"))
         try:
-            text = pending if pending is not None else reader.next("\nyou> ")
+            text = pending if pending is not None else reader.next("\n> ")
         except EOFError:
             say_resume(console, session)
             return
@@ -1016,7 +1014,7 @@ def sessions_show(session_id: str) -> None:
         raise typer.Exit(2)
     for message in store.messages(info.id):
         if isinstance(message, UserMessage):
-            print(f"you> {message.text}\n")
+            print(f"> {message.text}\n")
         elif isinstance(message, AssistantMessage):
             for call in message.tool_calls:
                 print(f"  [{call.name}] {json.dumps(call.arguments)[:120]}")
