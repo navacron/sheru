@@ -21,7 +21,14 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
 
 ## Status
 
-**M4: built, not yet measured.** On `main` since 2026-12-26: the context manager (result caps, elision, summaries; `SHERU_SUMMARIES=0` turns summaries off), sessions (`-c`, `-r ID`, `sheru sessions`, `/tree`), skills with folder trust (`--no-skills`), and notes, off by default (`--notes`). Also `/compact`, `/context`, `/model`, messages typed while the agent works, and a project `.sheru/config.toml` under folder trust. Done since: chapters 11-14; `field-reports`, a task larger than the window, and a killed-session mode, `run_resume.sh`. Left: the round of runs, now going. Round 1 showed that `field-reports` can be solved with `grep` and does not fill the window, so `helper-bugs` was added, in which context grows through 30 fixes, for [ablation 003b](../../evals/ablations/003-summaries.md#follow-up-003b-on-helper-bugs). With it, tier 1 has 16 tasks.
+**M4: done** (2026-12-26). On `main` since 2026-12-26: the context manager (result caps, elision, summaries; `SHERU_SUMMARIES=0` turns summaries off), sessions (`-c`, `-r ID`, `sheru sessions`, `/tree`), skills with folder trust (`--no-skills`), and notes, off by default (`--notes`). Also `/compact`, `/context`, `/model`, messages typed while the agent works, and a project `.sheru/config.toml` under folder trust. Done since: chapters 11-14; `field-reports`, a task larger than the window, and a killed-session mode, `run_resume.sh`. Measured on 2026-12-26 at `1ef92ce`, on tier 1's 15 tasks × 3 rounds with qwen-local:
+
+- **Against Pi** ([report](../../evals/reports/2026-12-26-tier1-m4/summary.md)): Sheru solved 45 of 45 and Pi 43 of 45, +4.4 points (95% interval +0.0 to +13.3), at 0.40 times Pi's tokens per solved attempt. Pi's two failures were on `field-reports`, where its summary of a full window hit the output limit.
+- **Exit criterion 1, a task larger than the window finishes:** `field-reports`, 47,000 tokens of reports, was solved 3 of 3. Qwen searched the reports rather than reading them all, so the window never filled (largest request 17,030), and compaction was not exercised.
+- **Exit criterion 2, a killed session resumes** ([report](../../evals/reports/2026-12-26-resume-m4/summary.md)): all 45 attempts were killed with SIGKILL after 3 tool calls and continued with `sheru -c`, and all 45 were solved. Resuming cost 1.59 times the tokens of an unbroken run, since the continued session sends its history again.
+- **[Ablation 003](../../evals/ablations/003-summaries.md)**, summaries on and off: inconclusive, since no attempt filled the window.
+
+Both criteria are met, but compaction has not yet been tested on a real task. That is left to [ablation 003b](../../evals/ablations/003-summaries.md#follow-up-003b-on-helper-bugs) on `helper-bugs`, added after round 1, in which context grows through 30 fixes. With it, tier 1 has 16 tasks.
 
 **M3: done** (2026-12-26). The baseline exists, both exit criteria are met, and its open questions are answered below. [Proposal 01](../proposals/01-after-m3-baseline.md), approved on 2026-12-25, set its order:
 

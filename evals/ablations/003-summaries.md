@@ -1,6 +1,6 @@
 # 003. Summaries when the context is full
 
-**Status:** planned. **Date:** 2026-12-26.
+**Status:** 003 run, inconclusive: no task filled the window, so neither setting ever shortened a conversation. 003b planned. **Date:** 2026-12-26.
 
 ## Question
 
@@ -29,6 +29,25 @@ Planned on 2026-12-26, before any run of it, after round 1 of this study's tier 
 
 ## Results
 
+Run on 2026-12-26 at `1ef92ce` (the report says `-dirty` only because the tier 1 report, written earlier in the same round, was an untracked folder), 15 tasks × 3 rounds per setting, interleaved. Report: [`2026-12-26-ablation-003`](../reports/2026-12-26-ablation-003/summary.md).
+
+| | Summaries on | Summaries off |
+|---|---|---|
+| Success | 45 of 45 | 45 of 45 |
+| Tokens per solved attempt | 18,484 | 22,598 |
+| Mean turns | 5.7 | 6.1 |
+| Mean agent time | 28.3 s | 28.9 s |
+| `field-reports` | 3 of 3 | 3 of 3 |
+| Largest request on `field-reports` | 13,417 to 19,120 tokens | 16,844 to 19,476 tokens |
+
 ## What changed in the transcripts
 
+Nothing that the switch could cause. Sheru shortens a conversation only when the next request would not fit the usable window, about 24,500 of qwen-local's 32,768 tokens, and the largest request in all 90 attempts was 19,476. No attempt elided a result or made a summary: no transcript has a context notice or a summary header. Both settings ran the same code.
+
+So the difference in tokens, 0.82 times, is the variation between two runs of one setup. It is worth keeping: on tier 1 with Qwen, tokens per solved attempt can differ by about 20% with nothing changed, so a smaller difference from a switch says little without more rounds.
+
+On `field-reports`, Qwen read a few reports and then searched the rest, in every attempt of this study and of the M4 tier 1 run. Pi, on the same model, read the reports one by one, filled the window and compacted. In 2 of its 3 attempts the summary hit its output limit and failed ("Summarization failed: generation hit the token cap and the summary is incomplete"), and the run ended without writing `findings.csv`. That is the failure summaries are meant to prevent, seen in the other harness: a summary of a full window must fit in its reply limit.
+
 ## Decision
+
+No decision from 003: summaries stay on, the default, because nothing here argues either way. [003b](#follow-up-003b-on-helper-bugs), on `helper-bugs`, is the run that can decide it.
