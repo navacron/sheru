@@ -15,7 +15,7 @@ A thin layer that turns events into terminal output and keystrokes into prompts.
 | `sheru auth list\|login\|logout` | Keys in `auth.json`. `login PROVIDER` asks for the key unshown, or takes `--env NAME`, `--command CMD`, or `--browser` for OpenRouter |
 | `sheru models` | List configured models |
 | `sheru doctor` | Check the endpoint, context size and tool calling |
-| `sheru mcp list` | Connect to servers and list their tools |
+| `sheru mcp list` | Show the servers in `mcp.json`, start each one and count its tools (`--no-check` only lists them) |
 
 Common options: `--model provider/name`, `--advisor provider/name`, `--no-advisor`, `--yolo`, `--subagents`, `--no-mcp`, `--no-skills`, `--no-notes`, `--max-turns N`. The `--no-*` options are also how evals run ablations. `--subagents` (or `SHERU_SUBAGENTS=1`, or `subagents = true` in the user's `config.toml`) gives the model the `task` tool ([05](05-subagents-and-mcp.md#subagents)); it is off until the M6 ablation decides. In a chat, a task's steps show under its tool line, one dim line each, and the footer adds what tasks used, apart from the agent's own tokens. In `--json`, the result's `usage` includes the children's tokens, and `subagents` gives them apart. A task's own session is linked to its parent: `sessions list` and `-c` skip it, `sessions show` names it, and deleting the parent deletes it.
 

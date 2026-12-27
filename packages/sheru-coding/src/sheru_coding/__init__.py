@@ -4,6 +4,7 @@ from .advisor import Advisor, AdvisorChoice
 from .agent import CodingAgent, core_tools
 from .context import Budget, ContextManager, elide, estimate
 from .files import MAX_IMAGE_BYTES, FileState, file_tools, image_type, load_image
+from .mcp import Mcp, McpError, ServerConfig, load_servers
 from .output import OutputCap, cap
 from .permissions import (
     ApprovalReply,
@@ -22,6 +23,10 @@ __all__ = [
     "Advisor",
     "AdvisorChoice",
     "MAX_IMAGE_BYTES",
+    "Mcp",
+    "McpError",
+    "ServerConfig",
+    "load_servers",
     "ApprovalReply",
     "Budget",
     "ContextManager",

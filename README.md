@@ -105,9 +105,10 @@ Setup finds local servers by itself, and keeps keys in `~/.config/sheru/auth.jso
 | **Long work** | Results capped to the window, old results elided, then summarized; sessions resumed with `-c`, branched with `/tree`; skills and notes |
 | **Setup and keys** | The first chat asks for a model: a local server, OpenRouter (with browser sign-in), Anthropic or OpenAI. `/setup` in a chat changes the model or only the advisor. `sheru auth` manages keys |
 | **Subagents** | With `--subagents` or `/subagents on`, the model can hand a task to a fresh agent: `explore` only reads, so a search of thirty files comes back as one paragraph; `worker` makes a self-contained change. Off by default until measured |
+| **MCP servers** | Servers in `~/.config/sheru/mcp.json`, over stdio or HTTP, reached through one `mcp` tool: the model searches, reads a tool's arguments, then calls it. A 100-tool server costs no more per request than a 5-tool one. Calls ask first unless you `allow` the tool. `sheru mcp list` checks them |
 | **An advisor** | A stronger model the working model may ask for advice, such as a local Qwen advised by Claude. `--advisor provider/name`, or `[advisor]` in the config |
 
-**Coming next:** measuring the advisor (milestone 5), then subagents and MCP (milestone 6). See the [roadmap](docs/specs/09-roadmap.md#status).
+**Coming next:** measuring the advisor, subagents and MCP with ablations (milestones 5 and 6). See the [roadmap](docs/specs/09-roadmap.md#status).
 
 ## Learn by building
 

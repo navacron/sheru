@@ -235,6 +235,8 @@ def decide(cwd: Path, call: ToolCall, readable: tuple[Path, ...] = ()) -> tuple[
         case "task":
             # Each step of the child is checked by its own rules (subagents.py).
             return "allow", "", f"task {args.get('agent', '')}"
+        case "mcp":
+            return guard.mcp_decision(args)
     return "ask", "it is not a built-in tool", f"{call.name} {args}"
 
 
@@ -297,6 +299,9 @@ class Permissions(Hooks):
             if keys:
                 names = ", ".join(f"`{k.removeprefix('bash:')}`" for k in keys)
                 return keys, f"{names} in this project"
+        elif call.name == "mcp":
+            where = f"{call.arguments.get('server')}/{call.arguments.get('tool')}"
+            return [f"mcp:{where}"], f"every call of {where}"
         elif call.name not in ("read", "write", "edit"):
-            return [f"tool:{call.name}"], f"every {call.name} call"  # an MCP tool
+            return [f"tool:{call.name}"], f"every {call.name} call"  # a direct MCP tool
         return [f"{call.name}:{summary}"], "this exact action"

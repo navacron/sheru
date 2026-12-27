@@ -28,6 +28,7 @@ from sheru_ai import (
 from .advisor import Advisor, AdvisorChoice
 from .context import CHARS_PER_TOKEN, ContextManager, estimate, size
 from .files import FileState, file_tools
+from .mcp import DirectTool, Mcp
 from .output import OutputCap
 from .permissions import Approver, Mode, Permissions
 from .prompt import project_instructions, system_prompt
@@ -65,6 +66,7 @@ class CodingAgent:
         advisor: AdvisorChoice | None = None,  # a second model, offered as a tool (spec 10)
         subagents: bool = False,  # the `task` tool (spec 05); off until ablations decide
         record_child: Callable[[Kind], ChildEmit] | None = None,  # saves each child's session
+        mcp: Mcp | None = None,  # MCP servers, through one `mcp` tool (spec 05)
     ) -> None:
         cwd = cwd.resolve()
         self.messages: list[Message] = []
@@ -88,6 +90,10 @@ class CodingAgent:
         self.permissions = Permissions(
             cwd, approver, yolo=yolo, mode=permissions, readable=readable
         )
+        self.mcp = mcp if mcp is not None and mcp.servers else None
+        self.direct: list[DirectTool] = []  # tools of `direct` servers, after connect_mcp()
+        if self.mcp is not None:
+            self.permissions.always.update(self.mcp.allowed())  # `allow` in the user's file
         # The parts of the system prompt, by name, for /context.
         self.prompt_parts: dict[str, str] = {}
         if system is None:
@@ -98,9 +104,11 @@ class CodingAgent:
                 "Project instructions": system_prompt(cwd, instructions)[len(base) :],
                 "Skills list": skills_section(self.skills) or "",
                 "Notes": notes_section(cwd) if notes else "",
+                "MCP servers": self.mcp.prompt_section if self.mcp else "",
                 "Advisor": self.advisor.prompt_section if self.advisor else "",
             }
-            extra = [self.prompt_parts[k] for k in ("Skills list", "Notes", "Advisor")]
+            names = ("Skills list", "Notes", "MCP servers", "Advisor")
+            extra = [self.prompt_parts[k] for k in names]
             system = system_prompt(cwd, instructions, extra=[part for part in extra if part])
         else:
             self.prompt_parts = {"System prompt": system}
@@ -150,6 +158,27 @@ class CodingAgent:
             recorder=self._record_child,
         )
 
+    async def connect_mcp(self) -> list[str]:
+        """Connect the `direct` MCP servers and declare their tools. Returns what failed.
+        Call it before the first message, so the tool list does not change later."""
+        if self.mcp is None:
+            return []
+        self.direct, problems = await self.mcp.direct_tools()
+        if self.direct:
+            self._rebuild_tools()
+        return problems
+
+    async def close(self) -> None:
+        """Stop the MCP servers this conversation started."""
+        if self.mcp is not None:
+            await self.mcp.close()
+
+    def _rebuild_tools(self) -> None:
+        tools = self._tools(self.config.model)
+        self.config.tools = tools
+        fixed = self._fixed(self.config.system, tools)
+        self.context.use(self.config.provider, self.config.model, fixed)
+
     def use_subagents(self, on: bool) -> None:
         """/subagents on and off: add or remove the task tool. The tool list changes, so the
         next request starts a new prompt cache, as after /model."""
@@ -158,17 +187,17 @@ class CodingAgent:
                 self.config.provider, self.config.model, self.config.cwd
             )
         self.subagents_on = on
-        tools = self._tools(self.config.model)
-        self.config.tools = tools
-        self.context.use(
-            self.config.provider, self.config.model, self._fixed(self.config.system, tools)
-        )
+        self._rebuild_tools()
 
     def _tools(self, model: ModelProfile) -> ToolRegistry:
         """The core tools, then the advisor if there is one: the core prefix stays the same."""
         tools = core_tools(images=model.image_input, keep_background=self.keep_background)
         if self.subagents is not None and self.subagents_on:
             tools.add(self.subagents.tool())
+        if self.mcp is not None:
+            tools.add(self.mcp.tool())
+            for tool in self.direct:
+                tools.add(tool)
         if self.advisor is not None:
             tools.add(self.advisor.tool())
         return tools

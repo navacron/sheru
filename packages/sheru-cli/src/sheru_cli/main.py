@@ -23,7 +23,17 @@ from sheru_ai import (
     Usage,
     UserMessage,
 )
-from sheru_coding import Advisor, AdvisorChoice, CodingAgent, Subagents, is_trusted, trust
+from sheru_coding import (
+    Advisor,
+    AdvisorChoice,
+    CodingAgent,
+    Mcp,
+    McpError,
+    Subagents,
+    is_trusted,
+    load_servers,
+    trust,
+)
 from sheru_coding.permissions import Mode
 from sheru_coding.sessions import MESSAGE, Recorder, SessionStore
 from sheru_coding.skills import fingerprint
@@ -46,7 +56,7 @@ from .render import ChatDisplay, Totals, banner, clean, stderr_console
 from .signin import SignInError, sign_in_openrouter
 
 EXIT_CODES = {"done": 0, "error": 1, "length": 3, "max_turns": 3, "cancelled": 130}
-SUBCOMMANDS = {"doctor", "models", "sessions", "auth"}
+SUBCOMMANDS = {"doctor", "models", "sessions", "auth", "mcp"}
 HELP = """\
 /help     show this
 /paste    attach the clipboard's image to your next message
@@ -93,6 +103,10 @@ auth_app = typer.Typer(
     add_completion=False, rich_markup_mode=None, no_args_is_help=True, help="Keys for providers"
 )
 tools_app.add_typer(auth_app, name="auth")
+mcp_app = typer.Typer(
+    add_completion=False, rich_markup_mode=None, no_args_is_help=True, help="MCP servers"
+)
+tools_app.add_typer(mcp_app, name="mcp")
 
 
 def keep_background() -> bool:
@@ -117,6 +131,27 @@ def subagents_on(option: bool) -> bool:
         return load_file().get("subagents") is True
     except ConfigError:
         return False
+
+
+def mcp_servers(enabled: bool, trusted: bool) -> Mcp | None:
+    """The servers in ~/.config/sheru/mcp.json, and a trusted project's .sheru/mcp.json.
+    Nothing starts here: a server starts when the model first uses it."""
+    if not enabled or os.environ.get("SHERU_MCP_OFF") == "1":
+        return None
+    try:
+        servers, notes = load_servers(Path.cwd(), trusted)
+    except McpError as error:
+        stderr_console().print(f"MCP servers not loaded: {error}")
+        return None
+    for note in notes:
+        stderr_console().print(note)
+    return Mcp(servers, Path.cwd()) if servers else None
+
+
+def connect_direct(runner: asyncio.Runner, agent: CodingAgent) -> None:
+    """Start the servers marked "exposure": "direct", whose tools are declared by name."""
+    for problem in runner.run(agent.connect_mcp()):
+        stderr_console().print(f"MCP: {problem}")
 
 
 def summaries() -> bool:
@@ -197,6 +232,9 @@ def chat(
         bool,
         typer.Option("--subagents", help="Let the model hand tasks to fresh agents (`task`)"),
     ] = False,
+    no_mcp: Annotated[
+        bool, typer.Option("--no-mcp", help="Do not use the MCP servers in mcp.json")
+    ] = False,
     show_version: Annotated[
         bool, typer.Option("--version", help="Print the version and exit")
     ] = False,
@@ -236,15 +274,20 @@ def chat(
             advisor=chosen,
             permissions=permissions_mode(),
             subagents=subagents_on(subagents),
+            mcp=mcp_servers(not no_mcp, trusted),
         )
         if print_prompt == "-":  # keeps the prompt out of the process list
             print_prompt = sys.stdin.read()
-        if print_prompt is not None:
-            code = run_once(
-                runner, resolved, print_prompt, json_mode, yolo, max_turns, session, features
-            )
-            raise typer.Exit(code)
-        run_chat(runner, resolved, message, yolo, max_turns, session, features)
+        try:
+            if print_prompt is not None:
+                code = run_once(
+                    runner, resolved, print_prompt, json_mode, yolo, max_turns, session, features
+                )
+                raise typer.Exit(code)
+            run_chat(runner, resolved, message, yolo, max_turns, session, features)
+        finally:
+            if features.mcp is not None:  # stop the servers this session started
+                runner.run(features.mcp.close())
 
 
 def needs_setup(model: str | None, printing: bool) -> bool:
@@ -282,6 +325,7 @@ class Features:
     advisor: AdvisorSettings | None = None
     permissions: Mode = "guarded"
     subagents: bool = False
+    mcp: Mcp | None = None
 
 
 def permissions_mode() -> Mode:
@@ -485,7 +529,9 @@ def run_once(
         advisor=once_advisor(features.advisor),
         subagents=features.subagents,
         record_child=child_sessions(session),
+        mcp=features.mcp,
     )
+    connect_direct(runner, agent)
     agent.messages = session.load()
     try:
         end = runner.run(agent.prompt(prompt))
@@ -589,7 +635,9 @@ def run_chat(
         advisor=chat_advisor(features.advisor, console, display),
         subagents=features.subagents,
         record_child=child_sessions(session),
+        mcp=features.mcp,
     )
+    connect_direct(runner, agent)
     agent.messages = session.load()
     display.extra = lambda: advisor_summary(agent.advisor) + tasks_summary(agent.subagents)
     agent.config.hooks.append(
@@ -1166,6 +1214,53 @@ def sessions_delete(session_id: str) -> None:
         raise typer.Exit(2)
     store.delete(info.id)
     print(f"Deleted {info.id}")
+
+
+@mcp_app.command("list")
+def mcp_list(
+    check: Annotated[
+        bool, typer.Option("--check/--no-check", help="Start each server and count its tools")
+    ] = True,
+) -> None:
+    """Show the MCP servers in mcp.json, and whether each one starts."""
+    from sheru_coding.mcp import PROJECT_MCP, user_file
+
+    cwd = Path.cwd()
+    trusted = is_trusted(cwd)
+    try:
+        servers, notes = load_servers(cwd, trusted)
+        mine = set(load_servers(cwd, False)[0])
+    except McpError as error:
+        stderr_console().print(Text(str(error), style="red"))
+        raise typer.Exit(2) from error
+    for note in notes:
+        print(note)
+    if not servers:
+        print(f"No MCP servers. Add them to {user_file()} (or {PROJECT_MCP} in a project).")
+        return
+    mcp = Mcp(servers, cwd)
+
+    async def count(name: str) -> str:
+        try:
+            return f"{len(await mcp.connections[name].tools())} tools"
+        except McpError as error:
+            return f"failed: {error}"
+
+    async def check_all() -> list[str]:
+        try:
+            return list(await asyncio.gather(*(count(name) for name in servers)))
+        finally:
+            await mcp.close()
+
+    states = asyncio.run(check_all()) if check else [""] * len(servers)
+    for (name, config), state in zip(servers.items(), states, strict=True):
+        where = "yours" if name in mine else "project"
+        how = config.url or " ".join([config.command or "", *config.args])
+        extra = ", direct" if config.exposure == "direct" else ""
+        allowed = f", allows {', '.join(config.allow)}" if config.allow else ""
+        print(f"{name} ({where}{extra}{allowed}): {how}")
+        if state:
+            print(f"  {state}")
 
 
 def main() -> None:

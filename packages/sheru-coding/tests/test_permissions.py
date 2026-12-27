@@ -149,7 +149,29 @@ async def test_yolo_allows_everything(project):
 
 
 async def test_unknown_tools_ask(project):
-    assert await Permissions(project, None).before_tool(call("mcp", server="x"), None)
+    assert await Permissions(project, None).before_tool(call("docs__search", q="x"), None)
+
+
+@pytest.mark.parametrize("mode", ["ask", "guarded"])
+async def test_mcp_finds_tools_freely_and_asks_to_call_one(project, mode):
+    hook = Permissions(project, None, mode=mode)
+    assert await hook.before_tool(call("mcp", action="search", query="weather"), None) is None
+    assert (
+        await hook.before_tool(call("mcp", action="describe", server="w", tool="t"), None) is None
+    )
+    denied = await hook.before_tool(call("mcp", action="call", server="w", tool="t"), None)
+    assert denied and "Denied" in denied
+
+
+async def test_always_for_an_mcp_tool_covers_only_that_tool(project):
+    asked: list[str] = []
+    hook = Permissions(project, asking_approver(asked))
+    first = call("mcp", action="call", server="w", tool="forecast", arguments={"city": "Oslo"})
+    again = call("mcp", action="call", server="w", tool="forecast", arguments={"city": "Rome"})
+    other = call("mcp", action="call", server="w", tool="delete_city", arguments={})
+    for each in (first, again, other):
+        assert await hook.before_tool(each, None) is None
+    assert len(asked) == 2  # forecast once, then delete_city: always was for forecast only
 
 
 def asking_approver(asked: list[str]):

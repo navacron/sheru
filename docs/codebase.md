@@ -22,6 +22,7 @@ This page is for when you have read the [chapters](../chapters/README.md) and wa
 | Typing while the agent works | — | [`sheru_cli/lines.py`](../packages/sheru-cli/src/sheru_cli/lines.py) |
 | The advisor: a second model as a tool | 15 (planned) | [`sheru_coding/advisor.py`](../packages/sheru-coding/src/sheru_coding/advisor.py) |
 | Subagents: the `task` tool, `explore` and `worker` | [16](../chapters/16_subagents/README.md) | [`sheru_coding/subagents.py`](../packages/sheru-coding/src/sheru_coding/subagents.py) |
+| MCP servers: the `mcp` tool, `mcp.json`, `direct` tools | 17 (to come) | [`sheru_coding/mcp.py`](../packages/sheru-coding/src/sheru_coding/mcp.py) |
 | Setup, keys and sign-in | 15 (planned) | [`sheru_cli/first_run.py`](../packages/sheru-cli/src/sheru_cli/first_run.py), [`auth.py`](../packages/sheru-cli/src/sheru_cli/auth.py), [`signin.py`](../packages/sheru-cli/src/sheru_cli/signin.py) |
 
 ## Four layers
