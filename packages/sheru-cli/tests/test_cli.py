@@ -438,14 +438,17 @@ def test_yolo_cannot_be_changed_from_the_chat(tmp_path):
 
 
 def test_the_banner_puts_the_lion_beside_what_is_running():
-    from sheru_cli.render import LION_COLORS, LION_PIXELS, banner
+    from sheru_cli.render import LION_COLLAR, LION_COLORS, LION_PIXELS, banner
 
     assert len(LION_PIXELS) % 2 == 0  # two pixel rows per line of text
-    assert len({len(row) for row in LION_PIXELS}) == 1  # so the text beside it lines up
+    assert {len(row) for row in LION_PIXELS} == {len(LION_COLLAR)}  # so the text lines up
     assert set("".join(LION_PIXELS)) <= set(LION_COLORS) | {"."}
+    assert all(row == row[::-1] for row in LION_PIXELS)  # the face is symmetrical
+    assert "AI" in LION_COLLAR
     lines = banner("1.2.3", "local/qwen-local", "/work", "Permissions: guarded").plain.splitlines()
-    assert len(lines) == len(LION_PIXELS) // 2
-    assert lines[3].endswith("Sheru 1.2.3") and lines[4].endswith("local/qwen-local")
+    assert len(lines) == len(LION_PIXELS) // 2 + 1
+    assert "AI" in lines[-1]
+    assert lines[2].endswith("Sheru 1.2.3") and lines[3].endswith("local/qwen-local")
 
 
 def test_without_colour_the_banner_is_only_text():

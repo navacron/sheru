@@ -186,13 +186,13 @@ def stderr_console() -> Console:
 # Sheru means lion: a cub like docs/images/sheru.png, as pixel art. Each text cell holds two
 # pixels, one above the other: "▀" in the top pixel's colour on the bottom pixel's colour.
 LION_PIXELS = (
-    "...OOO....MM....OOO...",
-    "..OPPPO.MMMMMM.OPPPO..",
-    "..OPPFOMMDMMDMMOFPPO..",
-    "...OOMMMMMMMMMMMMOO...",
+    "..OOOO....MM....OOOO..",
+    ".OPPPPO.MMMMMM.OPPPPO.",
+    ".OPPPFOMMDMMDMMOFPPPO.",
+    "..OOOMMMMMMMMMMMMOOO..",
     "..DMMMFFFFFFFFFFMMMD..",
     ".DMMFFFFFFFFFFFFFFMMD.",
-    ".DMFFFWEFFFFFFWEFFFMD.",
+    ".DMFFFWEFFFFFFEWFFFMD.",
     ".DMFFFEEFFFFFFEEFFFMD.",
     ".DMFFFEEFFFFFFEEFFFMD.",
     ".DMFFFFFFNNNNFFFFFFMD.",
@@ -201,12 +201,12 @@ LION_PIXELS = (
     "..DMMMFLLRTTRLLFMMMD..",
     "...DMMMFFLLLLFFMMMD...",
     "....DDMMMMMMMMMMDD....",
-    ".....DCCCCCCCCCCD.....",
-    "......CCCCAACCCC......",
-    ".......DMLLLLLLMD.....",
-    "........DLLLLLLD......",
-    "......................",
+    ".....DDDDDDDDDDDD.....",
 )
+# The collar is a line of text, so it can carry letters: C is collar, other letters are drawn.
+LION_COLLAR = "......CCCCAICCCC......"
+COLLAR_STYLE = "on #1fa9c4"
+COLLAR_LETTERS = "bold #e8fdff on #1fa9c4"
 LION_COLORS = {
     "O": "#e68227",  # the ears' rim
     "P": "#eda08c",  # inside the ears
@@ -219,13 +219,11 @@ LION_COLORS = {
     "N": "#5a2e1e",  # nose
     "R": "#a23929",  # mouth
     "T": "#e7715b",  # tongue
-    "C": "#1fa9c4",  # collar
-    "A": "#8bf5fa",  # the collar's light
 }
 
 
 def lion() -> list[Text]:
-    """The lion's rows, two pixel rows per line of text."""
+    """The lion's lines: two pixel rows per line of text, then the collar."""
     rows = []
     for top, bottom in zip(LION_PIXELS[::2], LION_PIXELS[1::2], strict=True):
         line = Text()
@@ -240,6 +238,15 @@ def lion() -> list[Text]:
             else:
                 line.append(" ")
         rows.append(line)
+    collar = Text()
+    for char in LION_COLLAR:
+        if char == ".":
+            collar.append(" ")
+        else:
+            collar.append(
+                " " if char == "C" else char, style=COLLAR_STYLE if char == "C" else COLLAR_LETTERS
+            )
+    rows.append(collar)
     return rows
 
 
