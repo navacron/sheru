@@ -1,6 +1,7 @@
 """The acceptance tests in docs/specs/06-cli.md, with a scripted model."""
 
 import json
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
@@ -118,7 +119,7 @@ def test_exit_codes(script, items, args, code):
 def test_version_flag_prints_version_and_exits(script):
     result = run("--version")
     assert result.exit_code == 0
-    assert result.stdout == "sheru 0.1.0\n"
+    assert result.stdout == f"sheru {version('sheru-cli')}\n"
 
 
 def test_bad_configuration_exits_with_2(monkeypatch, tmp_path):
