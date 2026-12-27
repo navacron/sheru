@@ -67,8 +67,8 @@ You need a model: a local server such as Ollama, LM Studio or `mlx_lm.server`, o
 
 | System | Status |
 |---|---|
-| macOS (Apple Silicon) | Tested by hand and by CI |
-| Linux (x86_64) | Tested by CI on every change |
+| macOS (Apple Silicon) | Tested by hand, and by CI after each merge |
+| Linux (x86_64) | Tested by CI on every pull request and merge |
 | Windows, inside WSL 2 | Should work like Linux; not yet tested |
 | Windows, natively | Not supported yet: use WSL 2 (`wsl --install`) |
 

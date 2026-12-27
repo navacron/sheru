@@ -1,5 +1,9 @@
 # Tests on every pull request and push to main. No secrets and no model calls: the suite is
 # offline, and the jobs get read-only access to the repository.
+#
+# Pull requests run on Ubuntu only. macOS runs after a merge to main: GitHub's macOS runners
+# can queue for so long that jobs are cancelled before they start, which would block pull
+# requests for no fault of their own.
 name: CI
 
 on:
@@ -21,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
         python: ["3.12", "3.14"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
