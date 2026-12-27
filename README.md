@@ -27,7 +27,7 @@
 
 Sheru has two halves:
 
-- **Chapters:** short, runnable lessons. Each adds one idea to an agent, starting from a loop with a single tool, until you could have written Sheru yourself. Sixteen of eighteen are written, including one on measuring an agent.
+- **Chapters:** short, runnable lessons. Each adds one idea to an agent, starting from a loop with a single tool, until you could have written Sheru yourself. Seventeen of eighteen are written, including one on measuring an agent.
 - **Packages:** the full agent, in four layers. It works with local models as well as hosted ones, asks before risky actions, and keeps its fixed prompt and tool definitions to about 510 tokens.
 
 Sheru is first a teaching project, then a useful tool. "Useful" has a measured meaning here: with the same model and tasks, it should solve about as many tasks as [Pi](https://github.com/earendil-works/pi), a mature coding agent, using no more tokens.
@@ -136,7 +136,7 @@ The chapters build an agent one idea at a time. Each is a single file that runs 
   <img src="chapters/01_loop/images/loop.svg" alt="The agent loop: the prompt goes to the model; if it asks for a tool, your code runs it and appends the result, then asks again; otherwise its text is the answer" width="640">
 </p>
 
-Chapters 1 to 5 build a usable agent. Chapters 6 to 9 give it the shape of the real code, so that the [tour of the packages](docs/codebase.md) makes sense, with recipes for adding a tool, a hook or a model setting. Chapter 10 shows how to measure an agent, with background on benchmarks and how Sheru's evals are run. Chapters 11 to 14 cover the context budget, compaction, sessions, skills and memory. Chapter 15 pairs two models: a stronger one advises the one doing the work. Chapters 16 to 18, on subagents, MCP and ablations, are written with the milestones that build them.
+Chapters 1 to 5 build a usable agent. Chapters 6 to 9 give it the shape of the real code, so that the [tour of the packages](docs/codebase.md) makes sense, with recipes for adding a tool, a hook or a model setting. Chapter 10 shows how to measure an agent, with background on benchmarks and how Sheru's evals are run. Chapters 11 to 14 cover the context budget, compaction, sessions, skills and memory. Chapter 15 pairs two models: a stronger one advises the one doing the work. Chapter 16 hands work to subagents with a fresh context, and chapter 17 reaches other programs' tools through MCP. Chapter 18, on ablations, is written with the milestone that builds it.
 
 ## How it is built
 

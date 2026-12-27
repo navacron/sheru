@@ -55,7 +55,7 @@ Review the change described in the task. Report only problems you can explain.
 
 ## MCP
 
-**Status** (2026-12-27): built in [`mcp.py`](../../packages/sheru-coding/src/sheru_coding/mcp.py), with `sheru mcp list`, `sheru mcp login` and `/mcp` in a chat (spec [06](06-cli.md)). It is off by default, like subagents, so a local model keeps a short prompt and few tools: `--mcp`, `mcp = true` in the user's `config.toml`, or `/mcp on` turns it on. While it is off, no tool, no prompt line and no server is added. The comparison of `search` and `direct` is still to be measured. A chapter is still to come.
+**Status** (2026-12-27): built in [`mcp.py`](../../packages/sheru-coding/src/sheru_coding/mcp.py), with `sheru mcp list`, `sheru mcp login` and `/mcp` in a chat (spec [06](06-cli.md)). It is off by default, like subagents, so a local model keeps a short prompt and few tools: `--mcp`, `mcp = true` in the user's `config.toml`, or `/mcp on` turns it on. While it is off, no tool, no prompt line and no server is added. The comparison of `search` and `direct` is still to be measured. [Chapter 17](../../chapters/17_mcp/README.md) builds the same idea in one file.
 
 MCP servers often offer dozens of tools. Declaring them all can cost more than the rest of the prompt. Sheru declares one `mcp` tool and lets the model look up what it needs. With a 100-tool server, the `mcp` tool costs under 200 tokens and the server's prompt line about 20.
 

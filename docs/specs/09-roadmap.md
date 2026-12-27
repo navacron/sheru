@@ -85,7 +85,7 @@ Total spend so far: about $5.1 as reported: $5.00 for 2b's counted attempts, plu
 | Skills and notes, with their `--no-*` options | M4 |
 | `/model`, and messages typed while the agent works | M4 |
 | First-run setup, sign-in, `auth.json`, the advisor | M5 |
-| Subagents (`task`, with `explore` and `worker`) and MCP (`mcp`, `sheru mcp list`): built 2026-12-27; subagents are off by default. Custom agent types, chapter 17, the ablations | M6 |
+| Subagents (`task`, with `explore` and `worker`) and MCP (`mcp`, `sheru mcp list`): built 2026-12-27; subagents are off by default. Chapters 16 and 17 written. Custom agent types, the ablations | M6 |
 | Streamed Markdown. Answers stream as plain text for now | When it is needed |
 
 **Choices made while building M2:**
