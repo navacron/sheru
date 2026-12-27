@@ -443,5 +443,5 @@ def test_the_banner_puts_the_lion_beside_what_is_running():
     text = banner("1.2.3", "local/qwen-local", "/work", "Permissions: guarded").plain
     lines = text.splitlines()
     assert len(lines) == len(LION)
-    assert lines[0].endswith("Sheru 1.2.3") and lines[1].endswith("local/qwen-local")
+    assert lines[2].endswith("Sheru 1.2.3") and lines[3].endswith("local/qwen-local")
     assert all(len(art) == len(LION[0]) for art in LION)  # the text beside it lines up

@@ -183,28 +183,37 @@ def stderr_console() -> Console:
     return Console(file=sys.stderr, highlight=False, markup=False)
 
 
-# Sheru means lion. Drawn for this project; each line is 11 columns wide.
+# Sheru means lion. Drawn for this project; every line is the same width, so the text beside
+# it lines up.
 LION = (
-    "  ▗▄▄▄▄▄▖  ",
-    " ▟▛ ● ● ▜▙ ",
-    " ▜▙  ▾  ▟▛ ",
-    "  ▝▀▀▀▀▀▘  ",
+    " ▄███▄       ▄███▄ ",
+    " █████▄▄▄▄▄▄▄█████ ",
+    " ██             ██ ",
+    " ██   ●     ●   ██ ",
+    " ██     ▀█▀     ██ ",
+    " ██   ▀▄▄▄▄▄▀   ██ ",
+    "  ▀██▄▄▄▄▄▄▄▄▄██▀  ",
 )
+LION_STYLE = "bold orange1"
 
 
 def banner(version: str, model: str, folder: str, note: str) -> Text:
     """The chat's opening lines: the lion, with what Sheru is running beside it."""
     beside = [
+        Text(),
+        Text(),
         Text.assemble(("Sheru", "bold"), (f" {version}", "dim")),
         Text(model),
         Text(folder, style="dim"),
         Text(note, style="dim"),
+        Text(),
     ]
     lines = Text()
     for index, (art, words) in enumerate(zip(LION, beside, strict=True)):
         if index:
             lines.append("\n")
-        lines.append(art, style="dark_orange")
-        lines.append("  ")
-        lines.append_text(words)
+        lines.append(art, style=LION_STYLE)
+        if words.plain:
+            lines.append("  ")
+            lines.append_text(words)
     return lines
