@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from importlib.metadata import version as package_version
 from pathlib import Path
@@ -55,7 +56,7 @@ HELP = """\
 /compact  summarize the conversation now; /compact FOCUS says what to keep
 /model    show the model; /model NAME switches, keeping the conversation
 /advisor  show the advisor; /advisor off, /advisor on, /advisor NAME switches its model
-/permissions  what asks first; /permissions ask or /permissions guarded switches
+/permissions  choose what asks first: guarded or ask
 /quit     exit (or Ctrl+D)
 To attach an image file, drop it on the terminal, or write its full path or @path.
 A message typed while Sheru works is sent at its next turn.
@@ -569,7 +570,7 @@ def run_chat(
             advisor_command(rest.strip(), console, agent, features)
             continue
         if name == "/permissions":
-            permissions_command(rest.strip(), console, agent)
+            permissions_command(rest.strip(), console, agent, reader.next)
             continue
         if is_command(text):
             if handle_command(text, console, display):
@@ -809,34 +810,54 @@ def paste(console: Console, sees_images: bool) -> list[ImageBlock]:
 
 
 PERMISSION_MODES = {
-    "guarded": "ordinary work runs; Sheru asks before deleting, installing, the network, "
-    "git push and the like, and files outside the project or holding secrets",
-    "ask": "Sheru asks before anything that does not just read inside the project",
+    "guarded": "ordinary work runs. Asks before deleting, installing, the network, git push, "
+    "and files outside the project or holding secrets",
+    "ask": "asks before anything that does not just read inside the project",
     "yolo": "every action runs without asking (--yolo)",
 }
+CHOOSABLE: tuple[Mode, ...] = ("guarded", "ask")
 
 
-def permissions_command(rest: str, console: Console, agent: CodingAgent) -> None:
+def permissions_command(
+    rest: str, console: Console, agent: CodingAgent, ask: Callable[[str], str] | None = None
+) -> None:
+    """/permissions: show the mode and offer both, or switch straight to the one named."""
     hook = agent.permissions
-    if rest in ("guarded", "ask"):
-        if hook.mode == "yolo":
-            console.print("--yolo is on for this session; restart without it to change this.")
-            return
-        hook.mode = rest
-    elif rest:
-        console.print("Use /permissions guarded or /permissions ask.")
+    if hook.mode == "yolo":
+        console.print(f"Permissions: yolo: {PERMISSION_MODES['yolo']}.")
+        console.print("Restart without --yolo to choose another mode.")
         return
-    console.print(f"Permissions: {hook.mode}. {PERMISSION_MODES[hook.mode].capitalize()}.")
+    choice = rest
+    if not choice and ask is not None:
+        console.print(f"Permissions: {hook.mode}. Choose one for this session:")
+        for number, mode in enumerate(CHOOSABLE, 1):
+            now = " (now)" if mode == hook.mode else ""
+            console.print(f"  {number}. {mode}{now}: {PERMISSION_MODES[mode]}")
+        try:
+            answer = ask(f"Choose 1-{len(CHOOSABLE)}, or Enter to keep {hook.mode}: ").strip()
+        except EOFError:
+            answer = ""
+        if answer.isdigit() and 1 <= int(answer) <= len(CHOOSABLE):
+            choice = CHOOSABLE[int(answer) - 1]
+        elif answer in CHOOSABLE:
+            choice = answer
+        elif answer:
+            console.print(f"No change: {clean(answer)} is not one of the choices.")
+            return
+        else:
+            return
+    if choice and choice not in CHOOSABLE:
+        console.print("Use /permissions, /permissions guarded or /permissions ask.")
+        return
+    if choice:
+        hook.mode = choice
+    console.print(f"Permissions: {hook.mode}: {PERMISSION_MODES[hook.mode]}.")
     if hook.always:
         names = ", ".join(sorted(k.split(":", 1)[1] for k in hook.always))
         console.print(Text(f"Always allowed this session: {names}", style="dim"))
-    if not rest:
-        console.print(
-            Text(
-                'For every session, set permissions = "ask" or "guarded" in config.toml.',
-                style="dim",
-            )
-        )
+    console.print(
+        Text('For every session, set permissions = "ask" or "guarded" in config.toml.', style="dim")
+    )
 
 
 def handle_command(text: str, console: Console, display: ChatDisplay) -> bool:

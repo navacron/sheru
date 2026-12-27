@@ -395,7 +395,7 @@ def test_print_mode_runs_ordinary_work_and_denies_installs(script):
     assert "No one can approve" in result.output
 
 
-def test_the_permissions_command_switches_the_mode(tmp_path):
+def test_the_permissions_command_offers_both_modes(tmp_path):
     from sheru_coding import CodingAgent
 
     async def emit(event):
@@ -403,11 +403,35 @@ def test_the_permissions_command_switches_the_mode(tmp_path):
 
     agent = CodingAgent(FakeProvider(), MODEL, tmp_path, None, emit)
     console = Console(record=True, width=200, markup=False)
-    main.permissions_command("", console, agent)
-    main.permissions_command("ask", console, agent)
+    answers = iter(["2", "", "guarded", "9"])
+    ask = lambda prompt: next(answers)  # noqa: E731
+    main.permissions_command("", console, agent, ask)
+    assert agent.permissions.mode == "ask"
+    main.permissions_command("", console, agent, ask)  # Enter keeps it
+    assert agent.permissions.mode == "ask"
+    main.permissions_command("", console, agent, ask)  # a mode's name works too
+    assert agent.permissions.mode == "guarded"
+    main.permissions_command("", console, agent, ask)
+    assert agent.permissions.mode == "guarded"
+    main.permissions_command("ask", console, agent)  # named straight away
     assert agent.permissions.mode == "ask"
     main.permissions_command("nonsense", console, agent)
     assert agent.permissions.mode == "ask"
     text = console.export_text()
-    assert "Permissions: guarded" in text and "Permissions: ask" in text
-    assert "Use /permissions guarded or /permissions ask." in text
+    assert "1. guarded (now): ordinary work runs" in text
+    assert "2. ask: asks before anything" in text and "Permissions: ask: asks" in text
+    assert "No change: 9 is not one of the choices." in text
+    assert "Use /permissions, /permissions guarded or /permissions ask." in text
+
+
+def test_yolo_cannot_be_changed_from_the_chat(tmp_path):
+    from sheru_coding import CodingAgent
+
+    async def emit(event):
+        pass
+
+    agent = CodingAgent(FakeProvider(), MODEL, tmp_path, None, emit, yolo=True)
+    console = Console(record=True, width=200, markup=False)
+    main.permissions_command("ask", console, agent, lambda prompt: "1")
+    assert agent.permissions.mode == "yolo"
+    assert "Restart without --yolo" in console.export_text()
