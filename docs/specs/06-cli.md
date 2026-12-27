@@ -53,7 +53,7 @@ Ctrl+V needs a line editor that can watch keys, which `input()` cannot do. It ma
 - One line per tool call, such as `edit src/app.py (+4 −1)`, with a short preview. Edits show a colored diff.
 - Footer: model, context used, input, cached and output tokens, cost.
 - Unknown cost shows as `cost unknown`, not `$0.00`. Local models show `local`.
-- Approval prompts show the full command and the reason, with `y` (once), `a` (always this session, when offered) and `n`. The default is `n`.
+- Approval prompts show the full command and the reason, with `y` (once), `a` (always this session, when offered, naming what it covers, such as `python -m pytest` in this project) and `n`. The default is `n`.
 - Control characters in model and tool output are removed, so output cannot rewrite the screen.
 - With `NO_COLOR` or no terminal, output is plain text.
 

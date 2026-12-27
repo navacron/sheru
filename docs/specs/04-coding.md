@@ -118,7 +118,8 @@ For a 32,768-token local model, usable context is at least 24,576 tokens and the
 
 - **Paths** are resolved, including symlinks, before checking.
 - **The read-only list** covers commands such as `ls`, `cat`, `head`, `wc`, `rg`, `grep`, `pwd`, `git status`, `git log` and `git diff`. Commands may be joined with `|` or `&&` if every part qualifies. Redirection, substitution, background jobs, path arguments outside the project, and known unsafe options (such as `rg --pre` or `git diff --output`) all ask. If a command cannot be parsed, Sheru asks.
-- **"Always" lasts for the session** and covers one exact command or one MCP tool.
+- **"Always" lasts for the session** and covers a program, not one command line: approving `python -m pytest -q` also allows `python -m pytest -x tests/`, but not `python -c …`. The program is the first word (`pytest`, `make`), the subcommand for tools such as `git`, `npm` and `uv` (`git add`), the module or script for Python (`python -m pytest`, `python run.py`), and what a runner runs (`uv run pytest`, `npx tsc`). It covers only arguments inside the project, so `rm build` does not allow `rm ~/x`. Commands that run whatever they are given (`sh`, `sudo`, `xargs`, `env`, `python -c`), ones that use shell features, and writes to protected folders are remembered only as the exact command or file. For an MCP tool, it covers every call of that tool. The prompt says what "always" will cover.
+- **Harmless redirections are ignored:** `2>&1` and `>/dev/null` (also `2>` and `&>`) only merge or discard output, so `pytest 2>&1 | tail` is checked as `pytest | tail`.
 - **Prompts appear one at a time,** even when tool calls run in parallel.
 - **`--yolo`** allows everything. It is meant for containers and shows a constant warning.
 - **No one to ask means no.** Print and JSON modes deny anything that would ask.

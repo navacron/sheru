@@ -4,6 +4,7 @@ This is a guardrail, not a sandbox: an approved command runs with all of the use
 """
 
 import asyncio
+import re
 import shlex
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -49,6 +50,18 @@ GIT_READ_ONLY = {"status", "log", "diff", "show", "blame", "ls-files", "rev-pars
 GIT_UNSAFE = {"--output", "--ext-diff", "--textconv", "-c", "-C", "--exec-path", "--git-dir"}
 SHELL_SPECIAL = set("<>`$;&(){}!\n")  # redirection, substitution, background jobs, subshells
 PROTECTED = (".git", ".sheru")  # writing here can make code run later
+# Redirections that only merge or discard output. They are taken out before checking.
+HARMLESS = re.compile(r"(?<![^\s])(?:2>&1|[12&]?>\s*/dev/null)(?=\s|$|\|)")
+
+# "Always" covers a program, not one exact command line: these name what runs in their first
+# two words (git add, npm test), these run the program named after them (uv run pytest), and
+# these run anything they are given, so they are only ever remembered as an exact command.
+SUBCOMMANDS = {"git", "uv", "npm", "pnpm", "yarn", "bun", "cargo", "go", "pip", "pip3", "poetry"}
+RUNNERS = {("uv", "run"), ("npx",), ("pnpm", "exec"), ("poetry", "run"), ("bunx",)}
+NEVER_WIDEN = {
+    "sudo", "su", "doas", "bash", "sh", "zsh", "env", "xargs", "eval", "exec", "command",
+    "nohup", "time", "timeout", "nice", "curl", "wget", "ssh", "scp", "rsync",
+}  # fmt: skip
 
 
 class ApprovalRequest(BaseModel):
@@ -56,6 +69,7 @@ class ApprovalRequest(BaseModel):
     summary: str  # for example, the full shell command
     reason: str  # why Sheru is asking
     remember_key: str | None = None  # None means "always" is not offered
+    remember_label: str = ""  # what "always" would cover, such as `python -m pytest`
 
 
 class ApprovalReply(BaseModel):
@@ -104,27 +118,83 @@ def _part_is_read_only(cwd: Path, words: list[str]) -> bool:
     return True
 
 
-def check_command(cwd: Path, command: str) -> tuple[Decision, str]:
-    """Allow only commands that clearly just read inside the project."""
+def split_command(command: str) -> list[list[str]] | str:
+    """The words of each part of a command joined by | or &&, or why it cannot be split."""
+    command = HARMLESS.sub("", command)
     if any(ch in SHELL_SPECIAL for ch in command.replace("&&", "")):
-        return "ask", "it uses shell features that could change files or run other commands"
+        return "it uses shell features that could change files or run other commands"
     try:
         lexer = shlex.shlex(command, posix=True, punctuation_chars="|&")
         lexer.whitespace_split = True
         words = list(lexer)
     except ValueError:
-        return "ask", "it could not be parsed"
+        return "it could not be parsed"
     parts: list[list[str]] = [[]]
     for word in words:
         if word in ("|", "&&"):
             parts.append([])
         elif set(word) <= set("|&"):
-            return "ask", "it could not be parsed"
+            return "it could not be parsed"
         else:
             parts[-1].append(word)
+    return parts
+
+
+def check_command(cwd: Path, command: str) -> tuple[Decision, str]:
+    """Allow only commands that clearly just read inside the project."""
+    parts = split_command(command)
+    if isinstance(parts, str):
+        return "ask", parts
     if all(_part_is_read_only(cwd, part) for part in parts):
         return "allow", ""
     return "ask", "it is not on the read-only list"
+
+
+def program(words: list[str]) -> list[str] | None:
+    """The words that name what a command part runs, such as ["python", "-m", "pytest"], or
+    None when it should only be remembered as an exact command."""
+    if not words or "=" in words[0] or words[0] in NEVER_WIDEN:
+        return None
+    for runner in RUNNERS:
+        if tuple(words[: len(runner)]) == runner:
+            rest = program(words[len(runner) :])
+            return None if rest is None else [*runner, *rest]
+    name = words[0]
+    if name in ("python", "python3") or name.startswith("python3."):
+        if len(words) >= 3 and words[1] == "-m":
+            return words[:3]
+        if len(words) >= 2 and not words[1].startswith("-"):
+            return words[:2]  # a script: python run.py
+        return None  # python -c runs anything
+    if name in SUBCOMMANDS:
+        return words[:2] if len(words) >= 2 and not words[1].startswith("-") else None
+    return [name]
+
+
+def remember_keys(cwd: Path, command: str) -> list[str] | None:
+    """What "always" remembers for a command: each part's program, if every part names one and
+    its other arguments stay inside the project. None: remember only the exact command."""
+    parts = split_command(command)
+    if isinstance(parts, str):
+        return None
+    keys = []
+    for part in parts:
+        if _part_is_read_only(cwd, part):
+            continue
+        name = program(part)
+        if name is None or not _arguments_inside(cwd, part[len(name) :]):
+            return None
+        keys.append("bash:" + " ".join(name))
+    return keys
+
+
+def _arguments_inside(cwd: Path, words: list[str]) -> bool:
+    """Every word might be a path, including a symlink; text that is not one resolves inside."""
+    for word in words:
+        value = word.partition("=")[2] if word.startswith("-") else word
+        if value and not _inside(cwd, value):
+            return False
+    return True
 
 
 def decide(cwd: Path, call: ToolCall, readable: tuple[Path, ...] = ()) -> tuple[Decision, str, str]:
@@ -172,8 +242,8 @@ class Permissions(Hooks):
         if self.yolo:
             return None
         decision, reason, summary = decide(self.cwd, call, self.readable)
-        key = f"{call.name}:{summary}"
-        if decision == "allow" or key in self.always:
+        keys, label = self.remembered(call, summary)
+        if decision == "allow" or all(k in self.always for k in keys):
             return None
         if self.approver is None:
             return (
@@ -181,15 +251,30 @@ class Permissions(Hooks):
                 "again in another form. Tell the user what to run instead."
             )
         async with self._one_at_a_time:
-            if key in self.always:  # approved while this call waited
+            if all(k in self.always for k in keys):  # approved while this call waited
                 return None
             answer = await self.approver(
                 ApprovalRequest(
-                    tool_name=call.name, summary=summary, reason=reason, remember_key=key
+                    tool_name=call.name,
+                    summary=summary,
+                    reason=reason,
+                    remember_key=" ".join(keys),
+                    remember_label=label,
                 )
             )
         if not answer.allow:
             return "The user denied this. Ask them how to proceed, or try something else."
         if answer.remember_for_session:
-            self.always.add(key)
+            self.always.update(keys)
         return None
+
+    def remembered(self, call: ToolCall, summary: str) -> tuple[list[str], str]:
+        """The keys "always" adds for this call, and how to describe them."""
+        if call.name == "bash":
+            keys = remember_keys(self.cwd, call.arguments["command"])
+            if keys:
+                names = ", ".join(f"`{k.removeprefix('bash:')}`" for k in keys)
+                return keys, f"{names} in this project"
+        elif call.name not in ("read", "write", "edit"):
+            return [f"tool:{call.name}"], f"every {call.name} call"  # an MCP tool
+        return [f"{call.name}:{summary}"], "this exact action"

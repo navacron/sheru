@@ -151,7 +151,7 @@ class ChatDisplay:
         )
         self.console.print(Text("  " + clean(request.summary), style="bold"))
         choices = (
-            "[y] once, [a] always this session, [N] no"
+            f"[y] once, [a] always ({request.remember_label or 'this'}, this session), [N] no"
             if request.remember_key
             else "[y] yes, [N] no"
         )

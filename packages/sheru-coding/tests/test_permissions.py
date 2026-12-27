@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from sheru_ai import ToolCall
 from sheru_coding import ApprovalReply, Permissions, check_command, check_path
+from sheru_coding.permissions import remember_keys
 
 
 @pytest.fixture
@@ -151,17 +152,92 @@ async def test_unknown_tools_ask(project):
     assert await Permissions(project, None).before_tool(call("mcp", server="x"), None)
 
 
-async def test_always_covers_only_the_same_command(project):
-    asked = []
-
+def asking_approver(asked: list[str]):
     async def approver(request):
         asked.append(request.summary)
         return ApprovalReply(allow=True, remember_for_session=True)
 
-    hook = Permissions(project, approver)
-    for command in ["pytest", "pytest", "pytest -x"]:
+    return approver
+
+
+async def test_always_covers_the_program_inside_the_project(project):
+    asked: list[str] = []
+    hook = Permissions(project, asking_approver(asked))
+    for command in [
+        "python -m pytest -q",
+        "python -m pytest -x tests/test_app.py",
+        "python -m pytest -q 2>&1 | tail -20",
+        "cd src && python -m pytest",  # cd asks once, on its own
+        "cd src && python -m pytest -q",
+        "python -m pytest /etc",  # a path outside the project asks
+        "git add src/app.py",
+        "git commit -m 'Fix the bug'",  # another subcommand asks
+        "git add .",
+    ]:
         assert await hook.before_tool(call("bash", command=command), None) is None
-    assert asked == ["pytest", "pytest -x"]
+    assert asked == [
+        "python -m pytest -q",
+        "cd src && python -m pytest",
+        "python -m pytest /etc",
+        "git add src/app.py",
+        "git commit -m 'Fix the bug'",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("command", "keys"),
+    [
+        ("pytest -x", ["bash:pytest"]),
+        ("uv run pytest -q", ["bash:uv run pytest"]),
+        ("uv run python -m pytest", ["bash:uv run python -m pytest"]),
+        ("python run.py --fast", ["bash:python run.py"]),
+        ("npm test", ["bash:npm test"]),
+        ("ls && make build", ["bash:make"]),
+        ("python -c 'print(1)'", None),  # runs anything
+        ("uv run python -c 'print(1)'", None),
+        ("bash -c 'rm -rf x'", None),
+        ("sudo make install", None),
+        ("xargs rm", None),
+        ("FOO=1 pytest", None),
+        ("rm escape/passwd", None),  # a symlink out of the project
+        ("rm ../other", None),
+        ("pytest > out.txt", None),  # a real redirection
+        ("git -C /tmp status", None),
+    ],
+)
+def test_what_always_remembers(project, command, keys):
+    assert remember_keys(project, command) == keys
+
+
+async def test_a_command_that_cannot_widen_is_remembered_exactly(project):
+    asked: list[str] = []
+    hook = Permissions(project, asking_approver(asked))
+    for command in ["python -c 'print(1)'", "python -c 'print(1)'", "python -c 'print(2)'"]:
+        assert await hook.before_tool(call("bash", command=command), None) is None
+    assert asked == ["python -c 'print(1)'", "python -c 'print(2)'"]
+
+
+async def test_always_for_an_mcp_tool_covers_the_tool(project):
+    asked: list[str] = []
+    hook = Permissions(project, asking_approver(asked))
+    for query in ["a", "b"]:
+        assert await hook.before_tool(call("search", query=query), None) is None
+    assert len(asked) == 1
+
+
+async def test_always_for_a_protected_write_covers_that_file_only(project):
+    asked: list[str] = []
+    hook = Permissions(project, asking_approver(asked))
+    for path in [".git/hooks/pre-commit", ".git/hooks/pre-commit", ".git/config"]:
+        assert await hook.before_tool(call("write", path=path, content=""), None) is None
+    assert asked == ["write .git/hooks/pre-commit", "write .git/config"]
+
+
+def test_harmless_redirections_do_not_ask(project):
+    assert check_command(project, "ls 2>/dev/null")[0] == "allow"
+    assert check_command(project, "git status 2>&1 | head")[0] == "allow"
+    assert check_command(project, "cat x 2>&1>out")[0] == "ask"
+    assert check_command(project, "ls >/dev/null2")[0] == "ask"
 
 
 async def test_denial_is_reported_to_the_model(project):
