@@ -70,16 +70,18 @@ max_output_tokens = 1500
 
 ## First run
 
-`sheru` with no user config, in a terminal, starts setup. `sheru setup` starts it again later. Print and JSON modes never start it: with nothing configured they exit with code 2 and a message naming `sheru setup` and the environment variables. Evals therefore never see it.
+`sheru` with no user config, in a terminal, starts setup. `/setup` in a chat starts it again later; there is no separate command, so there is one way in. (`sheru setup` only says so, for anyone following old notes.) Print and JSON modes never start it: with nothing configured they exit with code 2 and a message saying to run `sheru` once in a terminal, or to set the environment variables. Evals therefore never see it.
 
 1. **Where is your model?** Local server, OpenRouter, Anthropic, OpenAI. Each line says what it costs: `local, free`, `paid per token`.
 2. **Sign in or paste a key,** for paid choices, and choose how to store it.
-3. **Choose a model** from the list the provider reports. For a local model, Sheru asks for the context window when the server does not report it.
+3. **Choose a model** from the list the provider reports. OpenRouter offers `~anthropic/claude-opus-latest` and `~openai/gpt-astra-latest`, names that always go to the newest model of their family, or any name from openrouter.ai/models. For a local model, Sheru asks for the context window when the server does not report it. When the server says the model accepts images (`vision: true`, or `image` among its `input_modalities`), setup writes `image_input = true` for it.
 4. **Check it** with `sheru doctor`'s first three checks. A paid provider is checked only after you agree, since checking costs a little.
 5. **Add an advisor?** Optional, and explained in one paragraph: what it is, that it costs the advisor model's price per call, and that it reads the conversation, including the files read. Choosing one repeats steps 1 to 4 for the advisor.
 6. **Write** `config.toml` and `auth.json`, and print both paths.
 
-In chat, `/login PROVIDER` and `/logout PROVIDER` change `auth.json`, and `/advisor` shows the advisor, turns it on or off for this session, or changes its model. `sheru setup` never deletes an existing config without asking: it shows what it would change.
+When a config exists, setup first asks what to change: the working model, the advisor (or "Add an advisor"), removing the advisor, or nothing, which is the default. So the advisor can be changed without choosing the working model again. Other settings are kept, and the old file is kept beside the new one as `config.toml.bak`. An advisor on a second local server is saved as provider `local-advisor`, so it does not replace the working model's server.
+
+In a chat, `/setup` asks the same questions there; a pasted key is not shown as it is typed. A new working model is used at once, as with `/model`. A new advisor replaces the current one at once; if there was none, it joins at the next session, because the advisor's tool and prompt section are fixed when a session starts. A removed advisor is off at once. `/login PROVIDER` and `/logout PROVIDER` change `auth.json`, and `/advisor` shows the advisor, turns it on or off for this session, or changes its model for this session only.
 
 ## The advisor
 
@@ -126,7 +128,7 @@ The advisor is a cost traded for success, so it gets an ablation before it is re
 
 ## Acceptance tests
 
-- With no config, chat mode starts setup and print mode exits with code 2 and names `sheru setup`.
+- With no config, chat mode starts setup and print mode exits with code 2 and says how to set one up.
 - Setup finds a fake local server on a preset port and lists its models.
 - `auth.json` is written with mode 0600, never readable by others for an instant, and refused if its mode is wider.
 - A key given as `$NAME` or `!command` is resolved when used and never written out resolved.

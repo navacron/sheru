@@ -12,7 +12,6 @@ A thin layer that turns events into terminal output and keystrokes into prompts.
 | `sheru --json -p "..."` | Write one JSON event per line |
 | `sheru -c`, `sheru --resume ID` | Continue the latest session in this folder, or a given one. Both work with `-p` |
 | `sheru sessions list\|show\|delete` | Manage sessions |
-| `sheru setup` | Choose a model and an optional advisor, and store keys ([10](10-setup-and-advisor.md)). A chat with nothing configured starts it |
 | `sheru auth list\|login\|logout` | Keys in `auth.json`. `login PROVIDER` asks for the key unshown, or takes `--env NAME`, `--command CMD`, or `--browser` for OpenRouter |
 | `sheru models` | List configured models |
 | `sheru doctor` | Check the endpoint, context size and tool calling |
@@ -24,10 +23,11 @@ Common options: `--model provider/name`, `--advisor provider/name`, `--no-adviso
 
 | Input | Effect |
 |---|---|
-| `/help`, `/quit` | Help, exit |
+| `/help`, `/quit` | Help, exit. Leaving a chat that has messages, by `/quit`, `/exit`, Ctrl+D or Ctrl+C twice, prints `Continue later with: sheru -r ID` |
 | `/paste` | Attach the clipboard's image to the next message |
 | A full path or `@path` to an image | Attaches it to the message. Dropping a file on most terminals types its full path |
 | `/model [NAME]` | Show the model, or change it and keep the conversation. Warns that the prompt cache restarts, and when the new model is paid |
+| `/setup` | Setup's questions in the chat: change the working model, the advisor alone, or remove the advisor, and save it ([10](10-setup-and-advisor.md#first-run)). A chat with nothing configured starts setup before it opens |
 | `/advisor`, `/advisor off\|on\|NAME` | Show the advisor and its calls and cost; turn it off or on for this session; switch its model. Off keeps the tool, so the prompt cache keeps working, and calls are refused |
 | `/compact [focus]` | Summarize now, all but the most recent part. The focus tells the summarizer what to keep |
 | `/tree`, `/tree N` | List your messages; continue from just before message N. The old branch is kept |

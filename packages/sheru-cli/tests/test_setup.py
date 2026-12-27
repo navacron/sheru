@@ -53,8 +53,8 @@ def test_a_local_server_is_found_and_saved(config_file):
 def test_a_hybrid_setup_keeps_the_key_out_of_the_config(config_file):
     servers = {"http://localhost:11434/v1": ["llama"]}
     # local Ollama with its one model and the default window; then an advisor on OpenRouter with
-    # a pasted key (option 2, after sign-in), and a model typed in.
-    prompts, _ = answers("1", "1", "1", "", "y", "2", "2", "vendor/big-model")
+    # a pasted key (option 2, after sign-in), and a model typed in (option 3, another model).
+    prompts, _ = answers("1", "1", "1", "", "y", "2", "2", "3", "vendor/big-model")
     run_setup(prompts, probe=servers.get, sign_in=lambda say: "unused")
     text = config_file.read_text()
     saved = tomllib.loads(text)
@@ -72,9 +72,74 @@ def test_a_hybrid_setup_keeps_the_key_out_of_the_config(config_file):
 def test_an_existing_config_is_kept_unless_you_say_so(config_file):
     config_file.parent.mkdir(parents=True)
     config_file.write_text('model = "anthropic/claude-haiku-5-5"\n')
-    prompts, _ = answers("n")
+    prompts, said = answers("")  # Enter: the default is Nothing
     assert run_setup(prompts) is None
     assert config_file.read_text() == 'model = "anthropic/claude-haiku-5-5"\n'
+    assert "  1. The working model (now anthropic/claude-haiku-5-5)" in said
+
+
+def test_openrouter_suggests_the_newest_claude_and_openai_models(config_file):
+    prompts, said = answers("2", "2", "", "n")  # OpenRouter, paste a key, Enter: the first model
+    run_setup(prompts, sign_in=lambda say: "unused")
+    assert (
+        tomllib.loads(config_file.read_text())["model"]
+        == "openrouter/~anthropic/claude-opus-latest"
+    )
+    assert "  2. ~openai/gpt-astra-latest" in said
+    assert resolve(None, tomllib.loads(config_file.read_text())).model.id == (
+        "~anthropic/claude-opus-latest"
+    )
+
+
+def test_only_the_advisor_can_be_changed(config_file):
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text(
+        'model = "local/qwen"\n\n[providers.local]\nkind = "openai-compat"\n'
+        'base_url = "http://localhost:8000/v1"\n\n[advisor]\nmodel = "anthropic/claude-haiku-5-5"\n'
+        "max_calls = 2\n"
+    )
+    # Change the advisor: Anthropic, paste a key, Opus.
+    prompts, _ = answers("2", "3", "1", "3")
+    run_setup(prompts, which=lambda name: None)
+    saved = tomllib.loads(config_file.read_text())
+    assert saved["model"] == "local/qwen"  # the working model is kept
+    assert saved["providers"]["local"]["base_url"] == "http://localhost:8000/v1"
+    assert saved["advisor"] == {"model": "anthropic/claude-opus-5-5", "max_calls": 2}
+
+
+def test_an_advisor_on_a_second_local_server_keeps_both(config_file):
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text(
+        'model = "local/qwen"\n\n[providers.local]\nkind = "openai-compat"\n'
+        'base_url = "http://localhost:8000/v1"\n'
+    )
+    servers = {"http://localhost:11434/v1": ["big"]}
+    prompts, _ = answers("2", "1", "1", "1", "")  # add an advisor on Ollama, its model
+    run_setup(prompts, probe=servers.get)
+    saved = tomllib.loads(config_file.read_text())
+    assert saved["providers"]["local"]["base_url"] == "http://localhost:8000/v1"
+    assert saved["providers"]["local-advisor"]["base_url"] == "http://localhost:11434/v1"
+    assert saved["advisor"]["model"] == "local-advisor/big"
+
+
+def test_the_advisor_can_be_removed(config_file):
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text(
+        'model = "anthropic/claude-haiku-5-5"\n\n[advisor]\nmodel = "anthropic/claude-opus-5-5"\n'
+        "max_calls = 2\n"
+    )
+    prompts, said = answers("3")  # Remove the advisor
+    run_setup(prompts)
+    saved = tomllib.loads(config_file.read_text())
+    assert saved == {"model": "anthropic/claude-haiku-5-5", "advisor": {"max_calls": 2}}
+    assert advisor_settings(saved, resolve(None, saved)) is None
+
+
+def test_the_old_setup_command_points_to_the_chat(capsys, monkeypatch):
+    monkeypatch.setattr("sys.argv", ["sheru", "setup"])
+    with pytest.raises(SystemExit) as stopped:
+        main.main()
+    assert stopped.value.code == 2 and "/setup" in capsys.readouterr().out
 
 
 def test_a_key_can_come_from_a_variable(config_file):
@@ -146,7 +211,7 @@ def test_print_mode_with_nothing_configured_says_how(monkeypatch, tmp_path):
     monkeypatch.delenv("SHERU_MODEL", raising=False)
     monkeypatch.delenv("SHERU_BASE_URL", raising=False)
     result = CliRunner().invoke(main.chat_app, ["-p", "hi"])
-    assert result.exit_code == 2 and "sheru setup" in result.output
+    assert result.exit_code == 2 and "Run `sheru` in a terminal" in result.output
 
 
 def test_auth_list_never_shows_a_key(monkeypatch):
@@ -186,7 +251,7 @@ def test_two_local_servers_keep_their_own_addresses(config_file):
 
 
 def test_a_reported_context_length_is_the_default(config_file):
-    servers = {"http://localhost:8000/v1": {"qwen": 102_400}}
+    servers = {"http://localhost:8000/v1": {"qwen": first_run.Listed(102_400)}}
     prompts, said = answers("1", "1", "1", "", "n", "")
     run_setup(prompts, probe=servers.get)
     saved = tomllib.loads(config_file.read_text())
@@ -200,10 +265,30 @@ def test_probe_reads_the_reported_length(monkeypatch):
 
     from sheru_cli import first_run
 
-    body = {"data": [{"id": "a", "max_model_len": 8192}, {"id": "b", "meta": {"n_ctx_train": 9}}]}
+    body = {
+        "data": [
+            {"id": "a", "max_model_len": 8192, "vision": True},
+            {"id": "b", "meta": {"n_ctx_train": 9}},
+            {"id": "c", "input_modalities": ["text", "image"]},
+        ]
+    }
     monkeypatch.setattr(
         first_run.urllib.request,
         "urlopen",
         lambda url, timeout: io.BytesIO(json.dumps(body).encode()),
     )
-    assert first_run.probe("http://x/v1") == {"a": 8192, "b": None}
+    assert first_run.probe("http://x/v1") == {
+        "a": first_run.Listed(8192, images=True),
+        "b": first_run.Listed(None),
+        "c": first_run.Listed(None, images=True),
+    }
+
+
+def test_a_local_model_that_sees_images_gets_image_input(config_file):
+    servers = {"http://localhost:8000/v1": {"qwen": first_run.Listed(102400, images=True)}}
+    prompts, said = answers("1", "1", "1", "", "n")  # local, server, model, its window
+    run_setup(prompts, probe=servers.get)
+    saved = tomllib.loads(config_file.read_text())
+    assert saved["models"]["local/qwen"] == {"context_window": 102400, "image_input": True}
+    assert resolve(None, saved).model.image_input
+    assert any("can see images" in line for line in said)

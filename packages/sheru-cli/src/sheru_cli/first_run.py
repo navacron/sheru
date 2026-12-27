@@ -1,4 +1,6 @@
-"""`sheru setup`: choose a model, and optionally an advisor, without editing a file (spec 10).
+"""Setup: choose a model, and optionally an advisor, without editing a file (spec 10).
+
+It runs by itself the first time Sheru starts with no model, and again from `/setup` in a chat.
 
 Settings go to config.toml and keys to auth.json, each through the functions that read them.
 Every question goes through `Prompts`, so tests can answer them.
@@ -29,6 +31,8 @@ LOCAL_CHOICES = {
     "llama-server or vLLM": "http://localhost:8000/v1",
 }
 ANTHROPIC_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
+# OpenRouter names that start with ~ always go to the newest model of that family.
+OPENROUTER_MODELS = ["~anthropic/claude-opus-latest", "~openai/gpt-astra-latest"]
 KEY_VARIABLES = {
     "openrouter": "OPENROUTER_API_KEY",
     "anthropic": "ANTHROPIC_API_KEY",
@@ -59,19 +63,35 @@ class Choice:
 WINDOW_FIELDS = ("context_length", "max_model_len")
 
 
-def probe(url: str, timeout: float = 1.0) -> dict[str, int | None] | None:
-    """The models a local server lists, each with its context length if the server says it,
-    or None if nothing answers at `url`."""
+@dataclass(frozen=True)
+class Listed:
+    """What a local server says about one of its models."""
+
+    window: int | None = None  # the context length it was started with
+    images: bool = False  # the server says the model accepts images
+
+
+def sees_images(entry: dict[str, Any]) -> bool:
+    """Servers say it in different ways: `vision: true`, or "image" among the input
+    modalities. Saying nothing means no."""
+    modalities = entry.get("input_modalities") or entry.get("modalities") or []
+    return entry.get("vision") is True or (isinstance(modalities, list) and "image" in modalities)
+
+
+def probe(url: str, timeout: float = 1.0) -> dict[str, Listed] | None:
+    """The models a local server lists, each with what the server says about it, or None if
+    nothing answers at `url`."""
     try:
         with urllib.request.urlopen(f"{url.rstrip('/')}/models", timeout=timeout) as response:
             data = json.loads(response.read())
     except (urllib.error.URLError, TimeoutError, OSError, ValueError):
         return None
-    models: dict[str, int | None] = {}
+    models: dict[str, Listed] = {}
     for entry in data.get("data", []) if isinstance(data, dict) else []:
         if isinstance(entry, dict) and isinstance(entry.get("id"), str):
             sizes = [entry.get(field) for field in WINDOW_FIELDS]
-            models[entry["id"]] = next((n for n in sizes if isinstance(n, int) and n > 0), None)
+            window = next((n for n in sizes if isinstance(n, int) and n > 0), None)
+            models[entry["id"]] = Listed(window, sees_images(entry))
     return models
 
 
@@ -128,7 +148,7 @@ def key_value(
 def choose_model(
     prompts: Prompts,
     question: str,
-    probe: Callable[[str], list[str] | None] = probe,
+    probe: Callable[[str], dict[str, Listed] | list[str] | None] = probe,
     sign_in: Callable[..., str] = sign_in_openrouter,
     which: Callable[[str], str | None] = shutil.which,
 ) -> Choice:
@@ -143,7 +163,13 @@ def choose_model(
         return choose_local(prompts, probe)
     if kind == 1:
         key = key_value(prompts, "openrouter", sign_in)
-        model = typed(prompts, "Model, as openrouter.ai/models lists it (such as vendor/name)")
+        options = [*OPENROUTER_MODELS, "Another model, as openrouter.ai/models lists it"]
+        prompts.say("Names that start with ~ always use the newest model of that family.")
+        index = pick(prompts, "Which model?", options)
+        if index < len(OPENROUTER_MODELS):
+            model = OPENROUTER_MODELS[index]
+        else:
+            model = typed(prompts, "Model, such as vendor/name", OPENROUTER_MODELS[0])
         return Choice(f"openrouter/{model}", key=("openrouter", key) if key else None)
     if kind == 2:
         key = None
@@ -166,7 +192,7 @@ def choose_model(
 
 
 def choose_local(
-    prompts: Prompts, probe: Callable[[str], dict[str, int | None] | list[str] | None]
+    prompts: Prompts, probe: Callable[[str], dict[str, Listed] | list[str] | None]
 ) -> Choice:
     prompts.say("Looking for model servers on this computer...")
     found = [(name, url, models) for name, url in LOCAL_CHOICES.items() if (models := probe(url))]
@@ -187,7 +213,8 @@ def choose_local(
         model = names[pick(prompts, "Which model?", names)]
     else:
         model = typed(prompts, "Model name")
-    reported = models.get(model) if isinstance(models, dict) else None
+    listed = models.get(model) if isinstance(models, dict) else None
+    reported = listed.window if isinstance(listed, Listed) else None
     if reported:
         prompts.say(f"The server says {model} holds {reported} tokens. Press Enter to use that.")
     else:
@@ -199,6 +226,9 @@ def choose_local(
     table: dict[str, Any] = {}
     if window.isdigit() and int(window) != 32_768:
         table["context_window"] = int(window)
+    if isinstance(listed, Listed) and listed.images:
+        table["image_input"] = True
+        prompts.say(f"The server says {model} can see images, so Sheru will send it images.")
     provider = {"kind": "openai-compat", "base_url": url}
     return Choice(f"local/{model}", provider_table=provider, model_table=table, paid=False)
 
@@ -243,12 +273,24 @@ def _is_table(value: Any) -> bool:
     return isinstance(value, dict)  # every table gets a [section]; lists stay inline
 
 
-def merged(config: dict[str, Any], worker: Choice, advisor: Choice | None) -> dict[str, Any]:
-    """The user's config with the choices on top. Other settings are kept."""
+def merged(
+    config: dict[str, Any],
+    worker: Choice | None,
+    advisor: Choice | None,
+    remove_advisor: bool = False,
+) -> dict[str, Any]:
+    """The user's config with the choices on top. Other settings are kept.
+
+    `worker` None keeps the working model; `advisor` None keeps the advisor, unless
+    `remove_advisor`."""
     result = dict(config)
-    result["model"] = worker.name
-    if advisor is not None and advisor.provider_table and worker.provider_table:
-        if advisor.provider_table != worker.provider_table:
+    if worker is not None:
+        result["model"] = worker.name
+        _add(result, worker)
+    if advisor is not None:
+        provider = advisor.name.split("/", 1)[0]
+        taken = result.get("providers", {}).get(provider)
+        if advisor.provider_table and taken and taken != advisor.provider_table:
             # Two local servers: the advisor's gets its own name, or it would replace the other.
             model = advisor.name.split("/", 1)[1]
             advisor = Choice(
@@ -258,20 +300,25 @@ def merged(config: dict[str, Any], worker: Choice, advisor: Choice | None) -> di
                 advisor.key,
                 advisor.paid,
             )
-    for choice in (worker, advisor):
-        if choice is None:
-            continue
-        provider = choice.name.split("/", 1)[0]
-        if choice.provider_table:
-            result.setdefault("providers", {})[provider] = choice.provider_table
-        if choice.model_table:
-            models = result.setdefault("models", {})
-            models[choice.name] = models.get(choice.name, {}) | choice.model_table
-    if advisor is not None:
+        _add(result, advisor)
         result["advisor"] = {"model": advisor.name, "max_calls": 3} | {
             k: v for k, v in config.get("advisor", {}).items() if k not in ("model",)
         }
+    elif remove_advisor:
+        rest = {k: v for k, v in config.get("advisor", {}).items() if k != "model"}
+        result.pop("advisor", None)
+        if rest:  # limits the user set stay, for an advisor added later
+            result["advisor"] = rest
     return result
+
+
+def _add(config: dict[str, Any], choice: Choice) -> None:
+    provider = choice.name.split("/", 1)[0]
+    if choice.provider_table:
+        config.setdefault("providers", {})[provider] = choice.provider_table
+    if choice.model_table:
+        models = config.setdefault("models", {})
+        models[choice.name] = models.get(choice.name, {}) | choice.model_table
 
 
 def write_config(config: dict[str, Any], path: Path) -> Path | None:
@@ -295,39 +342,66 @@ def config_path() -> Path:
 def run_setup(
     prompts: Prompts | None = None,
     check: Callable[[str], bool] | None = None,
+    in_chat: bool = False,
     **choosing: Any,
 ) -> dict[str, Any] | None:
-    """Ask, write config.toml and auth.json, and return the new config. None if cancelled.
+    """Ask, write config.toml and auth.json, and return the new config. None if nothing
+    changed.
 
     `check(model)` runs a short test of a model once it is saved; `choosing` passes test
     doubles to choose_model."""
     prompts = prompts or Prompts()
     try:
-        return _setup(prompts, check, choosing)
+        return _setup(prompts, check, in_chat, choosing)
     except (EOFError, KeyboardInterrupt):
         prompts.say("\nSetup stopped. Anything saved before this point is kept.")
         return None
 
 
+ADVISOR_NOTE = (
+    "An advisor is a stronger model the working model can ask for advice, a few times "
+    "per message. Each call costs that model's price per token, and sends it the "
+    "conversation, including the files read."
+)
+
+
 def _setup(
-    prompts: Prompts, check: Callable[[str], bool] | None, choosing: dict[str, Any]
+    prompts: Prompts,
+    check: Callable[[str], bool] | None,
+    in_chat: bool,
+    choosing: dict[str, Any],
 ) -> dict[str, Any] | None:
     path = config_path()
     config = load_file(path)
     prompts.say("Sheru setup. Settings go to config.toml and keys to auth.json, apart.")
-    if config.get("model"):
-        prompts.say(f"You already use {config['model']}.")
-        if prompts.ask("Change it? [y/N] ").strip().lower() not in ("y", "yes"):
+    change_worker, change_advisor, remove_advisor = True, False, False
+    first_time = not config.get("model")
+    if not first_time:
+        table = config.get("advisor")
+        current = table.get("model") if isinstance(table, dict) else None
+        options = [
+            f"The working model (now {config['model']})",
+            f"The advisor (now {current})" if current else "Add an advisor",
+        ]
+        if current:
+            options.append("Remove the advisor")
+        options.append("Nothing")
+        index = pick(prompts, "What do you want to change?", options, default=len(options))
+        if index == len(options) - 1:
             return None
+        change_worker, change_advisor = index == 0, index == 1
+        remove_advisor = index == 2
     try:
-        worker = choose_model(prompts, "Where is the model that does the work?", **choosing)
+        worker = None
+        if change_worker:
+            worker = choose_model(prompts, "Where is the model that does the work?", **choosing)
         advisor = None
-        prompts.say(
-            "\nAn advisor is a stronger model the working model can ask for advice, a few times "
-            "per message. Each call costs that model's price per token, and sends it the "
-            "conversation, including the files read."
-        )
-        if prompts.ask("Add an advisor? [y/N] ").strip().lower() in ("y", "yes"):
+        if first_time:
+            prompts.say("\n" + ADVISOR_NOTE)
+            change_advisor = prompts.ask("Add an advisor? [y/N] ").strip().lower() in ("y", "yes")
+        elif change_advisor:
+            prompts.say(ADVISOR_NOTE)
+        if change_advisor:
             advisor = choose_model(prompts, "Where is the advisor model?", **choosing)
     except SignInError as error:
         prompts.say(f"Sign-in did not finish: {error}. Nothing was changed.")
@@ -335,21 +409,26 @@ def _setup(
     for choice in (worker, advisor):
         if choice is not None and choice.key is not None:
             auth.set_key(*choice.key)
-    new = merged(config, worker, advisor)
+    new = merged(config, worker, advisor, remove_advisor)
     backup = write_config(new, path)
     prompts.say(f"\nSaved {path}" + (f" (the old one is {backup})" if backup else ""))
     if any(c is not None and c.key for c in (worker, advisor)):
         prompts.say(f"Saved the key in {auth.auth_path()}, readable only by you.")
+    if remove_advisor:
+        prompts.say("The advisor is removed.")
     if check is not None:
         for choice in (worker, advisor):
             if choice is None:
                 continue
-            question = f"Check {choice.name} now with a few short requests?"
+            # The advisor may have been renamed when it was saved.
+            name = new["model"] if choice is worker else new["advisor"]["model"]
+            question = f"Check {name} now with a few short requests?"
             # Enter means yes only when it is free: a paid check needs a typed yes.
             yes = ("y", "yes") if choice.paid else ("", "y", "yes")
             question += " It costs a little. [y/N] " if choice.paid else " [Y/n] "
             if prompts.ask(question).strip().lower() in yes:
-                if not check(choice.name):
-                    prompts.say(f"The check failed. Then run: sheru doctor -m {choice.name}")
-    prompts.say("Done. Run `sheru` to start, and `sheru setup` to change this.")
+                if not check(name):
+                    prompts.say(f"The check failed. Then run: sheru doctor -m {name}")
+    if not in_chat:
+        prompts.say("Done. Type /setup in a chat to change this.")
     return new

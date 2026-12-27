@@ -137,9 +137,10 @@ report() {
   esac
   say ""
   say "Next:"
-  say "  sheru setup     choose a model: a local server, OpenRouter, Anthropic or OpenAI"
+  say "  sheru           in the folder of a project: the first time it asks for a model"
+  say "                  (a local server, OpenRouter, Anthropic or OpenAI), then chats."
+  say "                  /setup in a chat changes the model or the advisor."
   say "  sheru doctor    check that the model can run an agent"
-  say "  sheru           chat, in the folder of the project you want to work on"
   say ""
   say "Upgrade: run this installer again. Uninstall: uv tool uninstall $PACKAGE"
 }
