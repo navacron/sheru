@@ -19,12 +19,13 @@ Each chapter is one file you can read from top to bottom. It adds one idea to th
 | 13 | [Sessions](13_sessions/README.md) | An append-only tree gives resume, crash repair and branching |
 | 14 | [Skills and memory](14_skills/README.md) | List knowledge cheaply; load it when needed |
 | 15 | [Two models](15_two_models/README.md) | A stronger model as a tool the working model calls |
+| 16 | [Subagents](16_subagents/README.md) | A fresh context is the feature: the parent gets one answer |
 
 **Chapters 1 to 5** build a usable agent. **Chapters 6 to 9** give it the shape of the real code, so that afterwards the [tour of the packages](../docs/codebase.md) makes sense, and you can add features to Sheru itself. **Chapter 10** shows how to tell whether a change helped: what a benchmark is, a small bench to run chapter 9's agent on, and how Sheru's own evals are run. No Python beyond the basics is assumed: Pydantic is introduced in chapter 2 and `async` in chapter 8.
 
-**Chapters 11 to 14** make the agent last beyond one context window and one session, each starting from the chapter before. **Chapter 15** starts from chapter 14 and adds a second, stronger model as an advisor. Chapters 16 to 18, on subagents, MCP and ablations, are [planned](../docs/specs/07-chapters.md#the-path).
+**Chapters 11 to 14** make the agent last beyond one context window and one session, each starting from the chapter before. **Chapter 15** starts from chapter 14 and adds a second, stronger model as an advisor. **Chapter 16** starts from chapter 15 and adds subagents. Chapters 17 and 18, on MCP and ablations, are [planned](../docs/specs/07-chapters.md#the-path).
 
-> **Safety.** Chapters 1 to 4 run commands written by a model, without asking you. They start in an empty temporary folder, but that does not confine them. From chapter 5 on, the agent asks before risky actions, and works in the folder you start it from. Chapters 6 to 9 and 11 to 14 also save the conversation there, in `.chapterN.jsonl`. Chapter 10's bench runs chapter 9's agent without asking, in a temporary copy of each task.
+> **Safety.** Chapters 1 to 4 run commands written by a model, without asking you. They start in an empty temporary folder, but that does not confine them. From chapter 5 on, the agent asks before risky actions, and works in the folder you start it from. Chapters 6 to 9 and 11 to 16 also save the conversation there, in `.chapterN.jsonl`. Chapter 10's bench runs chapter 9's agent without asking, in a temporary copy of each task.
 
 ## Setup
 

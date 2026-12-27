@@ -152,4 +152,4 @@ max_calls = 3
 
 Production asks before the first call when the advisor's provider differs from the working model's. Print mode has no one to ask, so it leaves such an advisor out and says so, unless `confirm = false` is set in `[advisor]`. The advisor's tokens and cost are in the chat's footer, and in an `advisor` key of the `--json` result.
 
-Next: extensions, in M6. Your own tools and commands, without changing Sheru's code.
+Next: [subagents](../16_subagents/README.md), in chapter 16. A second agent, with a fresh context, as a tool.

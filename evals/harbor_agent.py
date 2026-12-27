@@ -162,6 +162,9 @@ class SheruAgent(BaseInstalledAgent):
             "turns": result["turns"],
             "interrupted": interrupted,
         }
+        if result.get("subagents"):
+            # The tokens above already include the children's (spec 05); this splits them out.
+            context.metadata["subagents"] = result["subagents"]
         advisor = result.get("advisor")
         if advisor:
             # Tokens above are the working model's. The cost is the whole spend, advisor

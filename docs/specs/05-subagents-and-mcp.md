@@ -4,6 +4,8 @@ Both features can fill the context they are meant to extend. Each therefore uses
 
 ## Subagents
 
+**Status** (2026-12-27): `explore` and `worker` are built in [`subagents.py`](../../packages/sheru-coding/src/sheru_coding/subagents.py), off by default (`--subagents`, `/subagents on` in a chat, spec [06](06-cli.md)) until the M6 ablation decides. [Chapter 16](../../chapters/16_subagents/README.md) builds the same idea in one file. Custom types are not built yet.
+
 A subagent is another call to `run_agent` with an empty history. The [advisor](10-setup-and-advisor.md#the-advisor), built first in M5, is a narrow form of one: it reads the parent's conversation, has no tools and uses another model. The benefit is isolation: a child can read thirty files, and the parent receives one paragraph.
 
 ```python
@@ -31,10 +33,10 @@ class TaskArgs(BaseModel):
 - **One level.** Children do not get the `task` tool.
 - **Fresh context.** The child sees its system prompt and the task text, not the parent's conversation. The tool description tells the model to include everything the child needs.
 - **Capped answer.** The final answer is limited to about 2,000 tokens. The full transcript is saved as a linked session.
-- **Permissions carry over.** A child asks through the parent's approver and can never do more than the parent. `explore` is denied instead of asking.
+- **Permissions carry over.** A `worker` uses the parent's permissions object, so it asks through the same approver, shares what was always allowed, and can never do more than the parent. `explore` is denied instead of asking: a call runs only if both the strict list (mode `ask`) and the guarded list allow it, so it also cannot read secrets. It has only `read` and `bash`. The `task` call itself is always allowed, since every step of the child is checked.
 - **Parallelism.** `explore` tasks may run in parallel, up to the model's `max_parallel_requests`, which is 1 for local models. `worker` tasks run one at a time because they share the working folder. So `is_sequential` returns true for a `worker` call and false for `explore`.
 - **Limits.** 50 turns by default. Reaching the limit returns an error with the child's last text.
-- **Cost is visible.** Child usage is added to the parent's total and shown separately.
+- **Cost is visible.** Child usage is added to the parent's total and shown separately. A child's events go to its own session, not to the parent's stream; the parent sees one `tool_update` line per child step.
 - **Cancelling** the parent cancels its children.
 
 ### Custom types

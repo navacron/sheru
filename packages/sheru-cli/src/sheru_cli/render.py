@@ -13,6 +13,7 @@ from sheru_agent import (
     Notice,
     ToolEnd,
     ToolStart,
+    ToolUpdate,
     TurnEnd,
 )
 from sheru_ai import ModelProfile, TextDelta, ThinkingDelta, ToolCall, Usage
@@ -38,6 +39,9 @@ def describe(call: ToolCall) -> str:
             return f"$ {args.get('command', '')}"
         case "read" | "write" | "edit":
             return f"{call.name} {args.get('path', '')}"
+        case "task":
+            prompt = " ".join(str(args.get("prompt", "")).split())
+            return f"task {args.get('agent', '')}: {prompt[:100]}"
     return f"{call.name} {args}"
 
 
@@ -82,6 +86,7 @@ class ChatDisplay:
         self.ask = ask  # reads the answer to an approval prompt
         self.totals = totals
         self.local = local
+        self._tasks: set[str] = set()  # task calls, whose updates are a subagent's steps
         self.extra: Callable[[], str] = lambda: ""  # more for the footer, such as the advisor's
         # Text typed at an approval prompt that is not an answer: a message, kept for later.
         self.keep: Callable[[str], None] = lambda text: None
@@ -113,6 +118,12 @@ class ChatDisplay:
             case ToolStart(call=call):
                 self._end_line()
                 self.console.print(Text("▸ " + clean(describe(call)), style="bold cyan"))
+                if call.name == "task":
+                    self._tasks.add(call.id)
+            case ToolUpdate(call_id=call_id, text=text) if call_id in self._tasks:
+                # A subagent's steps, one line each, so a long task does not look stuck.
+                for line in clean(text).splitlines():
+                    self.console.print(Text("    · " + line[:160], style="dim"))
             case ToolEnd(output=output):
                 diff = output.details.get("diff")
                 if diff:

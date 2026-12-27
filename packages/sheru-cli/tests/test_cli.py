@@ -474,3 +474,65 @@ def test_without_colour_the_banner_is_only_text():
 
     lines = banner("1.2.3", "m", "/w", "note", color=False).plain.splitlines()
     assert lines == ["Sheru 1.2.3", "m", "/w", "note"]
+
+
+# M6: subagents
+
+
+def task(agent: str, prompt: str) -> ToolCall:
+    return ToolCall(id="id-task", name="task", arguments={"agent": agent, "prompt": prompt})
+
+
+def test_subagents_are_off_by_default(script, monkeypatch):
+    monkeypatch.delenv("SHERU_SUBAGENTS", raising=False)
+    provider = script(reply("ok"))
+    run("-p", "go")
+    assert "task" not in [spec.name for spec in provider.requests[0].tools]
+
+
+def test_a_task_counts_in_the_json_total_and_is_shown_apart(script):
+    script(reply(task("explore", "find main")), reply("main is in app.py"), reply("Found it."))
+    result = json.loads(run("--subagents", "--json", "-p", "go").stdout.splitlines()[-1])
+    assert result["answer"] == "Found it."
+    assert result["subagents"]["tasks"] == 1
+    assert result["subagents"]["usage"]["input_tokens"] == 10  # one child turn
+    assert result["usage"]["input_tokens"] == 30  # two parent turns, and the child's
+
+
+def test_a_tasks_session_is_linked_to_its_parent(script, monkeypatch):
+    monkeypatch.setenv("SHERU_SUBAGENTS", "1")
+    script(reply(task("explore", "find main")), reply("main is in app.py"), reply("Found it."))
+    run("-p", "go")
+    listed = CliRunner().invoke(main.tools_app, ["sessions", "list"]).output.splitlines()
+    assert len(listed) == 1  # the child is not listed on its own
+    shown = CliRunner().invoke(main.tools_app, ["sessions", "show", listed[0].split()[0]])
+    assert "Subagent session" in shown.output and "find main" in shown.output
+
+
+def test_a_chat_shows_a_tasks_steps_and_its_tokens(script):
+    script(
+        reply(task("explore", "find main")),
+        reply(call("bash", command="ls")),
+        reply("main is in app.py"),
+        reply("Found it."),
+    )
+    result = CliRunner().invoke(main.chat_app, ["--subagents"], input="where is main?\n")
+    assert result.exit_code == 0, result.output
+    assert "▸ task explore: find main" in result.output
+    assert "· explore: $ ls" in result.output
+    assert "1 task: in 20, out 10" in " ".join(result.output.split())  # it may wrap
+
+
+def test_subagents_can_be_switched_on_in_a_chat(script, monkeypatch):
+    monkeypatch.delenv("SHERU_SUBAGENTS", raising=False)
+    provider = script(reply("hi"), reply(task("explore", "look")), reply("found"), reply("ok"))
+    typed = "hello\n/subagents\n/subagents on\nfind it\n/subagents\n/subagents off\n"
+    result = CliRunner().invoke(main.chat_app, [], input=typed)
+    assert result.exit_code == 0, result.output
+    text = " ".join(result.output.split())
+    assert "Subagents are off. /subagents on adds the task tool." in text
+    assert "Subagents are on for this session" in text
+    assert "Subagents are on. So far 1 task: in 10, out 5." in text
+    assert "Subagents are off for this session." in text
+    assert "task" not in [s.name for s in provider.requests[0].tools]
+    assert "task" in [s.name for s in provider.requests[1].tools]

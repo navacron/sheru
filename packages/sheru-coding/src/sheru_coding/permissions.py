@@ -232,6 +232,9 @@ def decide(cwd: Path, call: ToolCall, readable: tuple[Path, ...] = ()) -> tuple[
         case "advisor":
             # It changes nothing. Sending the conversation is confirmed by the advisor itself.
             return "allow", "", "advisor"
+        case "task":
+            # Each step of the child is checked by its own rules (subagents.py).
+            return "allow", "", f"task {args.get('agent', '')}"
     return "ask", "it is not a built-in tool", f"{call.name} {args}"
 
 

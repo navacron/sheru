@@ -17,7 +17,7 @@ A thin layer that turns events into terminal output and keystrokes into prompts.
 | `sheru doctor` | Check the endpoint, context size and tool calling |
 | `sheru mcp list` | Connect to servers and list their tools |
 
-Common options: `--model provider/name`, `--advisor provider/name`, `--no-advisor`, `--yolo`, `--no-subagents`, `--no-mcp`, `--no-skills`, `--no-notes`, `--max-turns N`. The `--no-*` options are also how evals run ablations.
+Common options: `--model provider/name`, `--advisor provider/name`, `--no-advisor`, `--yolo`, `--subagents`, `--no-mcp`, `--no-skills`, `--no-notes`, `--max-turns N`. The `--no-*` options are also how evals run ablations. `--subagents` (or `SHERU_SUBAGENTS=1`, or `subagents = true` in the user's `config.toml`) gives the model the `task` tool ([05](05-subagents-and-mcp.md#subagents)); it is off until the M6 ablation decides. In a chat, a task's steps show under its tool line, one dim line each, and the footer adds what tasks used, apart from the agent's own tokens. In `--json`, the result's `usage` includes the children's tokens, and `subagents` gives them apart. A task's own session is linked to its parent: `sessions list` and `-c` skip it, `sessions show` names it, and deleting the parent deletes it.
 
 ## In a chat
 
@@ -27,6 +27,7 @@ Common options: `--model provider/name`, `--advisor provider/name`, `--no-adviso
 | `/paste` | Attach the clipboard's image to the next message |
 | A full path or `@path` to an image | Attaches it to the message. Dropping a file on most terminals types its full path |
 | `/model [NAME]` | Show the model, or change it and keep the conversation. Warns that the prompt cache restarts, and when the new model is paid |
+| `/subagents`, `/subagents on\|off` | Show whether the `task` tool is on and what tasks used; add or remove it for this session. The tool list changes, so the next request starts a new prompt cache |
 | `/setup` | Setup's questions in the chat: change the working model, the advisor alone, or remove the advisor, and save it ([10](10-setup-and-advisor.md#first-run)). A chat with nothing configured starts setup before it opens |
 | `/advisor`, `/advisor off\|on\|NAME` | Show the advisor and its calls and cost; turn it off or on for this session; switch its model. Off keeps the tool, so the prompt cache keeps working, and calls are refused |
 | `/compact [focus]` | Summarize now, all but the most recent part. The focus tells the summarizer what to keep |

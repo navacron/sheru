@@ -16,6 +16,7 @@ from .permissions import (
 from .prompt import project_instructions, system_prompt
 from .shell import shell_tool
 from .skills import Skill, find_skills, is_trusted, trust
+from .subagents import ReadOnly, Subagents, TaskArgs
 
 __all__ = [
     "Advisor",
@@ -41,7 +42,10 @@ __all__ = [
     "load_image",
     "project_instructions",
     "shell_tool",
+    "ReadOnly",
     "Skill",
+    "Subagents",
+    "TaskArgs",
     "find_skills",
     "is_trusted",
     "trust",

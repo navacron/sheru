@@ -99,13 +99,17 @@ class SessionStore:
     def latest(self, cwd: Path) -> SessionInfo | None:
         row = self.db.execute(
             "SELECT id, cwd, title, created_at, head_id FROM sessions "
-            "WHERE cwd = ? AND head_id IS NOT NULL ORDER BY created_at DESC, rowid DESC LIMIT 1",
+            "WHERE cwd = ? AND head_id IS NOT NULL AND parent_session_id IS NULL "
+            "ORDER BY created_at DESC, rowid DESC LIMIT 1",
             (str(cwd),),
         ).fetchone()
         return SessionInfo(*row) if row else None
 
     def recent(self, cwd: Path | None = None, limit: int = 20) -> list[SessionInfo]:
-        query = "SELECT id, cwd, title, created_at, head_id FROM sessions WHERE head_id IS NOT NULL"
+        query = (  # a subagent's session is listed under its parent's, not here
+            "SELECT id, cwd, title, created_at, head_id FROM sessions "
+            "WHERE head_id IS NOT NULL AND parent_session_id IS NULL"
+        )
         params: tuple = ()
         if cwd is not None:
             query += " AND cwd = ?"
@@ -113,7 +117,19 @@ class SessionStore:
         query += " ORDER BY created_at DESC, rowid DESC LIMIT ?"
         return [SessionInfo(*row) for row in self.db.execute(query, (*params, limit))]
 
+    def children(self, session_id: str) -> list[SessionInfo]:
+        """Sessions started from this one: its subagents' (spec 05), oldest first."""
+        rows = self.db.execute(
+            "SELECT id, cwd, title, created_at, head_id FROM sessions "
+            "WHERE parent_session_id = ? ORDER BY created_at, rowid",
+            (session_id,),
+        )
+        return [SessionInfo(*row) for row in rows]
+
     def delete(self, session_id: str) -> None:
+        """Delete a session and its subagents' sessions."""
+        for child in self.children(session_id):
+            self.delete(child.id)
         with self.db:
             self.db.execute("DELETE FROM entries WHERE session_id = ?", (session_id,))
             self.db.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
