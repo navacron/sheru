@@ -7,7 +7,8 @@
 # ADVISOR=provider/name gives both settings that advisor, for VARIABLE=SHERU_ADVISOR (ablation
 # 004); its key comes from the host environment. LIMIT=USD stops before a run that could pass it,
 # counting what earlier runs reported, doubled (evals/spent.py). DATASET=name@version runs a
-# Harbor dataset, such as terminal-bench-sample@2.0, instead of tier 1's local tasks.
+# Harbor dataset, such as terminal-bench-sample@2.0, instead of tier 1's local tasks, and
+# TASKS=FILE only the tasks listed in it, such as evals/tier1b-tasks.txt.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 NAME=$1
@@ -20,9 +21,22 @@ ONLY=${ONLY:-}
 ADVISOR=${ADVISOR:-}
 LIMIT=${LIMIT:-}
 DATASET=${DATASET:-}
+TASKS=${TASKS:-}
 source=(-p evals/local)
 if [ -n "$DATASET" ]; then
   source=(-d "$DATASET")
+  if [ -n "$TASKS" ]; then  # one task name a line; lines starting with # are comments
+    # A missing or empty list must stop here: without -i, Harbor runs the whole dataset, and
+    # that would spend tasks kept for a later tier.
+    [ -r "$TASKS" ] || { echo "Cannot read TASKS=$TASKS" >&2; exit 2; }
+    while read -r task || [ -n "$task" ]; do
+      [ -n "$task" ] && [ "${task#\#}" = "$task" ] && source+=(-i "$task")
+    done < "$TASKS"
+    [ "${#source[@]}" -gt 2 ] || { echo "No tasks in TASKS=$TASKS" >&2; exit 2; }
+  fi
+  # Fetch every task and image once with the nop agent, so the first attempts don't race to
+  # fill Harbor's cache or pay for pulling the image inside their time limit.
+  uv run --group evals harbor run "${source[@]}" -a nop -n 2 -q -o "$(mktemp -d)" >/dev/null
 fi
 extra=()
 if [ -n "$ADVISOR" ]; then
