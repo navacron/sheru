@@ -43,6 +43,21 @@ def describe(call: ToolCall) -> str:
         case "task":
             prompt = " ".join(str(args.get("prompt", "")).split())
             return f"task {args.get('agent', '')}: {prompt[:100]}"
+        case "todo":
+            items = args.get("items")
+            if not isinstance(items, list):  # shown before the arguments are checked
+                items = []
+            done = sum(isinstance(i, dict) and i.get("status") == "done" for i in items)
+            current = next(
+                (
+                    i.get("step", "")
+                    for i in items
+                    if isinstance(i, dict) and i.get("status") == "in_progress"
+                ),
+                "",
+            )
+            now = f": {' '.join(str(current).split())[:80]}" if current else ""
+            return f"todo {done} of {len(items)} done{now}"
         case "mcp":
             match args.get("action"):
                 case "search":

@@ -668,3 +668,68 @@ def test_mcp_list_shows_a_disabled_server_without_starting_it(script):
     assert "old (yours, disabled): /no/such/program" in outcome.stdout
     assert "failed" not in outcome.stdout
     assert "MCP is off in chats" in outcome.stdout
+
+
+# Ablation 006: the todo tool
+
+
+def todo(*steps) -> ToolCall:
+    items = [{"step": step, "status": status} for step, status in steps]
+    return ToolCall(id="id-todo", name="todo", arguments={"items": items})
+
+
+def test_todo_is_off_by_default_and_on_with_the_option(script, monkeypatch):
+    monkeypatch.delenv("SHERU_TODO", raising=False)
+    provider = script(reply("ok"), reply(todo(("Look", "in_progress"))), reply("done"))
+    run("-p", "go")
+    result = json.loads(run("--todo", "--json", "-p", "go").stdout.splitlines()[-1])
+    assert "todo" not in [s.name for s in provider.requests[0].tools]
+    assert "todo" in [s.name for s in provider.requests[1].tools]
+    assert result["todo"] == {"updates": 1, "reminders": 0, "steps": 1}
+
+
+def test_sheru_todo_0_wins_over_the_config(script, monkeypatch, tmp_path):
+    config = tmp_path / "config.toml"
+    config.write_text("todo = true\n")
+    monkeypatch.setenv("SHERU_CONFIG", str(config))
+    monkeypatch.setenv("SHERU_TODO", "0")
+    provider = script(reply("ok"))
+    run("-p", "go")
+    assert "todo" not in [s.name for s in provider.requests[0].tools]
+
+
+def test_the_todo_command_shows_the_plan_and_switches_the_tool(script, monkeypatch):
+    monkeypatch.delenv("SHERU_TODO", raising=False)
+    script(reply(todo(("Read it", "done"), ("Fix it", "in_progress"))), reply("ok"))
+    typed = "/todo\n/todo on\ngo\n/todo\n/todo off\n"
+    text = CliRunner().invoke(main.chat_app, [], input=typed).stdout
+    assert "The todo tool is off. /todo on adds it." in text
+    assert "The todo tool is on for this session" in text
+    assert "Plan, 1 of 2 done:\n[x] Read it\n[>] Fix it" in text
+    assert "The todo tool is off for this session." in text
+
+
+def test_a_todo_call_is_shown_in_a_line():
+    from sheru_cli.render import describe
+
+    assert (
+        describe(todo(("Read it", "done"), ("Fix it", "in_progress"))) == "todo 1 of 2 done: Fix it"
+    )
+
+
+def test_a_malformed_todo_call_is_shown_without_breaking_the_chat():
+    from sheru_cli.render import describe
+
+    for items in (1, "steps", None, [1, "x"]):
+        call = ToolCall(id="t", name="todo", arguments={"items": items})
+        assert describe(call).startswith("todo ")
+
+
+def test_going_back_with_tree_drops_the_plan_of_the_branch_left(script, monkeypatch):
+    monkeypatch.delenv("SHERU_TODO", raising=False)
+    script(reply("ok"), reply(todo(("Later work", "in_progress"))), reply("planned"))
+    typed = "first\nsecond\n/todo\n/tree 2\n/todo\n"
+    text = " ".join(CliRunner().invoke(main.chat_app, ["--todo"], input=typed).stdout.split())
+    before, _, after = text.partition("Continuing from before message 2.")
+    assert "[>] Later work" in before  # the plan made in the branch that is left
+    assert after and "Later work" not in after  # gone after going back

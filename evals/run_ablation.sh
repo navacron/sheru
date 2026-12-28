@@ -6,7 +6,8 @@
 # MODEL (default qwen-local). ONLY=TASK runs one task, such as ONLY=helper-bugs.
 # ADVISOR=provider/name gives both settings that advisor, for VARIABLE=SHERU_ADVISOR (ablation
 # 004); its key comes from the host environment. LIMIT=USD stops before a run that could pass it,
-# counting what earlier runs reported, doubled (evals/spent.py).
+# counting what earlier runs reported, doubled (evals/spent.py). DATASET=name@version runs a
+# Harbor dataset, such as terminal-bench-sample@2.0, instead of tier 1's local tasks.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 NAME=$1
@@ -18,6 +19,11 @@ IMAGES=${IMAGES:-1}
 ONLY=${ONLY:-}
 ADVISOR=${ADVISOR:-}
 LIMIT=${LIMIT:-}
+DATASET=${DATASET:-}
+source=(-p evals/local)
+if [ -n "$DATASET" ]; then
+  source=(-d "$DATASET")
+fi
 extra=()
 if [ -n "$ADVISOR" ]; then
   extra=(--ae SHERU_ADVISOR_MODEL="$ADVISOR" --ae SHERU_ADVISOR_CONFIRM=0)
@@ -36,7 +42,7 @@ for round in $(seq 1 "$ROUNDS"); do
       fi
     fi
     before=$(uv run evals/spent.py evals/jobs/ablation-"$NAME"-*)
-    uv run --group evals harbor run -p evals/local ${ONLY:+-i "$ONLY"} -n 1 -q \
+    uv run --group evals harbor run "${source[@]}" ${ONLY:+-i "$ONLY"} -n 1 -q \
       -a evals.harbor_agent:SheruAgent -m "local/$MODEL" --ae SHERU_BASE_URL="$URL" \
       --ae SHERU_IMAGE_INPUT="$IMAGES" --ae "$VARIABLE=$value" ${extra[@]+"${extra[@]}"} \
       -o "evals/jobs/ablation-$NAME-$setting" --job-name "round-$round"

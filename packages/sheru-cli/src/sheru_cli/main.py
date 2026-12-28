@@ -73,6 +73,7 @@ HELP = """\
 /setup    change the model or the advisor, and save it for next time
 /subagents  show the task tool; /subagents on or off for this session
 /mcp        show MCP servers; /mcp on or off; /mcp login NAME, /mcp logout NAME
+/todo       show the model's plan; /todo on or off for this session
 /permissions  choose what asks first: guarded or ask
 /quit     exit (or Ctrl+D)
 To attach an image file, drop it on the terminal, or write its full path or @path.
@@ -91,6 +92,7 @@ COMMANDS = {
     "/setup",
     "/subagents",
     "/mcp",
+    "/todo",
     "/quit",
     "/exit",
 }
@@ -135,6 +137,19 @@ def subagents_on(option: bool) -> bool:
         return True
     try:
         return load_file().get("subagents") is True
+    except ConfigError:
+        return False
+
+
+def todo_on(option: bool | None) -> bool:
+    """The `todo` checklist tool: --todo, SHERU_TODO=1, or `todo = true` in the user's
+    config.toml. Off by default until ablation 006 decides; --no-todo and SHERU_TODO=0 win."""
+    if option is not None:
+        return option
+    if os.environ.get("SHERU_TODO") in ("0", "1"):
+        return os.environ["SHERU_TODO"] == "1"
+    try:
+        return load_file().get("todo") is True
     except ConfigError:
         return False
 
@@ -260,6 +275,10 @@ def chat(
         bool | None,
         typer.Option("--mcp/--no-mcp", help="Use the MCP servers in mcp.json (off by default)"),
     ] = None,
+    todo: Annotated[
+        bool | None,
+        typer.Option("--todo/--no-todo", help="Let the model keep a plan with `todo` (off)"),
+    ] = None,
     show_version: Annotated[
         bool, typer.Option("--version", help="Print the version and exit")
     ] = False,
@@ -301,6 +320,7 @@ def chat(
             subagents=subagents_on(subagents),
             mcp=mcp_servers(mcp_on(mcp), trusted),
             mcp_on=mcp_on(mcp),
+            todo=todo_on(todo),
         )
         if print_prompt == "-":  # keeps the prompt out of the process list
             print_prompt = sys.stdin.read()
@@ -353,6 +373,7 @@ class Features:
     subagents: bool = False
     mcp: Mcp | None = None  # the configured servers, kept even while MCP is off
     mcp_on: bool = False
+    todo: bool = False
 
 
 def permissions_mode() -> Mode:
@@ -406,6 +427,41 @@ def advisor_summary(advisor: Advisor | None) -> str:
     price = "local" if not advisor.paid else "cost unknown" if cost is None else f"${cost:.4f}"
     calls = plural(advisor.calls, "call")
     return f" · advisor {calls}, out {advisor.usage.output_tokens:,}, {price}"
+
+
+def todo_command(rest: str, console: Console, agent: CodingAgent) -> None:
+    """/todo shows the plan; /todo on and off add or remove the tool."""
+    from sheru_coding.todo import render
+
+    if rest in ("on", "off"):
+        on = rest == "on"
+        if on == agent.todo.on:
+            console.print(f"The todo tool is already {rest}.")
+            return
+        agent.use_todo(on)
+        console.print(
+            Text(
+                "The todo tool is on for this session: the model can keep a plan for work "
+                "with several steps. `todo = true` in config.toml turns it on for every session."
+                if on
+                else "The todo tool is off for this session.",
+                style="yellow" if on else "",
+            )
+        )
+        console.print(
+            Text(
+                "The tool list changed, so the next request reads the conversation uncached.",
+                style="dim",
+            )
+        )
+        return
+    if rest:
+        console.print("Type /todo, /todo on or /todo off.")
+        return
+    state = "on" if agent.todo.on else "off"
+    console.print(f"The todo tool is {state}." + ("" if agent.todo.on else " /todo on adds it."))
+    if agent.todo.items:
+        console.print(Text(render(agent.todo.items)))
 
 
 def mcp_command(rest: str, runner: asyncio.Runner, console: Console, agent: CodingAgent) -> None:
@@ -623,6 +679,7 @@ def run_once(
         record_child=child_sessions(session),
         mcp=features.mcp,
         mcp_on=features.mcp_on,
+        todo=features.todo,
     )
     connect_direct(runner, agent)
     agent.messages = session.load()
@@ -647,6 +704,12 @@ def run_once(
                 update={"cost_usd": cost if turn_count else None}
             ).model_dump(),
         }
+        if features.todo:  # only then, so the format is unchanged without it
+            result["todo"] = {
+                "updates": agent.todo.updates,
+                "reminders": agent.todo.reminders,
+                "steps": len(agent.todo.items),
+            }
         if children is not None:  # only then, so the format is unchanged without them
             result["subagents"] = {"tasks": children.tasks, "usage": children.usage.model_dump()}
         if agent.advisor is not None:  # only then, so the format is unchanged without one
@@ -730,6 +793,7 @@ def run_chat(
         record_child=child_sessions(session),
         mcp=features.mcp,
         mcp_on=features.mcp_on,
+        todo=features.todo,
     )
     connect_direct(runner, agent)
     agent.messages = session.load()
@@ -805,6 +869,9 @@ def run_chat(
             continue
         if name == "/subagents":
             subagents_command(rest.strip(), console, agent)
+            continue
+        if name == "/todo":
+            todo_command(rest.strip(), console, agent)
             continue
         if name == "/mcp":
             mcp_command(rest.strip(), runner, console, agent)
@@ -1040,6 +1107,7 @@ def tree(text: str, console: Console, session: Recorder, agent: CodingAgent) -> 
     entry, message = prompts[int(words[1]) - 1]
     session.store.branch(session.session_id, entry.parent_id)
     agent.messages = session.load()
+    agent.todo.load(agent.messages)  # the plan of this branch, not of the one left
     console.print(
         Text(
             f"Continuing from before message {words[1]}. Your next message takes its place; "

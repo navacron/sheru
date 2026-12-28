@@ -326,7 +326,7 @@ def decide(
             return check_write(cwd, args["path"])
         case "bash":
             return check_command(cwd, args["command"])
-        case "advisor" | "task":  # a task's steps are checked by the child's own rules
+        case "advisor" | "task" | "todo":  # a task's steps are checked by the child's own rules
             return "allow", ""
         case "mcp":
             decision, reason, _ = mcp_decision(args)

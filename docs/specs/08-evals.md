@@ -94,6 +94,7 @@ Each feature is run on and off with the same tasks and model:
 | Feature | Question |
 |---|---|
 | Subagents | Do they raise success or lower total tokens, including the children's? |
+| `todo` tool | Does a plan the model keeps raise success on long tasks, for a local model? ([006](../../evals/ablations/006-todo.md)) |
 | `mcp` tool or `direct` | At what number of tools does the fixed tool become cheaper? |
 | Notes | Do they help on related tasks run one after another? |
 | Elision before summarizing | Does it save tokens without losing success? |
