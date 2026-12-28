@@ -237,6 +237,8 @@ def decide(cwd: Path, call: ToolCall, readable: tuple[Path, ...] = ()) -> tuple[
             return "allow", "", f"task {args.get('agent', '')}"
         case "mcp":
             return guard.mcp_decision(args)
+        case "todo":  # it only keeps the model's own list
+            return "allow", "", f"todo: {len(args.get('items') or [])} steps"
     return "ask", "it is not a built-in tool", f"{call.name} {args}"
 
 

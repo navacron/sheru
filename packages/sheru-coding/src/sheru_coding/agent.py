@@ -35,6 +35,7 @@ from .prompt import project_instructions, system_prompt
 from .shell import shell_tool
 from .skills import PROJECT_SKILLS, find_skills, notes_section, skills_section, user_skills
 from .subagents import ChildEmit, Kind, Subagents
+from .todo import Todo
 
 
 def core_tools(*, images: bool = False, keep_background: bool = False) -> ToolRegistry:
@@ -68,6 +69,7 @@ class CodingAgent:
         record_child: Callable[[Kind], ChildEmit] | None = None,  # saves each child's session
         mcp: Mcp | None = None,  # MCP servers, through one `mcp` tool (spec 05)
         mcp_on: bool = True,  # False: keep the servers for use_mcp(True), but add nothing yet
+        todo: bool = False,  # a checklist tool for long work (ablation 006); off by default
     ) -> None:
         cwd = cwd.resolve()
         self.messages: list[Message] = []
@@ -114,6 +116,8 @@ class CodingAgent:
         else:
             self.prompt_parts = {"System prompt": system}
         self.keep_background = keep_background
+        self.todo = Todo()  # kept while off, so /todo off and on keeps the plan
+        self.todo.on = todo
         # The task tool. Kept once made, so its usage survives /subagents off and on.
         self.subagents: Subagents | None = None
         self.subagents_on = subagents
@@ -130,7 +134,7 @@ class CodingAgent:
             notify=lambda text: emit(Notice(text=text)),
         )
         # Order matters: permissions first, then the safety cap, then the context budget.
-        hooks: list[Hooks] = [self.permissions, OutputCap(), self.context]
+        hooks: list[Hooks] = [self.permissions, OutputCap(), self.todo, self.context]
         self.config = AgentConfig(
             provider=provider,
             model=model,
@@ -201,6 +205,12 @@ class CodingAgent:
         fixed = self._fixed(self.config.system, tools)
         self.context.use(self.config.provider, self.config.model, fixed)
 
+    def use_todo(self, on: bool) -> None:
+        """/todo on and off: add or remove the `todo` tool. The tool list changes, so the next
+        request starts a new prompt cache."""
+        self.todo.on = on
+        self._rebuild_tools()
+
     def use_subagents(self, on: bool) -> None:
         """/subagents on and off: add or remove the task tool. The tool list changes, so the
         next request starts a new prompt cache, as after /model."""
@@ -216,6 +226,8 @@ class CodingAgent:
         tools = core_tools(images=model.image_input, keep_background=self.keep_background)
         if self.subagents is not None and self.subagents_on:
             tools.add(self.subagents.tool())
+        if self.todo.on:
+            tools.add(self.todo.tool())
         if self.mcp is not None and self.mcp_on:
             tools.add(self.mcp.tool())
             for tool in self.direct:

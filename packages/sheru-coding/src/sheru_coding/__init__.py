@@ -18,12 +18,15 @@ from .prompt import project_instructions, system_prompt
 from .shell import shell_tool
 from .skills import Skill, find_skills, is_trusted, trust
 from .subagents import ReadOnly, Subagents, TaskArgs
+from .todo import Todo, TodoArgs
 
 __all__ = [
     "Advisor",
     "AdvisorChoice",
     "MAX_IMAGE_BYTES",
     "Mcp",
+    "Todo",
+    "TodoArgs",
     "McpError",
     "ServerConfig",
     "load_servers",
