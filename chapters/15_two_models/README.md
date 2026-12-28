@@ -14,7 +14,7 @@ Give the working model one more tool, `advisor`. Calling it sends the conversati
 
 The working model decides when to ask. The prompt suggests three moments: before a hard change, when it is stuck, and before it finishes. The stronger model is paid only for those calls, and each call is a single request with no tool loop.
 
-This is one way to combine two models. Anthropic's [advisor tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool) runs the same pattern inside its API, for Claude models only. Here it runs in the client, so any two models can be paired: a local model with a hosted one, or a small local model with a larger one on the same computer. Other ways to combine models, such as sending each request to a model chosen by its difficulty, come later in the course.
+This is one way to combine two models. Anthropic's [advisor tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool) runs the same pattern inside its API, for Claude models only. Here it runs in the client, so any two models can be paired: a local model with a hosted one, or a small local model with a larger one on the same computer. Another way, not covered here, is to send each request to a model chosen by how hard it looks.
 
 Three rules keep it safe and cheap:
 
@@ -26,7 +26,7 @@ Three rules keep it safe and cheap:
 
 This chapter starts from chapter 14's `agent.py`.
 
-**1. The tool's arguments.** One optional field. The docstring is the tool's description, as in chapter 6:
+**1. The tool's arguments.** One optional field. The docstring is the tool's description, as in chapter 2:
 
 ```python
 class Advice(BaseModel):

@@ -26,7 +26,7 @@ The loop never prints. It reports what happened, and someone else decides what t
 
 **3. Check that it finished.** If the connection drops, the stream may simply end. Without the `finished` check, half a reply would look like a whole one.
 
-**4. The printer is ordinary code.** `make_printer` is the only part that decides how things look. It uses `markup=False` because model output is data: a stray `[/bold]` should be shown, not interpreted.
+**4. The printer is ordinary code.** `make_printer` is the only part that decides how things look. It prints with `rich`, a library for styled terminal output, whose markup looks like `[bold]text[/bold]`. It uses `markup=False` because model output is data: a stray `[/bold]` should be shown, not interpreted.
 
 ## Try it
 

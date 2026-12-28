@@ -1,5 +1,7 @@
 # 1. The loop
 
+> New to language models? [Chapter 0](../00_basics/README.md) explains messages, tokens, the context window and tool calls in a few minutes.
+
 ## Problem
 
 Ask a model "how many Python files are here?" and it can tell you which command to run. It cannot run it. You copy the command into a terminal, paste the output back, and wait for the next command. You are the loop.

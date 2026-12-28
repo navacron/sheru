@@ -186,4 +186,4 @@ Production adds what the exercises suggest. `"exposure": "direct"` declares a se
 
 It also signs in. A remote server that wants an API key gets it in `headers`, written as `${NAME}` so the key stays in your environment, not in the file. One that uses OAuth, such as OpenRouter's, is signed in to with `sheru mcp login NAME`, which opens your browser. The tokens are kept on your machine and refreshed as needed.
 
-Next: ablations, in chapter 18. Every choice from chapter 11 on was a guess about what helps. Turn each one off, run the same tasks, and see.
+Chapter 18, on ablations, is not written yet. Every choice from chapter 11 on was a guess about what helps; it will turn each one off, run the same tasks with chapter 10's bench, and see. Until then, Sheru's own studies are in [`evals/ablations`](../../evals/ablations/README.md).

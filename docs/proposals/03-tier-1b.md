@@ -1,6 +1,6 @@
 # Proposal 03: tier 1b, harder local tasks without spending any
 
-**Status:** proposed on 2026-12-28.
+**Status:** proposed and approved on 2026-12-28. Step 1, the baseline, is running.
 
 ## The problem
 

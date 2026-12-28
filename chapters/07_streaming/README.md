@@ -80,7 +80,7 @@ uv run --project "$REPO" "$REPO/chapters/07_streaming/agent.py"
 ```
 
 1. `Explain recursion in two sentences.` With a model that thinks, such as Qwen 3, its reasoning appears dimmed before the answer. After each answer, a line shows the tokens sent, how many came from the server's cache, and the tokens received.
-2. Ask a second question and compare the counts. The cached part grows, because each request starts with the one before it. The [context budget](../../docs/specs/07-chapters.md#the-path) chapter builds on this.
+2. Ask a second question and compare the counts. The cached part grows, because each request starts with the one before it. [Chapter 11](../11_context_budget/README.md) explains the cache, and how to keep it.
 3. `Read every file here and summarize them.` with two or three files present. Watch for two tool calls from one reply.
 
 ## Token cost

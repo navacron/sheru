@@ -134,7 +134,7 @@ Measured with the `o200k_base` tokenizer:
 | An explore child's first request: prompt and its two tools | 232, plus the task text |
 | A worker child's first request: prompt and four tools | 374, plus the task text |
 
-The parent pays 140 tokens a request for having the tool, whether it is used or not. A task pays the child's fixed prompt once per child request, plus whatever the child reads. In exchange, the parent's conversation grows by the answer only. Whether that trade is worth it depends on how much the child reads, and is measured in Sheru's M6 ablation. Production Sheru keeps the tool off by default until then.
+The parent pays 140 tokens a request for having the tool, whether it is used or not. A task pays the child's fixed prompt once per child request, plus whatever the child reads. In exchange, the parent's conversation grows by the answer only. Whether that trade is worth it depends on how much the child reads. Sheru measured it in [ablation 005](../../evals/ablations/005-subagents.md): on its tasks a local Qwen model called `task` in 1 of 72 attempts, so the tool stays off by default.
 
 On Sheru's own repository, about 24,000 lines of Python, one live run of the production `task` tool with a local Qwen model gave this picture: the explore child made 22 tool calls and used about 112,000 tokens, most of them cached, to find a function and its three callers. The parent used about 3,200 tokens of its own, and its conversation grew by one answer of about 900 tokens.
 
