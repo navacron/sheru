@@ -715,3 +715,21 @@ def test_a_todo_call_is_shown_in_a_line():
     assert (
         describe(todo(("Read it", "done"), ("Fix it", "in_progress"))) == "todo 1 of 2 done: Fix it"
     )
+
+
+def test_a_malformed_todo_call_is_shown_without_breaking_the_chat():
+    from sheru_cli.render import describe
+
+    for items in (1, "steps", None, [1, "x"]):
+        call = ToolCall(id="t", name="todo", arguments={"items": items})
+        assert describe(call).startswith("todo ")
+
+
+def test_going_back_with_tree_drops_the_plan_of_the_branch_left(script, monkeypatch):
+    monkeypatch.delenv("SHERU_TODO", raising=False)
+    script(reply("ok"), reply(todo(("Later work", "in_progress"))), reply("planned"))
+    typed = "first\nsecond\n/todo\n/tree 2\n/todo\n"
+    text = " ".join(CliRunner().invoke(main.chat_app, ["--todo"], input=typed).stdout.split())
+    before, _, after = text.partition("Continuing from before message 2.")
+    assert "[>] Later work" in before  # the plan made in the branch that is left
+    assert after and "Later work" not in after  # gone after going back

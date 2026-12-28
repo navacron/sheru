@@ -109,11 +109,17 @@ class Todo(Hooks):
     def unfinished(self) -> bool:
         return any(item.status != "done" for item in self.items)
 
+    def load(self, messages: list[Message]) -> None:
+        """Take the plan from a conversation's last update, or none: after a resume, or after
+        /tree moves to another branch, whose plan the old one must not leak into."""
+        self.items = restore(messages)
+        self._since = 0
+        self._restored = True
+
     async def before_request(self, messages: list[Message]) -> list[Message]:
         """On the first request of a resumed session, take the plan from its last update."""
         if not self._restored:
-            self._restored = True
-            self.items = restore(messages) or self.items
+            self.load(messages)
         return messages
 
     async def after_tool(self, call: ToolCall, output: ToolOutput) -> ToolOutput:

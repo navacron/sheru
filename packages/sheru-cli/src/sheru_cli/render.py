@@ -44,7 +44,9 @@ def describe(call: ToolCall) -> str:
             prompt = " ".join(str(args.get("prompt", "")).split())
             return f"task {args.get('agent', '')}: {prompt[:100]}"
         case "todo":
-            items = args.get("items") or []
+            items = args.get("items")
+            if not isinstance(items, list):  # shown before the arguments are checked
+                items = []
             done = sum(isinstance(i, dict) and i.get("status") == "done" for i in items)
             current = next(
                 (

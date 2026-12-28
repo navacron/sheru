@@ -1107,6 +1107,7 @@ def tree(text: str, console: Console, session: Recorder, agent: CodingAgent) -> 
     entry, message = prompts[int(words[1]) - 1]
     session.store.branch(session.session_id, entry.parent_id)
     agent.messages = session.load()
+    agent.todo.load(agent.messages)  # the plan of this branch, not of the one left
     console.print(
         Text(
             f"Continuing from before message {words[1]}. Your next message takes its place; "

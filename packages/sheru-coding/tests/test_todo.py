@@ -114,3 +114,16 @@ def test_the_tool_costs_under_150_tokens_a_request():
     spec = Todo().tool().spec
     tokens = len(tiktoken.get_encoding("o200k_base").encode(json.dumps(spec.model_dump())))
     assert tokens < 150, tokens
+
+
+async def test_moving_to_another_branch_takes_that_branchs_plan_or_none():
+    todo = Todo()
+    await send(todo, plan(("Work on the branch you left", "in_progress")))
+    todo.load([])  # an earlier point, before any plan
+    assert todo.items == []
+    bash = ToolCall(id="b", name="bash", arguments={"command": "ls"})
+    for _ in range(10):  # nothing left to remind about
+        assert (await todo.after_tool(bash, ToolOutput(text="ok"))).text == "ok"
+    kept = ToolCall(id="1", name="todo", arguments=plan(("This branch's step", "pending")))
+    todo.load([reply(kept), ToolResultMessage(call_id="1", tool_name="todo", text="Plan")])
+    assert [item.step for item in todo.items] == ["This branch's step"]
