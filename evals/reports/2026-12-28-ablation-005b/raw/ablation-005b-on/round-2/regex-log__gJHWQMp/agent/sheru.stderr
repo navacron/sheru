@@ -1,0 +1,114 @@
+╭───────────────────── Traceback (most recent call last) ──────────────────────╮
+│ /root/.local/share/uv/tools/sheru-cli/lib/python3.12/site-packages/sheru_cli │
+│ /main.py:329 in chat                                                         │
+│                                                                              │
+│    326 │   │   │   print_prompt = sys.stdin.read()                           │
+│    327 │   │   try:                                                          │
+│    328 │   │   │   if print_prompt is not None:                              │
+│ ❱  329 │   │   │   │   code = run_once(                                      │
+│    330 │   │   │   │   │   runner, resolved, print_prompt, json_mode, yolo,  │
+│        max_turns, session, features                                          │
+│    331 │   │   │   │   )                                                     │
+│    332 │   │   │   │   raise typer.Exit(code)                                │
+│                                                                              │
+│ /root/.local/share/uv/tools/sheru-cli/lib/python3.12/site-packages/sheru_cli │
+│ /main.py:687 in run_once                                                     │
+│                                                                              │
+│    684 │   connect_direct(runner, agent)                                     │
+│    685 │   agent.messages = session.load()                                   │
+│    686 │   try:                                                              │
+│ ❱  687 │   │   end = runner.run(agent.prompt(prompt))                        │
+│    688 │   except KeyboardInterrupt:                                         │
+│    689 │   │   end = AgentEnd(reason="cancelled")                            │
+│    690 │   children = agent.subagents                                        │
+│                                                                              │
+│ /root/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12 │
+│ /asyncio/runners.py:118 in run                                               │
+│                                                                              │
+│   115 │   │                                                                  │
+│   116 │   │   self._interrupt_count = 0                                      │
+│   117 │   │   try:                                                           │
+│ ❱ 118 │   │   │   return self._loop.run_until_complete(task)                 │
+│   119 │   │   except exceptions.CancelledError:                              │
+│   120 │   │   │   if self._interrupt_count > 0:                              │
+│   121 │   │   │   │   uncancel = getattr(task, "uncancel", None)             │
+│                                                                              │
+│ /root/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12 │
+│ /asyncio/base_events.py:691 in run_until_complete                            │
+│                                                                              │
+│    688 │   │   if not future.done():                                         │
+│    689 │   │   │   raise RuntimeError('Event loop stopped before Future      │
+│        completed.')                                                          │
+│    690 │   │                                                                 │
+│ ❱  691 │   │   return future.result()                                        │
+│    692 │                                                                     │
+│    693 │   def stop(self):                                                   │
+│    694 │   │   """Stop running the event loop.                               │
+│                                                                              │
+│ /root/.local/share/uv/tools/sheru-cli/lib/python3.12/site-packages/sheru_cod │
+│ ing/agent.py:247 in prompt                                                   │
+│                                                                              │
+│   244 │   async def prompt(self, text: str, images: list[ImageBlock] | None  │
+│       = None) -> AgentEnd:                                                   │
+│   245 │   │   if self.advisor is not None:                                   │
+│   246 │   │   │   self.advisor.new_message()                                 │
+│ ❱ 247 │   │   return await run_agent(self.config, self.messages, text,       │
+│       self._emit, images)                                                    │
+│   248 │                                                                      │
+│   249 │   async def compact(self, focus: str = "") -> bool:                  │
+│   250 │   │   """Summarize the conversation now. False if there was too      │
+│       little to summarize, or the                                            │
+│                                                                              │
+│ /root/.local/share/uv/tools/sheru-cli/lib/python3.12/site-packages/sheru_age │
+│ nt/loop.py:71 in run_agent                                                   │
+│                                                                              │
+│    68 │   await emit(AgentStart())                                           │
+│    69 │   try:                                                               │
+│    70 │   │   await _add(messages, [UserMessage(text=prompt, images=images   │
+│       or [])], emit)                                                         │
+│ ❱  71 │   │   end = await _loop(config, messages, emit)                      │
+│    72 │   except ProviderError as error:                                     │
+│    73 │   │   end = AgentEnd(reason="error", error=str(error))               │
+│    74 │   except asyncio.CancelledError:                                     │
+│                                                                              │
+│ /root/.local/share/uv/tools/sheru-cli/lib/python3.12/site-packages/sheru_age │
+│ nt/loop.py:85 in _loop                                                       │
+│                                                                              │
+│    82 │   for turn in range(1, config.max_turns + 1):                        │
+│    83 │   │   await emit(TurnStart(turn=turn))                               │
+│    84 │   │   for hook in config.hooks:                                      │
+│ ❱  85 │   │   │   await _replace(messages, await                             │
+│       hook.before_request(list(messages)), emit)                             │
+│    86 │   │                                                                  │
+│    87 │   │   reply = await _ask_model(config, messages, emit)               │
+│    88 │   │   await _add(messages, [reply], emit)                            │
+│                                                                              │
+│ /root/.local/share/uv/tools/sheru-cli/lib/python3.12/site-packages/sheru_cod │
+│ ing/context.py:311 in before_request                                         │
+│                                                                              │
+│   308 │   async def before_request(self, messages: list[Message]) ->         │
+│       list[Message]:                                                         │
+│   309 │   │   if estimate(messages, self.fixed) <= self.budget.usable:       │
+│   310 │   │   │   return messages                                            │
+│ ❱ 311 │   │   return await self.shorten(messages, self.budget.recent)        │
+│   312 │                                                                      │
+│   313 │   async def on_overflow(self, messages: list[Message]) ->            │
+│       list[Message] | None:                                                  │
+│   314 │   │   """The provider counted more than we estimated: shorten        │
+│       harder."""                                                             │
+│                                                                              │
+│ /root/.local/share/uv/tools/sheru-cli/lib/python3.12/site-packages/sheru_cod │
+│ ing/context.py:339 in shorten                                                │
+│                                                                              │
+│   336 │   │   │   await self.notify(                                         │
+│   337 │   │   │   │   f"Context: old tool results elided, about {before:,} → │
+│       {after:,} tokens"                                                      │
+│   338 │   │   │   )                                                          │
+│ ❱ 339 │   │   if self.summaries and (force or after >                        │
+│       self.budget.summarize_above):                                          │
+│   340 │   │   │   start = recent_start(result, keep)                         │
+│   341 │   │   │   if start > 0:                                              │
+│   342 │   │   │   │   room = self.budget.usable - self.budget.reserve        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+UnboundLocalError: cannot access local variable 'after' where it is not 
+associated with a value

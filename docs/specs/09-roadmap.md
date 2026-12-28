@@ -85,7 +85,7 @@ Total spend so far: about $5.1 as reported: $5.00 for 2b's counted attempts, plu
 | Skills and notes, with their `--no-*` options | M4 |
 | `/model`, and messages typed while the agent works | M4 |
 | First-run setup, sign-in, `auth.json`, the advisor | M5 |
-| Subagents (`task`, with `explore` and `worker`) and MCP (`mcp`, `sheru mcp list`): built 2026-12-27; subagents are off by default. Chapters 16 and 17 written. A `todo` tool, off until [ablation 006](../../evals/ablations/006-todo.md). Custom agent types, the ablations | M6 |
+| Subagents (`task`, with `explore` and `worker`) and MCP (`mcp`, `sheru mcp list`): built 2026-12-27; subagents are off by default, as [ablation 005](../../evals/ablations/005-subagents.md) decided: Qwen called `task` in 1 of 72 attempts. Chapters 16 and 17 written. A `todo` tool, off as [ablation 006](../../evals/ablations/006-todo.md) decided. Next: 005c (a prompt line for subagents), custom agent types | M6 |
 | Streamed Markdown. Answers stream as plain text for now | When it is needed |
 
 **Choices made while building M2:**
