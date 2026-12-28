@@ -22,6 +22,13 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
 
 ## Status
 
+**M6: done** (2026-12-28): subagents (`task`, with `explore` and `worker`), MCP through one `mcp` tool with OAuth sign-in, and a `todo` tool, each off by default. [Chapter 16](../../chapters/16_subagents/README.md) and [chapter 17](../../chapters/17_mcp/README.md) are written.
+
+- **Exit criterion 1, startup cost is the same with 5 or 100 MCP tools:** `test_the_prompt_and_tools_are_the_same_size_with_5_or_100_tools`. The `mcp` tool is 186 tokens a request whatever the servers hold; declaring 103 tools directly would be 6,280.
+- **Exit criterion 2, defaults follow ablation results:** subagents off ([005](../../evals/ablations/005-subagents.md): called in 1 of 72 attempts), `todo` off ([006](../../evals/ablations/006-todo.md): no gain, and reminders made failing attempts 2 to 3 times longer), the advisor off ([004](../../evals/ablations/004-advisor.md)). MCP is off until a user names servers, as it needs them.
+- **Against Pi on tier 1** ([report](../../evals/reports/2026-12-28-tier1-m6/summary.md)): Sheru 48 of 48, Pi 47 of 48, +2.1 points (+0.0 to +6.2). Tokens per solved attempt were **1.91 times Pi's, over the 1.10 target**, against 0.40 at M4. One attempt explains it: on `helper-bugs`, round 1, Qwen ran 100 bash commands and never used `edit`, for 2.13 million tokens, where its 15 earlier attempts on that task took 8 to 21 turns and at most 285,000. Without that attempt the ratio is 0.72. The run is reported as measured; the target is a mean, and a single long attempt can move it this far. [Proposal 03](../proposals/03-tier-1b.md) takes this up with a noise check.
+- **A bug found by an eval:** `ContextManager.shorten` crashed when a long conversation had nothing to elide (005b); fixed in #9.
+
 **M4: done** (2026-12-26). On `main` since 2026-12-26: the context manager (result caps, elision, summaries; `SHERU_SUMMARIES=0` turns summaries off), sessions (`-c`, `-r ID`, `sheru sessions`, `/tree`), skills with folder trust (`--no-skills`), and notes, off by default (`--notes`). Also `/compact`, `/context`, `/model`, messages typed while the agent works, and a project `.sheru/config.toml` under folder trust. Done since: chapters 11-14; `field-reports`, a task larger than the window, and a killed-session mode, `run_resume.sh`. Measured on 2026-12-26 at `1ef92ce`, on tier 1's 15 tasks × 3 rounds with qwen-local:
 
 - **Against Pi** ([report](../../evals/reports/2026-12-26-tier1-m4/summary.md)): Sheru solved 45 of 45 and Pi 43 of 45, +4.4 points (95% interval +0.0 to +13.3), at 0.40 times Pi's tokens per solved attempt. Pi's two failures were on `field-reports`, where its summary of a full window hit the output limit.
