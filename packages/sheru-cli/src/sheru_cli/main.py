@@ -143,7 +143,7 @@ def subagents_on(option: bool) -> bool:
 
 def todo_on(option: bool | None) -> bool:
     """The `todo` checklist tool: --todo, SHERU_TODO=1, or `todo = true` in the user's
-    config.toml. Off by default until ablation 006 decides; --no-todo and SHERU_TODO=0 win."""
+    config.toml. Off by default, as ablation 006 decided; --no-todo and SHERU_TODO=0 win."""
     if option is not None:
         return option
     if os.environ.get("SHERU_TODO") in ("0", "1"):
