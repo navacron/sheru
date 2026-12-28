@@ -1,6 +1,6 @@
 # 005. Subagents: the `task` tool
 
-**Status:** planned, not run. **Date:** written 2026-12-27, before any run.
+**Status:** run, decided. **Date:** written 2026-12-27, before any run; run 2026-12-28.
 
 ## Question
 
@@ -41,8 +41,27 @@ Decided before the runs:
 
 ## Results
 
-Not run yet.
+Both parts ran Sheru `e37f8f8` (main's `a093fb1` and this file) on `qwen-local`, off and on interleaved by round. 005b's report says `e37f8f8-dirty` only because 005a's report folder was in the working tree. 005b ran because 006b found `qwen-local` solving 46% of those attempts with no help.
+
+| | 005a on | 005a off | 005b on | 005b off |
+|---|---|---|---|---|
+| Tasks × attempts | 16 × 3 | 16 × 3 | 8 × 3 | 8 × 3 |
+| Success | 100.0% | 100.0% | 50.0% | 41.7% |
+| Difference (95% interval) | +0.0 (+0.0 to +0.0) | | +8.3 (+0.0 to +20.8) | |
+| Tokens per solved attempt | 24,236 | 29,976 | 459,715 | 1,041,753 |
+| Ratio | 0.81× | | 0.44× | |
+| Attempts that called `task` | 1 of 48 | | 0 of 24 | |
+
+Reports: [005a](../reports/2026-12-28-ablation-005a/summary.md), [005b](../reports/2026-12-28-ablation-005b/summary.md). As in 006b, `qemu-startup` and `qemu-alpine-ssh` are left out: Harbor's `apt-get install` got 404s from deb.debian.org in all 12 of their attempts, before Sheru started.
 
 ## What changed in the transcripts
 
+- **The model almost never used the tool.** One `task` call in 72 attempts: an `explore` child in one `failing-test` attempt, 14,336 tokens, solved. No `worker` was ever started, and no task was started on any Terminal-Bench task, the long ones where a fresh context could have helped.
+- **So every difference above is noise.** In 005b both settings behaved the same except for the 183 tokens of the tool's definition, yet success differed by +8.3 points (`chess-best-move` 1 of 3 against 0 of 3, `configure-git-webserver` 2 of 3 against 1 of 3) and tokens per solved attempt by 0.44 times. This is the best measure yet of how much these 8 tasks at 3 rounds move by chance: a token ratio of 2 either way, and 8 points, can come from nothing. 005a's 0.81× is the same.
+- **One crash was a Sheru bug, not the tool's:** one `regex-log` attempt with the tool on ended with `UnboundLocalError` in `ContextManager.shorten`. When the conversation was over its limit but no old tool result could be elided, a variable was used before it was set. `regex-log` failed every other attempt in both settings, so the result is unchanged. Fixed separately.
+
 ## Decision
+
+**Off by default.** The rule's floor decides it: the model called `task` in 1.4% of attempts, under 10%, and an unused tool cannot help. The success and token differences do not count for it, since the tool was not used where they arose.
+
+The next step, as the rule says, is 005c: one prompt line saying when a task is worth it (for example, reading many files to answer one question), measured with this same rule and written up here before it runs.

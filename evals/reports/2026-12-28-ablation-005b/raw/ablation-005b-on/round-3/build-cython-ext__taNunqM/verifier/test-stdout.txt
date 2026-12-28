@@ -1,0 +1,111 @@
+Hit:1 http://deb.debian.org/debian bookworm InRelease
+Hit:2 http://deb.debian.org/debian bookworm-updates InRelease
+Hit:3 http://deb.debian.org/debian-security bookworm-security InRelease
+Reading package lists...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+curl is already the newest version (7.88.1-10+deb12u15).
+0 upgraded, 0 newly installed, 0 to remove and 91 not upgraded.
+downloading uv 0.7.13 x86_64-unknown-linux-gnu
+no checksums to verify
+installing to /root/.local/bin
+  uv
+  uvx
+everything's installed!
+Using Python 3.13.7 environment at: /usr/local
+Resolved 5 packages in 298ms
+Prepared 1 package in 90ms
+Uninstalled 1 package in 10ms
+Installed 1 package in 26ms
+ - pytest==9.2.0
+ + pytest==8.4.1
+============================= test session starts ==============================
+platform linux -- Python 3.13.7, pytest-8.4.1, pluggy-1.7.0
+rootdir: /tests
+collected 11 items
+
+../tests/test_outputs.py ..........F                                     [100%]
+
+=================================== FAILURES ===================================
+________________________ test_pyknotid_repository_tests ________________________
+
+    def test_pyknotid_repository_tests():
+        """Download and run the original pyknotid test suite."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            git_cmd = [
+                "git",
+                "clone",
+                "--depth",
+                "1",
+                "--branch",
+                "0.5.3",
+                "https://github.com/SPOCKnots/pyknotid.git",
+                temp_dir,
+            ]
+            result = subprocess.run(git_cmd, capture_output=True, text=True)
+            tests_dir = os.path.join(temp_dir, "tests")
+    
+            # Run pytest excluding the problematic test files
+            pytest_cmd = [
+                "python",
+                "-m",
+                "pytest",
+                tests_dir,
+                "--ignore",
+                os.path.join(tests_dir, "test_random_curves.py"),
+                "--ignore",
+                os.path.join(tests_dir, "test_catalogue.py"),
+                "-v",
+            ]
+    
+            original_cwd = os.getcwd()
+            try:
+                os.chdir("/app/pyknotid")
+                result = subprocess.run(pytest_cmd, capture_output=True, text=True)
+>               assert result.returncode == 0, (
+                    f"Repository tests failed with return code {result.returncode}"
+                )
+E               AssertionError: Repository tests failed with return code 1
+E               assert 1 == 0
+E                +  where 1 = CompletedProcess(args=['python', '-m', 'pytest', '/tmp/tmp1y1qrxeb/tests', '--ignore', '/tmp/tmp1y1qrxeb/tests/test_ra...stdout='', stderr='/root/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/bin/python: No module named pytest\n').returncode
+
+/tests/test_outputs.py:173: AssertionError
+==================================== PASSES ====================================
+_______________________________ test_ccomplexity _______________________________
+----------------------------- Captured stdout call -----------------------------
+cython i1 0 0
+______________________ test_cinvariants_python_vs_cython _______________________
+----------------------------- Captured stdout call -----------------------------
+Finding crossings
+i = 0 / 47
+3.0 crossings found
+
+Currently comparing index 0
+______________________________ test_example_usage ______________________________
+----------------------------- Captured stdout call -----------------------------
+Finding crossings
+i = 0 / 97
+7.0 crossings found
+
+Simplifying: initially 14 crossings
+-> 10 crossings after 1 runs-> 10 crossings after 2 runs
+Finding crossings
+i = 0 / 97
+4.0 crossings found
+
+Simplifying: initially 8 crossings
+-> 8 crossings after 1 runs
+=========================== short test summary info ============================
+PASSED ../tests/test_outputs.py::test_numpy_version
+PASSED ../tests/test_outputs.py::test_repo_cloned
+PASSED ../tests/test_outputs.py::test_pyknotid_core_import
+PASSED ../tests/test_outputs.py::test_chelpers_cython_extension
+PASSED ../tests/test_outputs.py::test_ccomplexity_cython_extension
+PASSED ../tests/test_outputs.py::test_cinvariants_cython_extension
+PASSED ../tests/test_outputs.py::test_chelpers
+PASSED ../tests/test_outputs.py::test_ccomplexity
+PASSED ../tests/test_outputs.py::test_cinvariants_python_vs_cython
+PASSED ../tests/test_outputs.py::test_example_usage
+FAILED ../tests/test_outputs.py::test_pyknotid_repository_tests - AssertionEr...
+========================= 1 failed, 10 passed in 1.41s =========================

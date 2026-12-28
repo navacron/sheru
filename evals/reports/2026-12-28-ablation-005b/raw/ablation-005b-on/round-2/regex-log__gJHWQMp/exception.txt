@@ -1,0 +1,28 @@
+Traceback (most recent call last):
+  File "/Users/sheru/sheru-workspace/Code/sheru-eval-005/.venv/lib/python3.14/site-packages/harbor/trial/single_step.py", line 77, in _run_agent
+    await self._run_agent_phase(
+    ...<5 lines>...
+    )
+  File "/Users/sheru/sheru-workspace/Code/sheru-eval-005/.venv/lib/python3.14/site-packages/harbor/trial/trial.py", line 808, in _run_agent_phase
+    await wait_for_real_time(
+    ...<6 lines>...
+    )
+  File "/Users/sheru/sheru-workspace/Code/sheru-eval-005/.venv/lib/python3.14/site-packages/harbor/trial/deadline.py", line 56, in wait_for_real_time
+    result = await aw
+             ^^^^^^^^
+  File "/Users/sheru/sheru-workspace/Code/sheru-eval-005/evals/harbor_agent.py", line 105, in run
+    await self.exec_as_agent(
+    ...<19 lines>...
+    )
+  File "/Users/sheru/sheru-workspace/Code/sheru-eval-005/.venv/lib/python3.14/site-packages/harbor/agents/installed/base.py", line 1126, in exec_as_agent
+    return await self._exec(
+           ^^^^^^^^^^^^^^^^^
+        environment, command, env=env, cwd=cwd, timeout_sec=timeout_sec
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/Users/sheru/sheru-workspace/Code/sheru-eval-005/.venv/lib/python3.14/site-packages/harbor/agents/installed/base.py", line 1093, in _exec
+    raise self._classify_exec_error(command, result)
+harbor.agents.installed.base.NonZeroAgentExitCodeError: Command failed (exit 1): export PATH="$HOME/.local/bin:$PATH"; N="${SHERU_INTERRUPT_AFTER:-0}"; printf "%s" "$SHERU_TASK_0896F8E19A0F464DA9511B199B6209ED" | sheru --json --yolo --model local/qwen-local -p - > /logs/agent/sheru.jsonl 2> /logs/agent/sheru.stderr & pid=$!; while [ "$N" -gt 0 ] && kill -0 $pid 2>/dev/null; do if [ "$(grep -c '"type":"tool_end"' /logs/agent/sheru.jsonl)" -ge "$N" ]; then kill -9 $pid; touch /logs/agent/interrupted; break; fi; sleep 0.2; done; wait $pid; code=$?; if [ -f /logs/agent/interrupted ]; then printf '%s' 'Sheru was stopped in the middle of this task and has been restarted. Continue the task from where you left off.' | sheru --json --yolo --model local/qwen-local -c -p - >> /logs/agent/sheru.jsonl 2>> /logs/agent/sheru.stderr; code=$?; fi; echo $code > /logs/agent/exit_code; [ "$code" != 1 ]
+stdout: None
+stderr: None
