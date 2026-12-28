@@ -83,3 +83,30 @@ def test_the_ledger_lists_each_report(tmp_path):
     text = ledger.ledger(tmp_path)
     assert "[tier1](reports/2026-12-25-tier1/summary.md) | feature on" in text
     assert "| 75.0% | 25.0% | +50.0 (" in text
+
+
+def test_a_timed_out_attempt_counts_the_tokens_it_used(tmp_path):
+    """Harbor writes no agent_result when it stops an attempt at its time limit, but Sheru's
+    log has each finished request's usage (Codex review of PR 7)."""
+    trial = tmp_path / "round-1" / "chess__abc"
+    (trial / "agent").mkdir(parents=True)
+    (trial / "result.json").write_text(
+        json.dumps(
+            {
+                "task_name": "chess",
+                "agent_info": {"name": "sheru", "version": "v"},
+                "agent_result": {"n_input_tokens": None, "metadata": None},  # as Harbor writes
+                "verifier_result": None,
+                "exception_info": {"exception_type": "AgentTimeoutError"},
+            }
+        )
+    )
+    usage = {"input_tokens": 10, "cache_read_tokens": 100, "cache_write_tokens": 5}
+    lines = [{"type": "turn_end", "usage": usage | {"output_tokens": 7}}] * 2
+    lines.insert(1, {"type": "model_delta", "text": "x"})
+    (trial / "agent" / "sheru.jsonl").write_text(
+        "\n".join(json.dumps(line) for line in lines) + "\nnot json\n"
+    )
+    attempt = report.load(tmp_path).attempts[0]
+    assert (attempt.input_tokens, attempt.cached_tokens, attempt.output_tokens) == (230, 200, 14)
+    assert attempt.turns == 2 and attempt.reward == 0.0

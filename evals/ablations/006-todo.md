@@ -1,6 +1,6 @@
 # 006. A todo tool: a plan the model keeps
 
-**Status:** planned, not run. **Date:** written 2026-12-27, before any run.
+**Status:** run, decided. **Date:** written 2026-12-27, before any run; run 2026-12-27 to 28.
 
 ## Question
 
@@ -48,8 +48,33 @@ Decided before the runs:
 
 ## Results
 
-Not run yet.
+Both parts ran Sheru `a093fb1` on `qwen-local`, off and on interleaved by round. 006b's report says `a093fb1-dirty` only because 006a's report folder was in the working tree; no code changed between the parts.
+
+| | 006a on | 006a off | 006b on | 006b off |
+|---|---|---|---|---|
+| Tasks × attempts | 16 × 3 | 16 × 3 | 8 × 3 | 8 × 3 |
+| Success | 100.0% | 100.0% | 54.2% | 45.8% |
+| Difference (95% interval) | +0.0 (+0.0 to +0.0) | | +8.3 (-8.3 to +29.2) | |
+| Tokens per solved attempt | 53,073 | 36,116 | 944,498 | 418,057 |
+| Ratio | 1.47× | | 2.26× | |
+| Mean turns | 7.6 | 7.0 | 34.5 | 23.9 |
+| Attempts that called `todo` | 2 of 48 | | 7 of 24 | |
+| Updates / reminders | 4 / 9 | | 20 / 96 | |
+
+Reports: [006a](../reports/2026-12-27-ablation-006a/summary.md), [006b](../reports/2026-12-28-ablation-006b/summary.md).
+
+- **006b's tasks:** the dataset has 10 tasks. `qemu-startup` and `qemu-alpine-ssh` failed in all 12 of their attempts, with the tool on and off, because Harbor's `apt-get install` got 404s from deb.debian.org before Sheru started; 2a left them out for the same reason. They are excluded, which leaves the study's 8 tasks. With them in, the difference is +6.7 (-6.7 to +23.3). Tokens include the 4 attempts at `chess-best-move` that hit Harbor's time limit (1 on, 3 off): Harbor records no usage for those, so the report adds up each finished request from Sheru's own log.
+- **Usage:** 9 of 72 attempts called `todo` (12.5%), above the rule's 10% floor. In 006a, only `helper-bugs`, 2 of 3 attempts. In 006b, every attempt at `build-cython-ext` and `configure-git-webserver`, and one at `polyglot-c-py`.
 
 ## What changed in the transcripts
 
+- **Three tasks changed result, and two of the changes had nothing to do with the tool.** `chess-best-move` went from 0 of 3 to 2 of 3, and `regex-log` from 1 of 3 to 0 of 3, in attempts that never called `todo`: the only difference there was 123 tokens of definition, so these are run-to-run noise (off timed out 3 times on chess, on once). The one change in attempts that used it: `configure-git-webserver`, 1 of 3 to 2 of 3.
+- **Qwen planned at the start and then left the plan alone.** In all 9 attempts the first `todo` call came within the first 4 tool calls. After that it updated rarely, often only at the very end, to mark every step done: `build-cython-ext` marked 6 of 6 done in all three attempts and failed all three.
+- **The reminders were mostly ignored, and kept failing attempts going.** Across 006b there were 96 reminders and 13 updates after the first plan. On the failing tasks, attempts with the tool ran 2 to 3 times as long: `build-cython-ext` made 160, 130 and 77 tool calls against 63, 57 and 49 without it, and one `polyglot-c-py` attempt made 202 calls with 33 reminders and no update after call 9. That, not the 123 tokens, is where 006b's token rise came from.
+- **006a's token rise was noise.** 979,000 of the extra tokens came from `field-reports`, where `todo` was never called; a run-to-run swing, like the 18% seen in 003 with nothing changed.
+
 ## Decision
+
+**Off by default.** Neither condition for turning it on was met. 006b's interval goes down to -8.3 points, and tokens per solved attempt rose 2.26 times there (1.47 times in 006a, though that was noise). The tool was used in 12.5% of attempts, so the "rarely used" step (006c, a prompt line) does not apply.
+
+The tool stays, off, for anyone who wants it with `--todo`. A follow-up worth measuring before trying again: a reminder that stops after one or two unanswered repeats, since repeating an unchanged plan into long failing attempts was the main cost.
