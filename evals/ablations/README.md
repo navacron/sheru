@@ -45,4 +45,4 @@ Every number in a study comes from a report folder in [`../reports`](../reports)
 | [003](003-summaries.md) | Summaries when the context is full; 003b repeats it on `helper-bugs` | 003 and 003b run | Inconclusive twice: no conversation filled the window, so both settings ran the same code. Tokens differed by 18% with nothing changed, a measure of noise. Elision alone was enough every time it ran (in 004a); summaries stay on, unmeasured |
 | [004](004-advisor.md) | An advisor for the working model | 004a run (Haiku advisor), M5 | No room to help: Qwen solved 48 of 48 either way. Called in 4 of 48 attempts, $0.005 in all. Off by default; measure again on tasks Qwen fails |
 | [005](005-subagents.md) | Subagents: the `task` tool | Planned | Off by default until it runs |
-| [006](006-todo.md) | A `todo` tool: a plan the model keeps | Planned | Off by default until it runs |
+| [006](006-todo.md) | A `todo` tool: a plan the model keeps | 006a and 006b run | Off by default. Tier 1: no change, used in 2 of 48. Terminal-Bench: +8.3 points (-8.3 to +29.2), 2.26× tokens; reminders kept failing attempts going 2–3× longer |
