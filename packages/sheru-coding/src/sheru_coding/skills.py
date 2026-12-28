@@ -17,6 +17,7 @@ from pathlib import Path
 USER_SKILLS = Path("~/.config/sheru/skills")
 PROJECT_SKILLS = Path(".sheru/skills")
 PROJECT_CONFIG = Path(".sheru/config.toml")
+PROJECT_MCP = Path(".sheru/mcp.json")  # servers: commands that would run on your machine
 NOTES = Path(".sheru/notes.md")
 TRUST_FILE = Path("~/.config/sheru/trusted.json")
 LINE_LIMIT = 200  # characters per skill in the prompt
@@ -97,8 +98,9 @@ def fingerprint(cwd: Path) -> str | None:
     """A hash of what trust covers, the project's skills and settings, or None if it has
     neither."""
     files = sorted(p for p in (cwd / PROJECT_SKILLS).rglob("*") if p.is_file())
-    if (cwd / PROJECT_CONFIG).is_file():
-        files.append(cwd / PROJECT_CONFIG)
+    for extra in (PROJECT_CONFIG, PROJECT_MCP):
+        if (cwd / extra).is_file():
+            files.append(cwd / extra)
     if not files:
         return None
     digest = hashlib.sha256()

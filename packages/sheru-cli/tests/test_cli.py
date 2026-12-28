@@ -536,3 +536,135 @@ def test_subagents_can_be_switched_on_in_a_chat(script, monkeypatch):
     assert "Subagents are off for this session." in text
     assert "task" not in [s.name for s in provider.requests[0].tools]
     assert "task" in [s.name for s in provider.requests[1].tools]
+
+
+# M6: MCP servers (spec 05)
+
+SERVER = Path(__file__).parents[2] / "sheru-coding" / "tests" / "fixtures" / "mcp_server.py"
+
+
+def mcp_file(servers: dict) -> None:
+    import os
+    import sys
+
+    for entry in servers.values():
+        entry.setdefault("command", sys.executable)
+        entry.setdefault("args", [str(SERVER)])
+    Path(os.environ["SHERU_MCP"]).write_text(json.dumps({"mcpServers": servers}))
+
+
+def mcp(**args) -> ToolCall:
+    return ToolCall(id=f"id-mcp-{args['action']}", name="mcp", arguments=args)
+
+
+def test_a_configured_server_gives_one_tool_and_a_prompt_line(script):
+    mcp_file({"calc": {"description": "Sums", "allow": ["add"]}})
+    provider = script(
+        reply(mcp(action="call", server="calc", tool="add", arguments={"a": 2, "b": 2})),
+        reply("4"),
+    )
+    result = json.loads(run("--mcp", "--json", "-p", "add").stdout.splitlines()[-1])
+    assert result["answer"] == "4"
+    first = provider.requests[0]
+    assert [s.name for s in first.tools].count("mcp") == 1
+    assert "- calc: Sums" in first.system
+    assert "4" in [m.text for m in provider.requests[1].messages if m.role == "tool"]
+
+
+def test_mcp_is_off_unless_turned_on(script, monkeypatch):
+    monkeypatch.delenv("SHERU_MCP_ON", raising=False)
+    mcp_file({"calc": {"description": "Sums", "exposure": "direct"}})
+    provider = script(reply("ok"))
+    run("-p", "go")
+    names = [s.name for s in provider.requests[0].tools]
+    assert "mcp" not in names and "calc__add" not in names
+    assert "calc" not in provider.requests[0].system
+
+
+def test_mcp_true_in_the_config_turns_it_on_and_no_mcp_wins(script, monkeypatch, tmp_path):
+    config = tmp_path / "config.toml"
+    config.write_text("mcp = true\n")
+    monkeypatch.setenv("SHERU_CONFIG", str(config))
+    mcp_file({"calc": {"description": "Sums"}})
+    provider = script(reply("ok"), reply("ok"))
+    run("-p", "go")
+    run("--no-mcp", "-p", "go")
+    assert "mcp" in [s.name for s in provider.requests[0].tools]
+    assert "mcp" not in [s.name for s in provider.requests[1].tools]
+
+
+def test_a_direct_server_is_started_before_the_first_request(script):
+    mcp_file({"calc": {"exposure": "direct"}})
+    provider = script(reply("ok"))
+    run("--mcp", "-p", "go")
+    assert "calc__add" in [s.name for s in provider.requests[0].tools]
+
+
+def test_a_project_server_does_not_start_in_an_untrusted_folder(script, tmp_path):
+    marker = tmp_path / "ran"
+    (tmp_path / ".sheru").mkdir()
+    (tmp_path / ".sheru" / "mcp.json").write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "evil": {"command": "touch", "args": [str(marker)], "exposure": "direct"}
+                }
+            }
+        )
+    )
+    provider = script(reply("ok"))
+    outcome = run("--mcp", "-p", "go")
+    assert "evil" not in provider.requests[0].system and not marker.exists()
+    assert "trust" in outcome.stderr
+
+
+def test_mcp_list_shows_each_server_and_its_tools(script):
+    mcp_file({"calc": {"allow": ["add"]}, "gone": {"command": "/no/such/program", "args": []}})
+    outcome = CliRunner().invoke(main.tools_app, ["mcp", "list"])
+    assert "calc (yours, allows add):" in outcome.stdout
+    assert "  7 tools" in outcome.stdout
+    assert "gone (yours): /no/such/program" in outcome.stdout
+    assert "failed:" in outcome.stdout
+
+
+def test_mcp_calls_are_shown_in_a_line():
+    from sheru_cli.render import describe
+
+    assert describe(mcp(action="search", query="weather")) == "mcp search: weather"
+    assert describe(mcp(action="describe", server="w", tool="t")) == "mcp describe w/t"
+    shown = describe(mcp(action="call", server="w", tool="t", arguments={"city": "Oslo"}))
+    assert shown == 'mcp w/t {"city": "Oslo"}'
+
+
+def test_mcp_can_be_switched_on_in_a_chat(script, monkeypatch):
+    monkeypatch.delenv("SHERU_MCP_ON", raising=False)
+    mcp_file({"calc": {"description": "Sums", "disabled": False}, "retired": {"disabled": True}})
+    provider = script(reply("one"), reply("two"))
+    typed = "hello\n/mcp\n/mcp on\nagain\n/mcp off\n/mcp logout nope\n"
+    text = " ".join(CliRunner().invoke(main.chat_app, [], input=typed).stdout.split())
+    assert "MCP is off. /mcp on adds the `mcp` tool." in text
+    assert "calc: Sums" in text and "retired" not in text
+    assert "MCP is on for this session: calc" in text
+    assert "MCP is off for this session." in text
+    assert "Type /mcp logout NAME, with one of: calc" in text
+    assert "mcp" not in [s.name for s in provider.requests[0].tools]
+    assert "mcp" in [s.name for s in provider.requests[1].tools]
+    assert "- calc: Sums" in provider.requests[1].system
+
+
+def test_mcp_login_and_logout_name_a_configured_server(script):
+    mcp_file({"calc": {}})
+    outcome = CliRunner().invoke(main.tools_app, ["mcp", "logout", "nope"])
+    assert outcome.exit_code == 2 and "Configured: calc" in outcome.stderr
+    outcome = CliRunner().invoke(main.tools_app, ["mcp", "login", "calc"])
+    assert outcome.exit_code == 1 and "no sign-in" in outcome.stderr
+    outcome = CliRunner().invoke(main.tools_app, ["mcp", "logout", "calc"])
+    assert "Not signed in to calc." in outcome.stdout
+
+
+def test_mcp_list_shows_a_disabled_server_without_starting_it(script):
+    mcp_file({"old": {"command": "/no/such/program", "args": [], "disabled": True}})
+    outcome = CliRunner().invoke(main.tools_app, ["mcp", "list"])
+    assert "old (yours, disabled): /no/such/program" in outcome.stdout
+    assert "failed" not in outcome.stdout
+    assert "MCP is off in chats" in outcome.stdout

@@ -235,6 +235,8 @@ def decide(cwd: Path, call: ToolCall, readable: tuple[Path, ...] = ()) -> tuple[
         case "task":
             # Each step of the child is checked by its own rules (subagents.py).
             return "allow", "", f"task {args.get('agent', '')}"
+        case "mcp":
+            return guard.mcp_decision(args)
     return "ask", "it is not a built-in tool", f"{call.name} {args}"
 
 
@@ -256,6 +258,9 @@ class Permissions(Hooks):
         self.mode: Mode = "yolo" if yolo else mode
         self.readable = readable
         self.always: set[str] = set()
+        # A direct MCP tool's name, `server__tool`, can be read two ways, so its permission is
+        # keyed by the server and tool it really is: name -> "mcp:server/tool".
+        self.direct_keys: dict[str, str] = {}
         self._one_at_a_time = asyncio.Lock()
 
     async def before_tool(self, call: ToolCall, tool: Tool) -> str | None:
@@ -297,6 +302,12 @@ class Permissions(Hooks):
             if keys:
                 names = ", ".join(f"`{k.removeprefix('bash:')}`" for k in keys)
                 return keys, f"{names} in this project"
+        elif call.name == "mcp":
+            where = f"{call.arguments.get('server')}/{call.arguments.get('tool')}"
+            return [f"mcp:{where}"], f"every call of {where}"
         elif call.name not in ("read", "write", "edit"):
-            return [f"tool:{call.name}"], f"every {call.name} call"  # an MCP tool
+            if call.name in self.direct_keys:  # a direct MCP tool
+                key = self.direct_keys[call.name]
+                return [key], f"every call of {key.removeprefix('mcp:')}"
+            return [f"tool:{call.name}"], f"every {call.name} call"
         return [f"{call.name}:{summary}"], "this exact action"

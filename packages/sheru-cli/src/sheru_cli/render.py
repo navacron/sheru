@@ -1,5 +1,6 @@
 """Turn agent events into terminal output. No agent logic lives here."""
 
+import json
 import re
 import sys
 from collections.abc import Callable
@@ -42,6 +43,16 @@ def describe(call: ToolCall) -> str:
         case "task":
             prompt = " ".join(str(args.get("prompt", "")).split())
             return f"task {args.get('agent', '')}: {prompt[:100]}"
+        case "mcp":
+            match args.get("action"):
+                case "search":
+                    where = f" in {args['server']}" if args.get("server") else ""
+                    return f"mcp search{where}: {args.get('query', '')}"
+                case "describe":
+                    return f"mcp describe {args.get('server', '')}/{args.get('tool', '')}"
+            shown = json.dumps(args.get("arguments") or {})
+            shown = shown if len(shown) <= 100 else shown[:97] + "..."
+            return f"mcp {args.get('server', '')}/{args.get('tool', '')} {shown}"
     return f"{call.name} {args}"
 
 

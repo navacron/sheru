@@ -10,6 +10,7 @@ Like the strict mode, this is a guardrail, not a sandbox: `python script.py` can
 the script says. It catches what a model does by mistake, not what a hostile one hides.
 """
 
+import json
 import shlex
 from pathlib import Path
 
@@ -300,6 +301,17 @@ def _git(cwd: Path, rest: list[str]) -> str:
     return ""
 
 
+def mcp_decision(args: dict) -> tuple[str, str, str]:
+    """Finding and describing tools only reads the server's list. Calling one may change
+    anything, whatever the server says about it, so it asks unless the user allowed it."""
+    where = f"{args.get('server') or ''}/{args.get('tool') or ''}"
+    if args.get("action") != "call":
+        return "allow", "", f"mcp {args.get('action')} {args.get('query') or where}"
+    shown = json.dumps(args.get("arguments") or {})[:200]
+    reason = f"it runs {args.get('tool')} on the {args.get('server')} MCP server"
+    return "ask", reason, f"mcp {where} {shown}"
+
+
 def decide(
     cwd: Path, call_name: str, args: dict, readable: tuple[Path, ...] = ()
 ) -> tuple[str, str]:
@@ -316,6 +328,9 @@ def decide(
             return check_command(cwd, args["command"])
         case "advisor" | "task":  # a task's steps are checked by the child's own rules
             return "allow", ""
+        case "mcp":
+            decision, reason, _ = mcp_decision(args)
+            return decision, reason
     return "ask", "it is not a built-in tool"
 
 

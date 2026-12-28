@@ -9,6 +9,7 @@ ONLY_IN = {
     "anthropic": "sheru_ai",
     "openai": "sheru_ai",
     "mcp": "sheru_coding",
+    "mcp_types": "sheru_coding",
     "typer": "sheru_cli",
     "rich": "sheru_cli",
 }

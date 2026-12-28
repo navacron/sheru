@@ -27,7 +27,7 @@
 
 Sheru has two halves:
 
-- **Chapters:** short, runnable lessons. Each adds one idea to an agent, starting from a loop with a single tool, until you could have written Sheru yourself. Sixteen of eighteen are written, including one on measuring an agent.
+- **Chapters:** short, runnable lessons. Each adds one idea to an agent, starting from a loop with a single tool, until you could have written Sheru yourself. Seventeen of eighteen are written, including one on measuring an agent.
 - **Packages:** the full agent, in four layers. It works with local models as well as hosted ones, asks before risky actions, and keeps its fixed prompt and tool definitions to about 510 tokens.
 
 Sheru is first a teaching project, then a useful tool. "Useful" has a measured meaning here: with the same model and tasks, it should solve about as many tasks as [Pi](https://github.com/earendil-works/pi), a mature coding agent, using no more tokens.
@@ -105,9 +105,10 @@ Setup finds local servers by itself, and keeps keys in `~/.config/sheru/auth.jso
 | **Long work** | Results capped to the window, old results elided, then summarized; sessions resumed with `-c`, branched with `/tree`; skills and notes |
 | **Setup and keys** | The first chat asks for a model: a local server, OpenRouter (with browser sign-in), Anthropic or OpenAI. `/setup` in a chat changes the model or only the advisor. `sheru auth` manages keys |
 | **Subagents** | With `--subagents` or `/subagents on`, the model can hand a task to a fresh agent: `explore` only reads, so a search of thirty files comes back as one paragraph; `worker` makes a self-contained change. Off by default until measured |
+| **MCP servers** | With `--mcp` or `/mcp on`, servers in `~/.config/sheru/mcp.json`, over stdio or HTTP, reached through one `mcp` tool: the model searches, reads a tool's arguments, then calls it. A 100-tool server costs no more per request than a 5-tool one. Calls ask first unless you `allow` the tool. API keys go in headers; `sheru mcp login NAME` signs in with OAuth. Images and other files a tool returns are saved in `.sheru/mcp-output/`. Off by default, to keep local models' prompts short |
 | **An advisor** | A stronger model the working model may ask for advice, such as a local Qwen advised by Claude. `--advisor provider/name`, or `[advisor]` in the config |
 
-**Coming next:** measuring the advisor (milestone 5), then subagents and MCP (milestone 6). See the [roadmap](docs/specs/09-roadmap.md#status).
+**Coming next:** measuring the advisor, subagents and MCP with ablations (milestones 5 and 6). See the [roadmap](docs/specs/09-roadmap.md#status).
 
 ## Learn by building
 
@@ -135,7 +136,7 @@ The chapters build an agent one idea at a time. Each is a single file that runs 
   <img src="chapters/01_loop/images/loop.svg" alt="The agent loop: the prompt goes to the model; if it asks for a tool, your code runs it and appends the result, then asks again; otherwise its text is the answer" width="640">
 </p>
 
-Chapters 1 to 5 build a usable agent. Chapters 6 to 9 give it the shape of the real code, so that the [tour of the packages](docs/codebase.md) makes sense, with recipes for adding a tool, a hook or a model setting. Chapter 10 shows how to measure an agent, with background on benchmarks and how Sheru's evals are run. Chapters 11 to 14 cover the context budget, compaction, sessions, skills and memory. Chapter 15 pairs two models: a stronger one advises the one doing the work. Chapters 16 to 18, on subagents, MCP and ablations, are written with the milestones that build them.
+Chapters 1 to 5 build a usable agent. Chapters 6 to 9 give it the shape of the real code, so that the [tour of the packages](docs/codebase.md) makes sense, with recipes for adding a tool, a hook or a model setting. Chapter 10 shows how to measure an agent, with background on benchmarks and how Sheru's evals are run. Chapters 11 to 14 cover the context budget, compaction, sessions, skills and memory. Chapter 15 pairs two models: a stronger one advises the one doing the work. Chapter 16 hands work to subagents with a fresh context, and chapter 17 reaches other programs' tools through MCP. Chapter 18, on ablations, is written with the milestone that builds it.
 
 ## How it is built
 
