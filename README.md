@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-3776ab">
   <a href="https://github.com/navacron/sheru/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/navacron/sheru/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <img alt="Status: milestone 5 of 7 done" src="https://img.shields.io/badge/status-milestone%205%20of%207%20done-d4a017">
+  <img alt="Status: milestone 6 of 7 done" src="https://img.shields.io/badge/status-milestone%206%20of%207%20done-d4a017">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
@@ -109,7 +109,7 @@ Setup finds local servers by itself, and keeps keys in `~/.config/sheru/auth.jso
 | **A plan the model keeps** | With `--todo` or `/todo on`, a `todo` tool: the model keeps a checklist for work with several steps, shown in the chat, and sees it again every few steps. 123 tokens a request; off by default after [ablation 006](evals/ablations/006-todo.md): no gain on Qwen, and more tokens |
 | **An advisor** | A stronger model the working model may ask for advice, such as a local Qwen advised by Claude. `--advisor provider/name`, or `[advisor]` in the config |
 
-**Coming next:** measuring the advisor, subagents and MCP with ablations (milestones 5 and 6). See the [roadmap](docs/specs/09-roadmap.md#status).
+**Coming next:** milestone 7, proof: harder local tasks for tuning ([proposal 03](docs/proposals/03-tier-1b.md)), then the full Terminal-Bench comparison with Pi. See the [roadmap](docs/specs/09-roadmap.md#status).
 
 ## Learn by building
 
