@@ -164,3 +164,16 @@ def test_results_the_model_has_answered_can_be_elided_even_if_they_are_the_last(
     messages = conversation(1, text_size=50_000)
     messages += [reply("Read it."), UserMessage(text="thanks, now this")]
     assert elide(messages, keep=1_000)[2].text.startswith("[read f0.py")
+
+
+async def test_too_long_with_nothing_to_elide_does_not_crash():
+    """One result too large for the window, and the newest is never elided: shorten found
+    nothing to elide and then read a variable it had not set (ablation 005b, regex-log)."""
+    provider = FakeProvider(reply(SUMMARY))
+    manager = ContextManager(provider, SMALL, fixed=100)
+    messages = conversation(1, text_size=8_000)
+    assert estimate(messages, 100) > manager.budget.usable
+    assert elide(messages, manager.budget.recent) == messages
+    shorter = await manager.before_request(messages)
+    assert shorter[0].text.startswith(SUMMARY_HEADER)  # what came before it is summarized
+    assert shorter[-1] == messages[-1]  # and the newest result is kept whole

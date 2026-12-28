@@ -329,10 +329,10 @@ class ContextManager(Hooks):
         self, messages: list[Message], keep: int, force: bool = False, focus: str = ""
     ) -> list[Message]:
         result = elide(messages, keep)
-        if result != messages:
-            # Both by character count: the server's count is only known for the old messages.
+        # Both by character count: the server's count is only known for the old messages.
+        after = estimate(result, self.fixed, trust_usage=False)
+        if result != messages:  # with nothing to elide, `after` still decides on a summary
             before = estimate(messages, self.fixed, trust_usage=False)
-            after = estimate(result, self.fixed, trust_usage=False)
             await self.notify(
                 f"Context: old tool results elided, about {before:,} → {after:,} tokens"
             )
