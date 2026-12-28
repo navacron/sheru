@@ -8,19 +8,19 @@
 
 Success difference over 8 tasks: **+8.3 points**, 95% interval -8.3 to +29.2. Verdict: inconclusive: the interval crosses -5 points.
 
-Tokens per solved attempt: 2.39 times the baseline (target: at most 1.10).
+Tokens per solved attempt: 2.26 times the baseline (target: at most 1.10).
 
 | | sheru | sheru |
 |---|---|---|
 | Attempts | 24 | 24 |
 | Success | 54.2% | 45.8% |
-| Tokens per solved attempt | 925,194 | 386,863 |
-| Uncached input tokens | 643,359 | 170,823 |
-| Cached input tokens | 11,217,696 | 3,978,112 |
-| Output tokens | 166,463 | 106,556 |
+| Tokens per solved attempt | 944,498 | 418,057 |
+| Uncached input tokens | 658,021 | 199,843 |
+| Cached input tokens | 11,442,176 | 4,270,496 |
+| Output tokens | 178,277 | 128,283 |
 | Cost | unknown | unknown |
 | Mean agent time | 226.1 s | 213.8 s |
-| Mean turns | 34.6 | 24.4 |
+| Mean turns | 34.5 | 23.9 |
 | Exceptions | 1 | 3 |
 
 ## Excluded

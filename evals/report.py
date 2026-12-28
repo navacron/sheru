@@ -66,14 +66,38 @@ def seconds(stage: dict | None) -> float | None:
     return (end - start).total_seconds()
 
 
+def logged_usage(log: Path) -> dict:
+    """For an attempt Harbor stopped at its time limit, which leaves agent_result empty: the
+    usage of each finished request, from Sheru's own log, counted as Harbor counts it."""
+    if not log.exists():
+        return {}
+    total = {"n_input_tokens": 0, "n_cache_tokens": 0, "n_output_tokens": 0}
+    turns = 0
+    for line in log.read_text().splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if event.get("type") != "turn_end":
+            continue
+        usage = event["usage"]
+        total["n_input_tokens"] += (
+            usage["input_tokens"] + usage["cache_read_tokens"] + usage["cache_write_tokens"]
+        )
+        total["n_cache_tokens"] += usage["cache_read_tokens"]
+        total["n_output_tokens"] += usage["output_tokens"]
+        turns += 1
+    return total | {"metadata": {"turns": turns}} if turns else {}
+
+
 def load(job: Path) -> Run:
     """Read every trial under `job`, which may hold several Harbor jobs (rounds)."""
-    trials = [json.loads(p.read_text()) for p in sorted(job.glob("**/result.json"))]
-    trials = [t for t in trials if "task_name" in t]  # each job also writes a summary
+    trials = [(p, json.loads(p.read_text())) for p in sorted(job.glob("**/result.json"))]
+    trials = [(p, t) for p, t in trials if "task_name" in t]  # each job also writes a summary
     if not trials:
         raise SystemExit(f"No trial results in {job}")
     run: Run | None = None
-    for data in trials:
+    for path, data in trials:
         info = data.get("agent_info") or {}
         if run is None:
             run = Run(
@@ -83,6 +107,8 @@ def load(job: Path) -> Run:
                 model=(info.get("model_info") or {}).get("name") or "?",
             )
         agent = data.get("agent_result") or {}
+        if agent.get("n_input_tokens") is None:  # stopped at the time limit: no usage recorded
+            agent = logged_usage(path.parent / "agent/sheru.jsonl") or agent
         rewards = (data.get("verifier_result") or {}).get("rewards") or {}
         exception = (data.get("exception_info") or {}).get("exception_type")
         run.attempts.append(
