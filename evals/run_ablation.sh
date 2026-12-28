@@ -26,9 +26,13 @@ source=(-p evals/local)
 if [ -n "$DATASET" ]; then
   source=(-d "$DATASET")
   if [ -n "$TASKS" ]; then  # one task name a line; lines starting with # are comments
-    while read -r task; do
+    # A missing or empty list must stop here: without -i, Harbor runs the whole dataset, and
+    # that would spend tasks kept for a later tier.
+    [ -r "$TASKS" ] || { echo "Cannot read TASKS=$TASKS" >&2; exit 2; }
+    while read -r task || [ -n "$task" ]; do
       [ -n "$task" ] && [ "${task#\#}" = "$task" ] && source+=(-i "$task")
     done < "$TASKS"
+    [ "${#source[@]}" -gt 2 ] || { echo "No tasks in TASKS=$TASKS" >&2; exit 2; }
   fi
   # Fetch every task and image once with the nop agent, so the first attempts don't race to
   # fill Harbor's cache or pay for pulling the image inside their time limit.
