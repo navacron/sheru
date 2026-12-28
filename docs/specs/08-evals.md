@@ -18,6 +18,7 @@ If the interval is too wide to decide, the result is "inconclusive", not "matche
 |---|---|---|---|
 | 0 | Every change | Unit tests, token budget, scripted sessions | Free |
 | 1 | Before merging behavior changes | About 10 small tasks in `evals/local/`, local model, 3 attempts | Free |
+| 1b | Ablations and tuning (proposed, [03](../proposals/03-tier-1b.md)) | The 37 Terminal-Bench tasks 2a and 2b already used ([list](../../evals/tier1b-tasks.txt)), local model | Free |
 | 2a | To check the setup | `terminal-bench-sample@2.0`, 10 tasks, 1 attempt | Paid, small |
 | 2b | At milestones | 30 tasks from `terminal-bench@2.0`, 3 attempts, Sheru and Pi | Paid |
 | 2c | Before claiming parity | All 89 `terminal-bench@2.0` tasks, 3 attempts, Sheru and Pi | Paid |
