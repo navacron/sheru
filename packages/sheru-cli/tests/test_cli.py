@@ -804,4 +804,3 @@ def test_new_and_resume_bring_the_plan_of_the_session(script, monkeypatch):
     old = next(s for s in main.SessionStore().recent(Path.cwd()) if s.title == "plan it")
     back = CliRunner().invoke(main.chat_app, ["--todo"], input=f"/resume {old.id[:8]}\n/todo\n")
     assert "[>] Old work" in back.stdout  # its own plan, read from its messages
-
