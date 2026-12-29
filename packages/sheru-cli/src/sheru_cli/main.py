@@ -1292,14 +1292,20 @@ def out_command(name: str, rest: str, console: Console, session: Recorder, agent
         answer = share.last_answer(agent.messages)
         console.print(share.copy(answer) if answer else "No answer to copy yet.")
         return
-    if not agent.messages:
+    # Every message recorded on this branch, not agent.messages, which compaction shortens.
+    recorded = [
+        MESSAGE.validate_json(entry.data)
+        for entry in session.store.path(session.session_id)
+        if entry.kind == "message"
+    ]
+    if not recorded:
         console.print("Nothing to export yet.")
         return
     path = Path(rest).expanduser() if rest else Path(f"sheru-{session.session_id}.md")
     info = session.store.find(session.session_id)
     title = (info.title if info else None) or f"Sheru session {session.session_id}"
     try:
-        written = share.export(agent.messages, path, title)
+        written = share.export(recorded, path, title)
     except OSError as error:
         console.print(Text(f"Not written: {error}", style="red"))
         return

@@ -857,3 +857,10 @@ def test_the_turn_limit_says_how_to_go_on(script):
     script(reply(call("bash", command="ls")), reply("never"))
     result = CliRunner().invoke(main.chat_app, ["--max-turns", "1"], input="go\n")
     assert "Stopped at the turn limit. Type continue to go on" in " ".join(result.output.split())
+
+
+def test_export_holds_what_compaction_left_out(script):
+    script(reply("Noted."), reply("Still 42."), reply(SUMMARY))
+    chat_with("remember 42\nand keep it\n/compact\n/export all.md\n")
+    text = Path("all.md").read_text()
+    assert "## You\n\nremember 42" in text and "Still 42." in text
