@@ -85,7 +85,7 @@ The system prompt contains, in order: role (one sentence), a few working rules, 
 
 Three steps, cheapest first.
 
-1. **Cap output as it arrives.** A result keeps at most 2,000 lines or 50 KB, or one eighth of the usable context if that is smaller. `bash` keeps the end, since errors usually appear there; `read` keeps the beginning. Whenever a result is cut, by the tool or by this cap, the whole output is saved to a file and the result names it, so the model can search it instead of running the command again.
+1. **Cap output as it arrives.** A result keeps at most 2,000 lines or 50 KB, or one eighth of the usable context if that is smaller. `bash` keeps the end, since errors usually appear there; `read` keeps the beginning. Whenever a result is cut, by the tool or by this cap, the whole output is saved to a new file only its owner can read, and the result names it, so the model can search it instead of running the command again.
 2. **Elide old results.** When context passes the limit, tool results older than the recent window become a line such as `[read src/app.py: 412 lines elided]`. This needs no model call.
 3. **Summarize.** If still above 60% of the limit, the model summarizes the older part under fixed headings: goal, constraints, done, in progress, decisions, next steps, files touched. A later compaction updates the existing summary.
 

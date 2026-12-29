@@ -225,9 +225,10 @@ async def test_a_cut_result_is_kept_whole_in_a_file(tmp_path: Path):
     call = ToolCall(id="call_1", name="bash", arguments={"command": "make"})
     whole = "line\n" * 20_000 + "ERROR at the end"
     output = await manager.after_tool(call, _output(whole))
-    path = tmp_path / "bash-call1.txt"
+    (path,) = tmp_path.glob("sheru-bash-call1-*.txt")  # noqa: ASYNC240
     assert f"the whole output is in {path}" in output.text
-    assert path.read_text() == whole
+    assert path.read_text() == whole  # noqa: ASYNC240
+    assert path.stat().st_mode & 0o777 == 0o600  # noqa: ASYNC240
 
 
 async def test_a_short_result_writes_no_file(tmp_path: Path):

@@ -16,6 +16,7 @@ and the cache was lost every second turn (tier 1b, `path-tracing`: 94 times in 1
 """
 
 import json
+import os
 import tempfile
 from collections.abc import Awaitable, Callable
 from contextlib import aclosing
@@ -60,7 +61,7 @@ SUMMARIZER = (
     "short bullet points or 'None': " + ", ".join(HEADINGS) + "."
 )
 MAX_PART = 4_000  # characters of any one message shown to the summarizer
-SPILL = Path(tempfile.gettempdir()) / "sheru-output"  # whole outputs of cut results
+SPILL = Path(tempfile.gettempdir())  # where whole outputs of cut results go, one private file each
 MAX_RATIO = 3.0  # the most server tokens per estimated token the manager will believe
 
 
@@ -339,10 +340,14 @@ class ContextManager(Hooks):
         if self.spill is None:
             return ""
         try:
-            self.spill.mkdir(parents=True, exist_ok=True)
+            # mkstemp creates a new file only its owner can read: output may hold secrets.
             name = "".join(c for c in call.id if c.isalnum())[-24:]
-            path = self.spill / f"{call.name}-{name}.txt"
-            path.write_text(text)
+            handle, where = tempfile.mkstemp(
+                prefix=f"sheru-{call.name}-{name}-", suffix=".txt", dir=self.spill
+            )
+            with os.fdopen(handle, "w", encoding="utf-8") as file:
+                file.write(text)
+            path = Path(where)
         except OSError:
             return ""
         return f"; the whole output is in {path}"
