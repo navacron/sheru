@@ -42,7 +42,7 @@ from sheru_coding.permissions import Mode
 from sheru_coding.sessions import MESSAGE, Recorder, SessionStore
 from sheru_coding.skills import fingerprint
 
-from . import attach, first_run
+from . import attach, first_run, thinking
 from . import auth as keys
 from . import doctor as doctor_checks
 from .config import (
@@ -51,10 +51,12 @@ from .config import (
     Resolved,
     advisor_settings,
     load_file,
+    provider_settings,
     resolve,
     with_model,
     with_project,
 )
+from .editing import HISTORY, Editing
 from .lines import LineReader, Queued
 from .render import ChatDisplay, Totals, banner, clean, stderr_console
 from .signin import SignInError, sign_in_openrouter
@@ -65,10 +67,15 @@ HELP = """\
 /help     show this
 /paste    attach the clipboard's image to your next message
 /usage    tokens and cost so far
+/new      start a new session; the old one stays saved
+/resume   list this folder's recent sessions; /resume ID switches to one
+/name     name this session, so lists show it: /name TEXT
+/session  this session's id, name, messages and usage
 /tree     list your messages in this session; /tree N continues from before message N
 /context  what fills the context window now
 /compact  summarize the conversation now; /compact FOCUS says what to keep
 /model    show the model; /model NAME switches, keeping the conversation
+/thinking show how much the model thinks; /thinking off or on (local), low, medium, high, default
 /advisor  show the advisor; /advisor off, /advisor on, /advisor NAME switches its model
 /setup    change the model or the advisor, and save it for next time
 /subagents  show the task tool; /subagents on or off for this session
@@ -76,13 +83,21 @@ HELP = """\
 /todo       show the model's plan; /todo on or off for this session
 /permissions  choose what asks first: guarded or ask
 /quit     exit (or Ctrl+D)
+!CMD      run a command yourself; its output goes with your next message. !!CMD keeps it out
 To attach an image file, drop it on the terminal, or write its full path or @path.
+Up and Down recall earlier messages; Tab completes commands and @paths.
+A pasted block is one message; end a line with \\ to go on to the next.
 A message typed while Sheru works is sent at its next turn.
 Ctrl+C stops the current run. Press it again at an empty prompt to exit."""
 COMMANDS = {
     "/help",
     "/paste",
     "/usage",
+    "/new",
+    "/resume",
+    "/name",
+    "/session",
+    "/thinking",
     "/tree",
     "/context",
     "/compact",
@@ -756,14 +771,17 @@ def run_chat(
 ) -> None:
     assert resolved.model is not None
     console = Console(highlight=False, markup=False)
-    reader = LineReader()
+    # Line editing only on a real terminal: piped input and tests read plain lines.
+    history = Path(os.environ.get("SHERU_HISTORY", str(HISTORY)))
+    editing = Editing(lambda: COMMANDS, Path.cwd(), history) if sys.stdin.isatty() else None
+    reader = LineReader(remember=editing.remember if editing else lambda line: None)
     display = ChatDisplay(console, Totals(resolved.model), local=not resolved.paid, ask=reader.ask)
     display.keep = reader.keep
     reader.on_queued = (
         lambda line: console.print(
             Text(
                 f"  (queued for the prompt: {clean(line)[:60]})"
-                if line.lstrip().startswith("/")  # commands wait for the chat prompt
+                if line.lstrip().startswith(("/", "!"))  # commands wait for the chat prompt
                 else f"  (queued for the next turn: {clean(line)[:60]})",
                 style="dim",
             )
@@ -822,6 +840,8 @@ def run_chat(
     interrupted = False
     pending = first
     pasted: list[ImageBlock] = []
+    ran: list[str] = []  # output of ! commands, sent with the next message
+    kind = thinking.style(provider_settings(load_config(features.trusted), resolved.provider_name))
     while True:
         if yolo:
             console.print(Text("--yolo: every action runs without asking", style="bold red"))
@@ -842,10 +862,20 @@ def run_chat(
         text = text.strip()
         if not text:
             continue
+        if text.startswith("!"):
+            if note := run_yourself(text, console, agent.context.budget.result_chars):
+                ran.append(note)
+            continue
         if text.split()[0] == "/paste":
             pasted += paste(console, resolved.model.image_input)
             continue
         name, _, rest = text.partition(" ")
+        if name in ("/new", "/resume", "/name", "/session"):
+            session_command(name, rest.strip(), console, session, agent, display)
+            continue
+        if name == "/thinking":
+            thinking_command(rest.strip(), console, agent, kind)
+            continue
         if name == "/tree":
             tree(text, console, session, agent)
             continue
@@ -860,6 +890,9 @@ def run_chat(
             continue
         if name == "/model":
             resolved = switch_model(runner, console, agent, display, resolved, rest, features)
+            kind = thinking.style(
+                provider_settings(load_config(features.trusted), resolved.provider_name)
+            )
             continue
         if name == "/advisor":
             advisor_command(rest.strip(), console, agent, features)
@@ -878,6 +911,9 @@ def run_chat(
             continue
         if name == "/setup":
             resolved = setup_in_chat(runner, console, agent, display, resolved, reader, features)
+            kind = thinking.style(
+                provider_settings(load_config(features.trusted), resolved.provider_name)
+            )
             continue
         if is_command(text):
             if handle_command(text, console, display):
@@ -886,6 +922,8 @@ def run_chat(
             continue
         images = pasted + attached(text, console, resolved.model.image_input)
         pasted = []
+        if ran:
+            text, ran = "\n\n".join([*ran, text]), []
         reader.working = True
         try:
             runner.run(agent.prompt(text, images))
@@ -1084,6 +1122,130 @@ def setup_in_chat(
 def say_resume(console: Console, session: Recorder) -> None:
     if session.store.head(session.session_id):
         console.print(Text(f"\nContinue later with: sheru -r {session.session_id}", style="dim"))
+
+
+def run_yourself(text: str, console: Console, limit: int) -> str | None:
+    """!CMD runs a command you typed, in the project folder, and returns a note for your next
+    message: the command and its output, cut to `limit` characters. !!CMD returns None.
+
+    You typed it, so nothing asks first, as in your own terminal. It cannot read the
+    keyboard, which the chat is reading, so a command that waits for input gets none."""
+    private = text.startswith("!!")
+    command = text[2 if private else 1 :].strip()
+    if not command:
+        console.print("Write a command after !, such as !git status.")
+        return None
+    output: list[str] = []
+    try:
+        with subprocess.Popen(
+            command,
+            shell=True,
+            cwd=Path.cwd(),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+        ) as process:
+            assert process.stdout is not None
+            for line in process.stdout:
+                console.print(Text(line.rstrip("\n")))
+                output.append(line)
+        code = process.returncode
+    except KeyboardInterrupt:
+        console.print(Text("\nStopped.", style="yellow"))
+        return None
+    console.print(Text(f"[exit code {code}]", style="dim"))
+    if private:
+        return None
+    shown = "".join(output).rstrip()
+    if len(shown) > limit:  # keep the end, as the bash tool does: errors come last
+        shown = f"[First {len(shown) - limit:,} characters cut]\n" + shown[-limit:]
+    console.print(Text("(this goes with your next message; !! keeps it out)", style="dim"))
+    return f"I ran `{command}` myself (exit code {code}):\n```\n{shown}\n```"
+
+
+def session_command(
+    name: str,
+    rest: str,
+    console: Console,
+    session: Recorder,
+    agent: CodingAgent,
+    display: ChatDisplay,
+) -> None:
+    """/new, /resume, /name and /session. Switching changes which session the chat saves to,
+    so everything that records, subagents included, follows."""
+    store = session.store
+    if name == "/new":
+        session.session_id = store.create(Path.cwd())
+        agent.messages = []
+        agent.todo.load(agent.messages)  # the old session's plan stays with it
+        console.print(f"New session {session.session_id}. The last one stays saved.")
+    elif name == "/resume" and not rest:
+        found = [info for info in store.recent(Path.cwd()) if info.id != session.session_id]
+        if not found:
+            console.print("No other sessions in this folder.")
+        for info in found[:10]:
+            when = info.created_at[:16].replace("T", " ")
+            console.print(f"{info.id[:8]}  {when}  {clean(info.title or '')[:60]}")
+        if found:
+            console.print(
+                Text("/resume ID switches to one; the start of its id is enough.", style="dim")
+            )
+    elif name == "/resume":
+        info = store.find(rest)
+        if info is None:
+            console.print(f"No single session starts with {clean(rest)}")
+            return
+        session.session_id = info.id
+        agent.messages = session.load()
+        agent.todo.load(agent.messages)  # this session's plan, not the last one's
+        count = sum(isinstance(m, UserMessage) for m in agent.messages)
+        console.print(f"Switched to session {info.id}: {count} messages. {clean(info.title or '')}")
+        if info.cwd != str(Path.cwd()):
+            console.print(
+                Text(f"It was started in {info.cwd}; its paths may not fit here.", style="yellow")
+            )
+    elif name == "/name":
+        if not rest:
+            console.print("Write the name after it: /name fixing the parser")
+            return
+        store.rename(session.session_id, rest[:80])
+        console.print(f"Named: {clean(rest[:80])}")
+    else:
+        info = store.find(session.session_id)
+        count = sum(isinstance(m, UserMessage) for m in agent.messages)
+        console.print(f"Session {session.session_id}")
+        console.print(f"Name: {clean((info.title if info else None) or '(none yet)')}")
+        console.print(f"Messages: {count} of yours, {len(agent.messages)} in all")
+        console.print(display.totals.footer(display.local))
+
+
+def thinking_command(level: str, console: Console, agent: CodingAgent, kind: str) -> None:
+    """/thinking shows the setting; /thinking LEVEL changes it for this chat."""
+    model = agent.config.model
+    if not level:
+        console.print(f"Thinking: {thinking.current(model)}. {THINKING_CHOICES[kind]}")
+        return
+    if level == "default":
+        new = thinking.apply(model, kind, None)
+    elif why := thinking.problem(kind, level):
+        console.print(Text(why, style="red"))
+        return
+    else:
+        new = thinking.apply(model, kind, level)
+    agent.switch_model(agent.config.provider, new)
+    console.print(
+        f"Thinking: {thinking.current(new)}. The next request misses the prompt cache once."
+    )
+
+
+THINKING_CHOICES = {
+    "local": "/thinking off or on, or default. A local chat template has no levels.",
+    "anthropic": "/thinking low, medium or high, or default.",
+    "openai": "/thinking low, medium or high, or default.",
+    "openrouter": "/thinking low, medium or high, or default.",
+}
 
 
 def tree(text: str, console: Console, session: Recorder, agent: CodingAgent) -> None:

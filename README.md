@@ -96,6 +96,9 @@ Settings live in `~/.config/sheru/config.toml` ([format](docs/specs/06-cli.md#co
 | | |
 |---|---|
 | **Chat, print and JSON modes** | Streamed answers, tool lines, diffs, and a token and cost footer. `-p` for scripts, `--json` for one event per line |
+| **An everyday prompt** | Line editing, history between chats, and Tab completion of commands and `@paths`. A pasted block is one message. `!git status` gives a command's output to the model; `!!` only shows it |
+| **Sessions in the chat** | `/new`, `/resume`, `/name` and `/session`, besides `-c` and `-r ID` when starting |
+| **How much it thinks** | `/thinking off` or `on` for a local model, `low` to `high` for a hosted one, or `thinking = "off"` in the config. A local model that thinks less answers sooner |
 | **Four core tools** | `read`, `write`, `edit` and `bash`. Edits are atomic, keep line endings, and refuse stale files |
 | **Permissions** | Ordinary work runs. Sheru asks before deleting, installing, the network, `sudo`, `git push` and the like, writes outside the project or to `.git/`, and files holding secrets. `permissions = "ask"` asks about anything that does not just read; `--yolo` is for sandboxes |
 | **Local and hosted models** | Anthropic, and any OpenAI-compatible server. `sheru doctor` checks tool calling, context size, caching and image input |

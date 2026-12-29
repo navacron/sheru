@@ -20,7 +20,7 @@ from sheru_ai import (
     local_profile,
 )
 
-from . import auth
+from . import auth, thinking
 
 USER_FILE = Path("~/.config/sheru/config.toml")
 DEFAULT_SERVER = LOCAL_SERVERS["ollama"]
@@ -91,6 +91,7 @@ PROJECT_MODEL_KEYS = {
     "max_parallel_requests",
     "image_input",
     "extra_body",
+    "thinking",
 }
 PROJECT_FILE = Path(".sheru/config.toml")
 
@@ -138,6 +139,11 @@ def _providers(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
         "api_key_env": "SHERU_API_KEY",
     }
     return built_in | config.get("providers", {})
+
+
+def provider_settings(config: dict[str, Any], provider_name: str) -> dict[str, Any]:
+    """A provider's table, built in or from the config file."""
+    return _providers(config).get(provider_name, {})
 
 
 def resolve(model_option: str | None, config: dict[str, Any] | None = None) -> Resolved:
@@ -192,7 +198,8 @@ def find_key(provider_name: str, settings: dict[str, Any]) -> str | None:
 
 
 def profile(config: dict[str, Any], provider_name: str, model_id: str, paid: bool) -> ModelProfile:
-    settings = config.get("models", {}).get(f"{provider_name}/{model_id}", {})
+    settings = dict(config.get("models", {}).get(f"{provider_name}/{model_id}", {}))
+    level = settings.pop("thinking", None)  # off, low, medium or high (thinking.py)
     if paid:
         defaults: dict[str, Any] = {"context_window": 200_000, "max_output_tokens": 16_384}
         defaults |= KNOWN_MODELS.get(f"{provider_name}/{model_id}", {})
@@ -203,9 +210,15 @@ def profile(config: dict[str, Any], provider_name: str, model_id: str, paid: boo
     if provider_name == "local" and os.environ.get("SHERU_IMAGE_INPUT") == "1":
         defaults["image_input"] = True
     try:
-        return ModelProfile(id=model_id, **(defaults | settings))
+        model = ModelProfile(id=model_id, **(defaults | settings))
     except ValueError as error:
         raise ConfigError(f"models.{provider_name}/{model_id}: {error}") from error
+    if level is None:
+        return model
+    kind = thinking.style(_providers(config)[provider_name])
+    if why := thinking.problem(kind, str(level)):
+        raise ConfigError(f"models.{provider_name}/{model_id}: thinking: {why}")
+    return thinking.apply(model, kind, str(level))
 
 
 async def with_model(resolved: Resolved, config: dict[str, Any]) -> Resolved:
