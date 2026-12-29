@@ -154,7 +154,7 @@ Every tool's description is sent with every request, so tools are not free. Meas
 | Chapter 1: `bash` | 20 | 59 | 79 tokens |
 | Chapter 2: four tools | 21 | 318 | 339 tokens |
 
-That is why it is four tools and not twenty: `bash` can already search, list and run tests. For comparison, Sheru itself, with its production prompt and tools, sends about 509 tokens before your request.
+That is why it is four tools and not twenty: `bash` can already search, list and run tests. For comparison, Sheru itself, with its production prompt and tools, sends about 545 tokens before your request.
 
 ## From here
 
