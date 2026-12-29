@@ -101,7 +101,7 @@ For a 32,768-token local model, usable context is at least 24,576 tokens and the
 - **Elision happens in one batch.** Changing old messages invalidates the prompt cache, so doing it a little each turn would cost more than it saves.
 - **Thinking blocks are dropped when history is edited.** Elision and summarizing both trigger rule 9 in [03](03-agent.md#rules). This is another reason to do them rarely.
 - **Tool calls and results stay together** on the same side of any cut.
-- **Size estimate:** the last reported usage plus characters divided by four for anything newer.
+- **Size estimate:** the last reported usage plus characters divided by four for anything newer. Characters run low for code and JSON in some tokenizers, so the manager learns the ratio of the server's count to the character guess (from 1 to 3) and scales what it expects elision and summaries to leave. Elision that leaves more than 60% of the limit is followed by a summary, so the conversation is not shortened again a turn or two later.
 - **A failed or cut-off summary is discarded.** The original messages stay.
 
 ## Permissions

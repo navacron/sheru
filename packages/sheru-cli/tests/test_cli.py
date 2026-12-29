@@ -107,7 +107,7 @@ def test_denied_actions_in_print_mode_do_not_hang(script, tmp_path):
         ((reply("ok"),), ["-p", "go"], 0),
         ((ProviderError("down"),), ["-p", "go"], 1),
         ((), ["--json"], 2),
-        ((reply("cut", stop_reason="length"),), ["-p", "go"], 3),
+        ((reply("cut", stop_reason="length"),) * 3, ["-p", "go"], 3),
         ((reply(call("bash", command="ls")),), ["-p", "go", "--max-turns", "1"], 3),
     ],
 )

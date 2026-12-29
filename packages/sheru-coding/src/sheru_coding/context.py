@@ -9,7 +9,10 @@ Three steps, cheapest first (spec 04, "Context"):
    part under fixed headings, and a later compaction updates that summary.
 
 Changing old messages invalidates the provider's prompt cache, so steps 2 and 3 happen rarely and
-in one batch, never a little each turn.
+in one batch, never a little each turn. Sizes are guessed from characters, which runs low for
+code and JSON in some tokenizers (Qwen's by about a third), so the manager learns the ratio from
+the server's counts. Without it, elision freed too little, the next request was too long again,
+and the cache was lost every second turn (tier 1b, `path-tracing`: 94 times in 198 turns).
 """
 
 import json
@@ -55,6 +58,7 @@ SUMMARIZER = (
     "short bullet points or 'None': " + ", ".join(HEADINGS) + "."
 )
 MAX_PART = 4_000  # characters of any one message shown to the summarizer
+MAX_RATIO = 3.0  # the most server tokens per estimated token the manager will believe
 
 
 @dataclass(frozen=True)
@@ -293,6 +297,22 @@ class ContextManager(Hooks):
         self.fixed = fixed  # tokens of the system prompt and tool definitions
         self.summaries = summaries
         self.notify = notify
+        self.ratio = 1.0  # the server's tokens per estimated token, learned from its counts
+
+    def learn(self, messages: list[Message]) -> None:
+        """Compare the server's last count with the guess from characters for the same
+        messages, and keep the ratio for sizing what elision and summaries leave."""
+        for index in range(len(messages) - 1, -1, -1):
+            message = messages[index]
+            if isinstance(message, AssistantMessage) and reported(message):
+                guess = estimate(messages[: index + 1], self.fixed, trust_usage=False)
+                if guess >= 1_000:  # too small a sample says little
+                    self.ratio = min(max(reported(message) / guess, 1.0), MAX_RATIO)
+                return
+
+    def guess(self, messages: list[Message]) -> int:
+        """Tokens of `messages` from their characters, scaled by the learned ratio."""
+        return int(estimate(messages, self.fixed, trust_usage=False) * self.ratio)
 
     async def after_tool(self, call: ToolCall, output: ToolOutput) -> ToolOutput:
         limit = self.budget.result_chars
@@ -306,6 +326,7 @@ class ContextManager(Hooks):
         return output.model_copy(update={"text": text})
 
     async def before_request(self, messages: list[Message]) -> list[Message]:
+        self.learn(messages)
         if estimate(messages, self.fixed) <= self.budget.usable:
             return messages
         return await self.shorten(messages, self.budget.recent)
@@ -322,17 +343,20 @@ class ContextManager(Hooks):
 
     async def compact(self, messages: list[Message], focus: str = "") -> list[Message]:
         """Summarize now, as /compact asks: everything but the most recent part."""
-        keep = min(self.budget.recent, estimate(messages, 0, trust_usage=False) // 4)
+        self.learn(messages)
+        conversation = int(estimate(messages, 0, trust_usage=False) * self.ratio)
+        keep = min(self.budget.recent, conversation // 4)
         return await self.shorten(messages, keep, force=True, focus=focus)
 
     async def shorten(
         self, messages: list[Message], keep: int, force: bool = False, focus: str = ""
     ) -> list[Message]:
+        keep = int(keep / self.ratio)  # `keep` is in server tokens; elide counts characters
         result = elide(messages, keep)
-        # Both by character count: the server's count is only known for the old messages.
-        after = estimate(result, self.fixed, trust_usage=False)
+        # Both from characters, scaled: the server's count is only known for the old messages.
+        after = self.guess(result)
         if result != messages:  # with nothing to elide, `after` still decides on a summary
-            before = estimate(messages, self.fixed, trust_usage=False)
+            before = self.guess(messages)
             await self.notify(
                 f"Context: old tool results elided, about {before:,} → {after:,} tokens"
             )
@@ -345,6 +369,6 @@ class ContextManager(Hooks):
                     await self.notify("Context: the summary failed, so the messages were kept")
                 else:
                     result = with_summary(summary, result[start:])
-                    now = estimate(result, self.fixed, trust_usage=False)
+                    now = self.guess(result)
                     await self.notify(f"Context: older messages summarized, about {now:,} tokens")
         return without_counts(result) if result != messages else messages

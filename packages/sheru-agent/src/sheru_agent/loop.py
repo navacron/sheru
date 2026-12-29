@@ -50,6 +50,13 @@ class AgentConfig:
     cwd: Path
     hooks: list[Hooks] = field(default_factory=list)
     max_turns: int = 200
+    max_cut_offs: int = 2  # replies in a row cut off before any tool call, before the run ends
+
+
+CUT_OFF = (
+    "Your reply was cut off at the output limit before you did anything. Do not plan "
+    "everything at once: take the next step now, with a tool call, and think further as you go."
+)
 
 
 async def run_agent(
@@ -79,6 +86,7 @@ async def run_agent(
 
 
 async def _loop(config: AgentConfig, messages: list[Message], emit: Emit) -> AgentEnd:
+    cut_offs = 0  # replies in a row that hit the output limit with no tool call
     for turn in range(1, config.max_turns + 1):
         await emit(TurnStart(turn=turn))
         for hook in config.hooks:
@@ -94,8 +102,16 @@ async def _loop(config: AgentConfig, messages: list[Message], emit: Emit) -> Age
             return AgentEnd(reason="error", error="The model declined to continue")
         queued = [m for hook in config.hooks for m in await hook.queued_messages()]
         await _add(messages, queued, emit)
-        if not reply.tool_calls and not queued:
-            return AgentEnd(reason="length" if reply.stop_reason == "length" else "done")
+        if reply.tool_calls or queued:
+            cut_offs = 0
+            continue
+        if reply.stop_reason != "length":
+            return AgentEnd(reason="done")
+        # Small models can spend the whole reply thinking. Ask for a step, a few times.
+        cut_offs += 1
+        if cut_offs > config.max_cut_offs:
+            return AgentEnd(reason="length")
+        await _add(messages, [UserMessage(text=CUT_OFF)], emit)
     return AgentEnd(reason="max_turns")
 
 
