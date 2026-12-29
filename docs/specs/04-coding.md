@@ -85,7 +85,7 @@ The system prompt contains, in order: role (one sentence), a few working rules, 
 
 Three steps, cheapest first.
 
-1. **Cap output as it arrives.** A result keeps at most 2,000 lines or 50 KB, or one eighth of the usable context if that is smaller. `bash` keeps the end, since errors usually appear there; `read` keeps the beginning. The full shell output is saved to a file, and the result names it.
+1. **Cap output as it arrives.** A result keeps at most 2,000 lines or 50 KB, or one eighth of the usable context if that is smaller. `bash` keeps the end, since errors usually appear there; `read` keeps the beginning. Whenever a result is cut, by the tool or by this cap, the whole output is saved to a new file only its owner can read, and the result names it, so the model can search it instead of running the command again.
 2. **Elide old results.** When context passes the limit, tool results older than the recent window become a line such as `[read src/app.py: 412 lines elided]`. This needs no model call.
 3. **Summarize.** If still above 60% of the limit, the model summarizes the older part under fixed headings: goal, constraints, done, in progress, decisions, next steps, files touched. A later compaction updates the existing summary.
 
@@ -101,7 +101,7 @@ For a 32,768-token local model, usable context is at least 24,576 tokens and the
 - **Elision happens in one batch.** Changing old messages invalidates the prompt cache, so doing it a little each turn would cost more than it saves.
 - **Thinking blocks are dropped when history is edited.** Elision and summarizing both trigger rule 9 in [03](03-agent.md#rules). This is another reason to do them rarely.
 - **Tool calls and results stay together** on the same side of any cut.
-- **Size estimate:** the last reported usage plus characters divided by four for anything newer.
+- **Size estimate:** the last reported usage plus characters divided by four for anything newer. Characters run low for code and JSON in some tokenizers, so the manager learns the ratio of the server's count to the character guess (from 1 to 3) and scales what it expects elision and summaries to leave. Elision that leaves more than 60% of the limit is followed by a summary, so the conversation is not shortened again a turn or two later.
 - **A failed or cut-off summary is discarded.** The original messages stay.
 
 ## Permissions

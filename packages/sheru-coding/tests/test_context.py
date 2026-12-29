@@ -177,3 +177,62 @@ async def test_too_long_with_nothing_to_elide_does_not_crash():
     shorter = await manager.before_request(messages)
     assert shorter[0].text.startswith(SUMMARY_HEADER)  # what came before it is summarized
     assert shorter[-1] == messages[-1]  # and the newest result is kept whole
+
+
+def writes(turns: int, chars: int = 3_000) -> list:
+    """Turns whose bulk is in the calls, as when the model writes files: elision frees little."""
+    messages: list = [UserMessage(text="render the scene")]
+    for n in range(turns):
+        call = ToolCall(id=f"w{n}", name="write", arguments={"path": "a.c", "content": "y" * chars})
+        messages.append(AssistantMessage(content=[call], stop_reason="tool_calls", model="m"))
+        messages.append(ToolResultMessage(call_id=f"w{n}", tool_name="write", text="ok"))
+    return messages
+
+
+async def test_sizes_are_scaled_by_what_the_server_counted():
+    """Tier 1b, path-tracing: characters guessed 19k where the server counted 29k, so elision
+    seemed enough, the next request was too long again, and the cache was lost every second
+    turn. With the server's ratio the manager sees that elision is not enough, and summarizes."""
+    messages = writes(20)
+    last = reply("Wrote it.")
+    last.usage = Usage(input_tokens=28_800, output_tokens=100)
+    messages.append(last)
+    messages.append(UserMessage(text="it still fails"))
+    guessed = estimate(messages[:-1], 500, trust_usage=False)
+    assert guessed < Budget(32_768, 4_096).summarize_above  # unscaled, no summary would come
+    manager = ContextManager(FakeProvider(reply(SUMMARY)), LOCAL, fixed=500)
+    shorter = await manager.before_request(messages)
+    assert manager.ratio > 1.5
+    assert shorter[0].text.startswith(SUMMARY_HEADER)
+    assert manager.guess(shorter) < manager.budget.summarize_above
+
+
+def test_the_ratio_is_never_below_one_or_learned_from_a_tiny_sample():
+    manager = ContextManager(FakeProvider(), LOCAL, fixed=500)
+    small = reply("hi")
+    small.usage = Usage(input_tokens=5_000)
+    manager.learn([UserMessage(text="x"), small])
+    assert manager.ratio == 1.0
+    messages = conversation(4)
+    low = reply("ok")
+    low.usage = Usage(input_tokens=10)
+    manager.learn([*messages, low])
+    assert manager.ratio == 1.0
+
+
+async def test_a_cut_result_is_kept_whole_in_a_file(tmp_path: Path):
+    manager = ContextManager(FakeProvider(), LOCAL, fixed=500, spill=tmp_path)
+    call = ToolCall(id="call_1", name="bash", arguments={"command": "make"})
+    whole = "line\n" * 20_000 + "ERROR at the end"
+    output = await manager.after_tool(call, _output(whole))
+    (path,) = tmp_path.glob("sheru-bash-call1-*.txt")  # noqa: ASYNC240
+    assert f"the whole output is in {path}" in output.text
+    assert path.read_text() == whole  # noqa: ASYNC240
+    assert path.stat().st_mode & 0o777 == 0o600  # noqa: ASYNC240
+
+
+async def test_a_short_result_writes_no_file(tmp_path: Path):
+    manager = ContextManager(FakeProvider(), LOCAL, fixed=500, spill=tmp_path)
+    call = ToolCall(id="c", name="bash", arguments={"command": "ls"})
+    assert (await manager.after_tool(call, _output("a b"))).text == "a b"
+    assert not any(tmp_path.iterdir())  # noqa: ASYNC240

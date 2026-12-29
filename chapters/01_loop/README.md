@@ -64,6 +64,6 @@ uv run chapters/01_loop/agent.py
 
 ## Where this lives in production
 
-[`sheru_agent/loop.py`](../../packages/sheru-agent/src/sheru_agent/loop.py), in `_loop` and `_run_tools`. It has the same shape, and adds a turn limit, parallel calls, cancellation that leaves the conversation valid, and refusal to run calls from a reply that was cut off.
+[`sheru_agent/loop.py`](../../packages/sheru-agent/src/sheru_agent/loop.py), in `_loop` and `_run_tools`. It has the same shape, and adds a turn limit, parallel calls, cancellation that leaves the conversation valid, and refusal to run calls from a reply that was cut off. When a cut-off reply has no calls at all, it asks the model for its next step, up to twice in a row, instead of ending the run.
 
 Next: [Four tools](../02_tools/README.md)

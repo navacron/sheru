@@ -148,7 +148,9 @@ The cap can save a great deal. A 100,000-line `seq` produces about 590,000 chara
 
 [`sheru_coding/context.py`](../../packages/sheru-coding/src/sheru_coding/context.py) has the same parts. Its `Budget` adds `recent` and `summarize_above`, which chapter 12 explains. Its `size` counts an image as 1,600 tokens, since images are not text. Its `estimate` takes `fixed`, the system prompt and tools, from [`CodingAgent`](../../packages/sheru-coding/src/sheru_coding/agent.py), whose prompt also includes project instructions and skills.
 
-`ContextManager.after_tool` is this chapter's cap. In production a request that does not fit is shortened, not refused: chapter 12.
+Four characters a token turned out to be about 35% low for Qwen reading code and JSON, so Sheru's `learn` compares its estimate with the server's count after each reply and scales later estimates by that ratio, between 1 and 3. Without it, Sheru shortened the conversation far too often, and lost the prompt cache each time.
+
+`ContextManager.after_tool` is this chapter's cap. When it cuts a result, it saves the whole output to a file and names the file in the result, so the model can search it instead of running the command again. In production a request that does not fit is shortened, not refused: chapter 12.
 
 The hook is `before_request` in [`sheru_agent/hooks.py`](../../packages/sheru-agent/src/sheru_agent/hooks.py), with the same shape: it receives the messages and returns the ones to send. There is a second, `on_overflow`, for when the server says the request was too long after all, because an estimate can be wrong.
 

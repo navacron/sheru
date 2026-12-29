@@ -58,3 +58,34 @@ So Pi's cheap failures are runs that died early, not a better way of giving up. 
 **Against Claude Haiku 5.5.** Of the 29 tasks from 2b, Haiku solved 8 in all 3 of its Sheru attempts that Qwen with Sheru did not solve: both `path-tracing` tasks, `regex-chess`, `openssl-selfsigned-cert`, `llm-inference-batching-scheduler`, `feal-differential-cryptanalysis`, `rstan-to-pystan` and `sparql-university`. Those are where a better harness could still help a small model. `install-windows-3.11` and `protein-assembly` defeated both models with both harnesses.
 
 **Which tasks to keep.** One round cannot say which tasks Qwen solves *sometimes*; 22 failed for both harnesses this time. Whether to drop any stays open until the noise check's 3 rounds show which never pass.
+
+## Step 2: fixes from step 1
+
+Sheru's transcripts and [Pi's source](../references.md) showed three harness problems, fixed in [#14](https://github.com/navacron/sheru/pull/14):
+
+- **A cut-off reply ended the run.** On 8 tasks for Sheru and 16 for Pi, Qwen filled the 4,096-token output limit with thinking and called no tool. Sheru now asks for the next step, up to 2 times in a row ([spec 03](../specs/03-agent.md)).
+- **The size estimate ran about 35% low.** For Qwen on code and JSON, the conversation was trimmed every second turn (94 times in 198 turns on `path-tracing`), and each trim lost the prompt cache. Sheru now scales its estimate by the server's count ([spec 04](../specs/04-coding.md)).
+- **Cut results were lost.** The context cap cut output without saving it. Now every cut result is saved whole, as Pi does.
+
+A prompt rule was added too: check a result by running it, and install a tool if one is missing. On `sparql-university`, Pi had installed a SPARQL engine with npm while Sheru "verified by reading".
+
+[Report](../../evals/reports/2026-12-29-tier1b-fix1b/summary.md), Sheru `c63003c` and Pi 1.12.0, 1 attempt per task:
+
+| | Sheru | Pi |
+|---|---|---|
+| Solved | 14 of 37 (baseline 15) | 13 of 37 (baseline 16) |
+| Uncached input tokens | 2.9 M (baseline 6.5 M) | 0.8 M |
+| Tokens per solved attempt | 2.78 M (7.82 × Pi) | 0.36 M |
+
+- **Success is still level:** +2.7 points (−8.1 to +13.5).
+- **Night-to-night noise:** each harness gained and lost about 4 tasks, which is the noise of one attempt.
+- **The cut-off nudge** rescued `regex-log` and `polyglot-c-py` in a retest. Tonight's run did not solve them, which is the same noise.
+- **Tier 1 still passes:** 16 of 16 for both, at 0.73 × Pi's tokens ([report](../../evals/reports/2026-12-29-tier1-fix/summary.md)).
+
+**Why the token ratio did not fall:**
+- On the 11 tasks both solved, Sheru used 2.4 × Pi's tokens, and the same or fewer on 9 of them.
+- Failures cost Sheru 32.4 M tokens and Pi 3.7 M.
+- Pi ended 17 of its 25 failures on a cut-off. Sheru no longer dies that way, and 7 of its failures ran to the 200-turn limit at about 4 M tokens each.
+
+So the next lever is **when a failing run should stop**: a lower turn limit, or a check for progress. It should be measured on 1b with 3 rounds, since one round moves by about 4 tasks.
+

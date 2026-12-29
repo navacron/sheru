@@ -28,7 +28,7 @@
 Sheru has two halves:
 
 - **Chapters:** short, runnable lessons. Each adds one idea to an agent, from a loop with a single tool to subagents and MCP, until you could have written Sheru yourself. They assume basic Python and nothing about language models.
-- **Packages:** the full agent, in four layers. It works with local models as well as hosted ones, asks before risky actions, and keeps its fixed prompt and tool definitions to about 510 tokens.
+- **Packages:** the full agent, in four layers. It works with local models as well as hosted ones, asks before risky actions, and keeps its fixed prompt and tool definitions to about 545 tokens.
 
 Sheru is first a teaching project, then a useful tool. "Useful" has a measured meaning here: with the same model and tasks, it should solve about as many tasks as [Pi](https://github.com/earendil-works/pi), a mature coding agent, using no more tokens.
 
@@ -100,14 +100,14 @@ Settings live in `~/.config/sheru/config.toml` ([format](docs/specs/06-cli.md#co
 | **Permissions** | Ordinary work runs. Sheru asks before deleting, installing, the network, `sudo`, `git push` and the like, writes outside the project or to `.git/`, and files holding secrets. `permissions = "ask"` asks about anything that does not just read; `--yolo` is for sandboxes |
 | **Local and hosted models** | Anthropic, and any OpenAI-compatible server. `sheru doctor` checks tool calling, context size, caching and image input |
 | **Images** | From `read`, dropped files and the clipboard, for models that accept them |
-| **Long work** | Results capped to the window, old results elided, then summarized; sessions resumed with `-c`, branched with `/tree`; skills and notes |
+| **Long work** | Results capped to the window, with the whole output saved to a file the model can search; old results elided, then summarized, with sizes calibrated by the server's own token count; a reply cut off at the output limit gets a request for the next step instead of ending the run; sessions resumed with `-c`, branched with `/tree`; skills and notes |
 | **Setup and keys** | The first chat asks for a model: a local server, OpenRouter (with browser sign-in), Anthropic or OpenAI. `/setup` in a chat changes the model or only the advisor. `sheru auth` manages keys |
 | **Subagents** | With `--subagents` or `/subagents on`, the model can hand a task to a fresh agent: `explore` only reads, so a search of thirty files comes back as one paragraph; `worker` makes a self-contained change. Off by default after [ablation 005](evals/ablations/005-subagents.md): Qwen almost never used it |
 | **MCP servers** | With `--mcp` or `/mcp on`, the servers in `~/.config/sheru/mcp.json`, local or remote, through one `mcp` tool, so a 100-tool server costs no more per request than a 5-tool one. Calls ask first. `sheru mcp login NAME` signs in to servers that use OAuth. Off by default |
 | **A plan the model keeps** | With `--todo` or `/todo on`, a checklist the model keeps for work with several steps. Off by default after [ablation 006](evals/ablations/006-todo.md): no gain on Qwen, and more tokens |
 | **An advisor** | A stronger model the working model may ask for advice, such as a local Qwen advised by Claude. `--advisor provider/name`, or `[advisor]` in the config |
 
-**Coming next:** milestone 7, proof: harder local tasks for tuning ([proposal 03](docs/proposals/03-tier-1b.md)), then the full Terminal-Bench comparison with Pi. See the [roadmap](docs/specs/09-roadmap.md#status).
+**Coming next:** the rest of milestone 7, proof. The harder local tasks of [proposal 03](docs/proposals/03-tier-1b.md) are running and the first fixes from them are in; next is deciding when a failing run should stop, then the full Terminal-Bench comparison with Pi. See the [roadmap](docs/specs/09-roadmap.md#status).
 
 ## Learn by building
 
@@ -134,7 +134,7 @@ The [chapters](chapters/README.md) build an agent one idea at a time, in five pa
 - **The loop names no feature.** Permissions and output caps are hooks around it, so any feature can be removed by not registering it.
 - **The loop is short:** it is under 300 lines.
 - **Vendor SDKs stay in `sheru-ai`.** The other layers see one message format.
-- **The fixed prompt and core tools fit in 1,500 tokens.** They are about 510 today, or 523 when the model can see images, and a test fails if they pass the limit.
+- **The fixed prompt and core tools fit in 1,500 tokens.** They are about 545 today, or 559 when the model can see images, and a test fails if they pass the limit.
 
 ## Results so far
 
@@ -145,8 +145,13 @@ Each comparison uses the same model, tasks and limits for both harnesses, with [
 | 16 local tasks × 3 attempts, Qwen on a laptop | 48 / 48 | 47 / 48 | 1.91 × Pi |
 | 8 Terminal-Bench tasks × 1, Claude Haiku 5.5 | 6 / 8 | 6 / 8 | 0.71 × Pi |
 | 29 Terminal-Bench tasks × 3, Claude Haiku 5.5 | 67 / 87 | 63 / 87 | 0.62 × Pi |
+| 37 hard Terminal-Bench tasks × 1, Qwen, before the fixes below | 15 / 37 | 16 / 37 | 7.29 × Pi |
+| The same 37, after them | 14 / 37 | 13 / 37 | 7.82 × Pi |
+| 16 local tasks × 1, Qwen, after them | 16 / 16 | 16 / 16 | 0.73 × Pi |
 
-These are early numbers. On the local tasks, one attempt that ran 100 commands without editing anything used 2.13 million tokens; without it, Sheru used 0.72 × Pi's tokens. Eight Terminal-Bench tasks cannot tell two harnesses apart. The larger run puts Sheru 4.6 points ahead, with a 95% interval from 3.4 behind to 12.6 ahead: about equal, with fewer tokens. That is one model on 29 tasks, so it is not a claim of parity, which waits for a final run on new tasks. The [ledger](evals/ledger.md) lists every run, and the [reports](evals/reports) include every transcript and how each failure was classified.
+These are early numbers. On the local tasks, one attempt that ran 100 commands without editing anything used 2.13 million tokens; without it, Sheru used 0.72 × Pi's tokens. Eight Terminal-Bench tasks cannot tell two harnesses apart. The larger run puts Sheru 4.6 points ahead, with a 95% interval from 3.4 behind to 12.6 ahead: about equal, with fewer tokens. That is one model on 29 tasks, so it is not a claim of parity, which waits for a final run on new tasks. On the 37 hard tasks ([tier 1b](docs/proposals/03-tier-1b.md)), Qwen solves about as many with either harness, but Sheru's tokens are far higher. Reading the transcripts and Pi's source found the causes. A reply that filled the output limit with thinking ended the run in both harnesses, and Sheru's low size estimate trimmed the conversation every other turn, losing the prompt cache. Sheru now asks for a step after a cut-off and sizes the conversation by the server's count, which halved its uncached tokens. The ratio stays high for a different reason: Pi ends 17 of its 25 failed runs on a cut-off, after few tokens, while Sheru now keeps working to its 200-turn limit. On the 11 tasks both solved, Sheru used 2.4 × Pi's tokens, and the same or fewer on 9 of them. When a failing run should stop is the next question.
+
+The [ledger](evals/ledger.md) lists every run, and the [reports](evals/reports) include every transcript and how each failure was classified.
 
 ## Documentation
 

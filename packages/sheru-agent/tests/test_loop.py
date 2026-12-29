@@ -228,9 +228,27 @@ async def test_calls_in_a_cut_off_reply_do_not_run():
     assert end.reason == "done"
 
 
+async def test_cut_off_reply_without_calls_asks_for_a_step():
+    bench = Bench(reply("thinking a lot", stop_reason="length"), reply(call("look")), reply("ok"))
+    end = await bench.run()
+    assert end.reason == "done"
+    assert bench.log == ["start x", "end x"]
+    nudges = [m for m in bench.messages if isinstance(m, UserMessage) and "cut off" in m.text]
+    assert len(nudges) == 1
+
+
 async def test_cut_off_answer_is_not_called_done():
-    end = await Bench(reply("half an ans", stop_reason="length")).run()
+    bench = Bench(*[reply("half an ans", stop_reason="length")] * 3, max_turns=20)
+    end = await bench.run()
     assert end.reason == "length"
+    assert len(bench.provider.requests) == 3  # the first reply and two asks for a step
+
+
+async def test_cut_offs_are_counted_only_in_a_row():
+    cut = reply("thinking", stop_reason="length")
+    bench = Bench(cut, cut, reply(call("look")), cut, cut, reply("ok"))
+    end = await bench.run()
+    assert end.reason == "done"
 
 
 async def test_refusal_ends_the_run_without_running_tools():
