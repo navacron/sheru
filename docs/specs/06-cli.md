@@ -31,6 +31,12 @@ Common options: `--model provider/name`, `--advisor provider/name`, `--no-adviso
 | `/resume`, `/resume ID` | List this folder's recent sessions; switch to one. The start of an id is enough. A session from another folder works, with a warning that its paths may not fit |
 | `/name TEXT` | Name the session. A session is otherwise named by its first message |
 | `/session` | The session's id, name, message count and usage |
+| `/fork`, `/fork N` | List your messages; start a new session holding the conversation from before message N, and show that message to edit and send again. The old session is unchanged |
+| `/clone` | Start a new session holding a copy of this one |
+| `/copy` | Copy the last answer: `pbcopy`, `clip.exe` in WSL, `wl-copy` or `xclip`; otherwise the terminal's OSC 52 sequence |
+| `/export [PATH]` | Write the session as Markdown, or HTML for a path ending in `.html`: messages, answers, and tool calls with the first 12 lines of each result. The default is `sheru-ID.md` here. It holds every command and result, so read it before sharing |
+| `/later TEXT` | Send TEXT when the current task finishes, as a new message; a line typed while working goes in at the next turn instead |
+| `/NAME [ARGS]` | A prompt template ([below](#prompt-templates)) |
 | `/thinking`, `/thinking LEVEL` | Show or change how much the model thinks, for this chat: `off` or `on` on a local server, `low`, `medium` or `high` on a hosted one, or `default`, which sends nothing ([below](#thinking)) |
 | `!CMD`, `!!CMD` | Run a command yourself, in the project folder, without asking. With `!` its command and output, cut to the result cap, go with your next message; `!!` only shows them. It gets no keyboard input |
 | `/model [NAME]` | Show the model, or change it and keep the conversation. Warns that the prompt cache restarts, and when the new model is paid |
@@ -61,6 +67,18 @@ Ctrl+V needs a line editor that can watch keys, which `input()` cannot do. It ma
 - **History:** kept between chats in `~/.local/share/sheru/history` (or `SHERU_HISTORY`), with mode 0600. It holds one-line chat messages only, never an approval answer or a key typed in `/setup`.
 - **Pastes are found by timing,** not by asking the terminal whether more input waits: on macOS asking makes the terminal show the rest of a paste twice.
 - **Windows outside WSL:** no `readline`, so plain lines.
+
+### Prompt templates
+
+Each Markdown file in `~/.config/sheru/prompts/` (or `SHERU_USER_PROMPTS`) is a command named after it: `review.md` is `/review`. The project's `.sheru/prompts/` is read in a trusted folder only, and its templates replace the user's of the same name; folder trust covers them, so a change asks again. A `description:` in frontmatter, or else the first line, is shown in `/help`.
+
+| In the template | Becomes |
+|---|---|
+| `$1` to `$9` | One argument |
+| `$@`, `$ARGUMENTS` | All the arguments |
+| `${1:-default}`, `${@:-default}` | The same, or the default when missing |
+
+Arguments are split as a shell would, so `/review "error handling"` is one argument; a quote left open is kept as text. A template without placeholders gets its arguments after a blank line. A template named like a built-in command is skipped, with a warning when the chat opens.
 
 ### Thinking
 
@@ -149,5 +167,6 @@ It asks before using a paid provider.
 - Denied actions in print mode do not hang.
 - A project configuration file cannot change a provider address.
 - Snapshot tests cover the main displays using `FakeProvider`.
+- Proposal 05: `/later`; `/fork N` and `/clone` leave the original session unchanged; `/export` in both formats; `/copy` with a system tool and with OSC 52; templates with arguments, defaults, quoting, trust and a clash with a command; the turn-limit message.
 - The everyday chat: a paste and a continued line are one message; history keeps messages and not approval answers, in an owner-only file; Tab completes commands and `@paths`; `!` output goes with the next message and `!!` output does not; `/new`, `/resume`, `/name` and `/session`; `/thinking` reaches the request in each provider's form.
 - Attachments: dropped paths with spaces and quotes, `@path`, a bare name that is not attached, a model without image input, `/paste`, and a message that starts with a path.

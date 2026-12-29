@@ -174,6 +174,7 @@ class ChatDisplay:
                         "Stopped at the turn limit. Type continue to go on; "
                         "--max-turns N sets the limit."
                     )
+                    self.console.print(Text(message, style="yellow"))
                 elif reason != "done":
                     message = f"Stopped: {reason}" + (f" ({clean(error)})" if error else "")
                     self.console.print(Text(message, style="yellow"))

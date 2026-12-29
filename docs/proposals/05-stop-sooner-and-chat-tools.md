@@ -1,6 +1,6 @@
 # Proposal 05: stop failing runs sooner, and five chat tools
 
-**Status:** building, on branch `feat/stop-and-chat-tools`.
+**Status:** built on 2026-12-29, on branch `feat/stop-and-chat-tools`. The tier 1b check of the limit is still to run.
 
 ## Part 1: a lower turn limit
 
@@ -89,3 +89,11 @@ These are the next gaps against Pi 1.12.0 after [proposal 04](04-everyday-chat.m
   - `/fork` and `/clone`: what each new session holds, with the old one unchanged.
   - Templates: substitution, quoting, frontmatter, trust, and a clash with a built-in command.
 - **By hand on `qwen-local`.**
+
+**Checked by hand on `qwen-local`, 2026-12-29:**
+- **A template:** `/explain` from a test prompts folder was listed in `/help`, its `$@` was filled in, and Qwen answered it.
+- **`/later`** was sent as a normal message.
+- **`/fork 2`** started a session holding message 1, showed message 2 to send again, and left the original as it was.
+- **`/export out.html`** wrote the page.
+- **Not tried by hand:** `/copy`, which would have overwritten the real clipboard, and `/clone`. The offline tests cover both.
+

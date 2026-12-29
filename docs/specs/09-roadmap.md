@@ -29,7 +29,11 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
   - Tokens per solved attempt are still 7.82 × Pi's, now because Sheru's failing runs go on to the turn limit while Pi's end at a cut-off.
   - Tier 1 still passes 16 of 16, at 0.73 × Pi's tokens.
   - The fixed prompt is now 545 tokens.
-- **Next:** decide when a failing run should stop.
+- **Turn limit, 2026-12-29** ([proposal 05](../proposals/05-stop-sooner-and-chat-tools.md)): 200 became 120.
+  - Computed from the recorded runs: on the two tier 1b nights it would have saved 28% and 34% of tokens, without losing a solved task.
+  - It cannot reach the 1.10 target alone. At 100 turns Sheru would still use about 4 × Pi's tokens per solved attempt, because Pi's failures end early on cut-off replies.
+  - Whether the target should be measured on tasks both solve, or on uncached tokens, is left to the maintainer.
+- **Next:** a tier 1b run at 120 turns, to check the estimate.
 
 **M6: done** (2026-12-28): subagents (`task`, with `explore` and `worker`), MCP through one `mcp` tool with OAuth sign-in, and a `todo` tool, each off by default. [Chapter 16](../../chapters/16_subagents/README.md) and [chapter 17](../../chapters/17_mcp/README.md) are written.
 
