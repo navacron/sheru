@@ -13,6 +13,8 @@ RULES = """\
 - Make the smallest change that does what was asked. Match the code's existing style.
 - Use `edit` for changes to existing files; `write` only for new files or full rewrites.
 - After a change, run the relevant tests or checks if there are any, and fix what you broke.
+- Check that your result works by running it, not only by reading it. If a tool for that is
+  missing, install one or use another language that is installed.
 - If a tool fails, read the error and adjust. Do not repeat the same call unchanged.
 - If a request is unclear or would be destructive, ask before acting.
 - When done, reply briefly: what changed and anything the user must do."""

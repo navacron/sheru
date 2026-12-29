@@ -218,3 +218,20 @@ def test_the_ratio_is_never_below_one_or_learned_from_a_tiny_sample():
     low.usage = Usage(input_tokens=10)
     manager.learn([*messages, low])
     assert manager.ratio == 1.0
+
+
+async def test_a_cut_result_is_kept_whole_in_a_file(tmp_path: Path):
+    manager = ContextManager(FakeProvider(), LOCAL, fixed=500, spill=tmp_path)
+    call = ToolCall(id="call_1", name="bash", arguments={"command": "make"})
+    whole = "line\n" * 20_000 + "ERROR at the end"
+    output = await manager.after_tool(call, _output(whole))
+    path = tmp_path / "bash-call1.txt"
+    assert f"the whole output is in {path}" in output.text
+    assert path.read_text() == whole
+
+
+async def test_a_short_result_writes_no_file(tmp_path: Path):
+    manager = ContextManager(FakeProvider(), LOCAL, fixed=500, spill=tmp_path)
+    call = ToolCall(id="c", name="bash", arguments={"command": "ls"})
+    assert (await manager.after_tool(call, _output("a b"))).text == "a b"
+    assert not any(tmp_path.iterdir())  # noqa: ASYNC240

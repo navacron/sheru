@@ -16,9 +16,11 @@ and the cache was lost every second turn (tier 1b, `path-tracing`: 94 times in 1
 """
 
 import json
+import tempfile
 from collections.abc import Awaitable, Callable
 from contextlib import aclosing
 from dataclasses import dataclass
+from pathlib import Path
 
 from sheru_agent import Hooks, ToolOutput
 from sheru_ai import (
@@ -58,6 +60,7 @@ SUMMARIZER = (
     "short bullet points or 'None': " + ", ".join(HEADINGS) + "."
 )
 MAX_PART = 4_000  # characters of any one message shown to the summarizer
+SPILL = Path(tempfile.gettempdir()) / "sheru-output"  # whole outputs of cut results
 MAX_RATIO = 3.0  # the most server tokens per estimated token the manager will believe
 
 
@@ -290,6 +293,7 @@ class ContextManager(Hooks):
         *,
         summaries: bool = True,
         notify: Notify = _quiet,
+        spill: Path | None = SPILL,
     ) -> None:
         self.provider = provider
         self.model = model
@@ -298,6 +302,7 @@ class ContextManager(Hooks):
         self.summaries = summaries
         self.notify = notify
         self.ratio = 1.0  # the server's tokens per estimated token, learned from its counts
+        self.spill = spill  # where whole outputs go when they are cut; None keeps none
 
     def learn(self, messages: list[Message]) -> None:
         """Compare the server's last count with the guess from characters for the same
@@ -318,12 +323,29 @@ class ContextManager(Hooks):
         limit = self.budget.result_chars
         if len(output.text) <= limit:
             return output
+        # As in Pi, the whole output is kept in a file, so the model can search it with `rg`
+        # or read parts of it instead of running the command again.
+        where = self.keep_whole(call, output.text)
         # For commands the end matters most: that is where errors and exit codes are.
+        size = len(output.text)
         if call.name == "bash":
-            text = f"[First {len(output.text) - limit} characters cut]\n{output.text[-limit:]}"
+            text = f"[First {size - limit} characters cut{where}]\n{output.text[-limit:]}"
         else:
-            text = f"{output.text[:limit]}\n[Cut at {limit} of {len(output.text)} characters]"
+            text = f"{output.text[:limit]}\n[Cut at {limit} of {size} characters{where}]"
         return output.model_copy(update={"text": text})
+
+    def keep_whole(self, call: ToolCall, text: str) -> str:
+        """Write `text` to a file and say where, or say nothing if that fails."""
+        if self.spill is None:
+            return ""
+        try:
+            self.spill.mkdir(parents=True, exist_ok=True)
+            name = "".join(c for c in call.id if c.isalnum())[-24:]
+            path = self.spill / f"{call.name}-{name}.txt"
+            path.write_text(text)
+        except OSError:
+            return ""
+        return f"; the whole output is in {path}"
 
     async def before_request(self, messages: list[Message]) -> list[Message]:
         self.learn(messages)
