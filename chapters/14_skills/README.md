@@ -2,7 +2,7 @@
 
 ## Problem
 
-Some knowledge is needed only now and then: how this project makes a release, how your team writes a changelog, the steps for a database migration. Chapter 5's `AGENTS.md` puts instructions in every request. That works for a few lines. Put ten procedures there and every request carries them all, mostly unused, at the cost of tokens and of the model's attention.
+Some knowledge is needed only now and then: how this project makes a release, how your team writes a changelog, the steps for a database migration. The usual place for project instructions is a file such as `AGENTS.md` at the top of the project, which agents put into the system prompt of every request. That works for a few lines. Put ten procedures there and every request carries them all, mostly unused, at the cost of tokens and of the model's attention.
 
 The agent also forgets. Each session starts from nothing. If it learned yesterday that the tests run with `uv run pytest -q` and that this project uses tabs, it learns them again today, by trial and error.
 

@@ -27,8 +27,8 @@
 
 Sheru has two halves:
 
-- **Chapters:** short, runnable lessons. Each adds one idea to an agent, starting from a loop with a single tool, until you could have written Sheru yourself. Seventeen of eighteen are written, including one on measuring an agent.
-- **Packages:** the full agent, in four layers. It works with local models as well as hosted ones, asks before risky actions, and keeps its fixed prompt and tool definitions to about 510 tokens.
+- **Chapters:** short, runnable lessons. Each adds one idea to an agent, from a loop with a single tool to subagents and MCP, until you could have written Sheru yourself. They assume basic Python and nothing about language models.
+- **Packages:** the full agent, in four layers. It works with local models as well as hosted ones, asks before risky actions, and keeps its fixed prompt and tool definitions to about 545 tokens.
 
 Sheru is first a teaching project, then a useful tool. "Useful" has a measured meaning here: with the same model and tasks, it should solve about as many tasks as [Pi](https://github.com/earendil-works/pi), a mature coding agent, using no more tokens.
 
@@ -85,13 +85,11 @@ To read the code, run the chapters or change Sheru, clone it. You need [uv](http
 ```bash
 git clone https://github.com/navacron/sheru.git && cd sheru
 uv run pytest                                     # everything offline, no model needed
-uv run sheru                                      # the same commands, run from the checkout
+uv run sheru                                      # Sheru, run from the checkout
 uv tool install --editable packages/sheru-cli     # a sheru command that runs this checkout
 ```
 
-Setup finds local servers by itself, and keeps keys in `~/.config/sheru/auth.json`, apart from the settings. Without setup, `SHERU_BASE_URL` names a local server, and `--model anthropic/claude-haiku-5-5` a hosted model. From a checkout, run Sheru in another project with `uv run --project /path/to/sheru sheru`, or install it with `--editable` as above. Models and servers can be set in `~/.config/sheru/config.toml` ([format](docs/specs/06-cli.md#configuration)).
-
-**Images:** in a chat, drop a screenshot on the terminal or type `/paste`, and the model sees it. The agent's `read` tool also returns image files. Claude models accept images. For a local model, `sheru doctor` checks whether it can see them, and `image_input = true` turns them on.
+Settings live in `~/.config/sheru/config.toml` ([format](docs/specs/06-cli.md#configuration)), and keys apart from them in `~/.config/sheru/auth.json`.
 
 ## What works today
 
@@ -102,42 +100,30 @@ Setup finds local servers by itself, and keeps keys in `~/.config/sheru/auth.jso
 | **Permissions** | Ordinary work runs. Sheru asks before deleting, installing, the network, `sudo`, `git push` and the like, writes outside the project or to `.git/`, and files holding secrets. `permissions = "ask"` asks about anything that does not just read; `--yolo` is for sandboxes |
 | **Local and hosted models** | Anthropic, and any OpenAI-compatible server. `sheru doctor` checks tool calling, context size, caching and image input |
 | **Images** | From `read`, dropped files and the clipboard, for models that accept them |
-| **Long work** | Results capped to the window, old results elided, then summarized; sessions resumed with `-c`, branched with `/tree`; skills and notes |
+| **Long work** | Results capped to the window, with the whole output saved to a file the model can search; old results elided, then summarized, with sizes calibrated by the server's own token count; a reply cut off at the output limit gets a request for the next step instead of ending the run; sessions resumed with `-c`, branched with `/tree`; skills and notes |
 | **Setup and keys** | The first chat asks for a model: a local server, OpenRouter (with browser sign-in), Anthropic or OpenAI. `/setup` in a chat changes the model or only the advisor. `sheru auth` manages keys |
-| **Subagents** | With `--subagents` or `/subagents on`, the model can hand a task to a fresh agent: `explore` only reads, so a search of thirty files comes back as one paragraph; `worker` makes a self-contained change. Off by default until measured |
-| **MCP servers** | With `--mcp` or `/mcp on`, servers in `~/.config/sheru/mcp.json`, over stdio or HTTP, reached through one `mcp` tool: the model searches, reads a tool's arguments, then calls it. A 100-tool server costs no more per request than a 5-tool one. Calls ask first unless you `allow` the tool. API keys go in headers; `sheru mcp login NAME` signs in with OAuth. Images and other files a tool returns are saved in `.sheru/mcp-output/`. Off by default, to keep local models' prompts short |
-| **A plan the model keeps** | With `--todo` or `/todo on`, a `todo` tool: the model keeps a checklist for work with several steps, shown in the chat, and sees it again every few steps. 123 tokens a request; off by default after [ablation 006](evals/ablations/006-todo.md): no gain on Qwen, and more tokens |
+| **Subagents** | With `--subagents` or `/subagents on`, the model can hand a task to a fresh agent: `explore` only reads, so a search of thirty files comes back as one paragraph; `worker` makes a self-contained change. Off by default after [ablation 005](evals/ablations/005-subagents.md): Qwen almost never used it |
+| **MCP servers** | With `--mcp` or `/mcp on`, the servers in `~/.config/sheru/mcp.json`, local or remote, through one `mcp` tool, so a 100-tool server costs no more per request than a 5-tool one. Calls ask first. `sheru mcp login NAME` signs in to servers that use OAuth. Off by default |
+| **A plan the model keeps** | With `--todo` or `/todo on`, a checklist the model keeps for work with several steps. Off by default after [ablation 006](evals/ablations/006-todo.md): no gain on Qwen, and more tokens |
 | **An advisor** | A stronger model the working model may ask for advice, such as a local Qwen advised by Claude. `--advisor provider/name`, or `[advisor]` in the config |
 
-**Coming next:** milestone 7, proof: harder local tasks for tuning ([proposal 03](docs/proposals/03-tier-1b.md)), then the full Terminal-Bench comparison with Pi. See the [roadmap](docs/specs/09-roadmap.md#status).
+**Coming next:** the rest of milestone 7, proof. The harder local tasks of [proposal 03](docs/proposals/03-tier-1b.md) are running and the first fixes from them are in; next is deciding when a failing run should stop, then the full Terminal-Bench comparison with Pi. See the [roadmap](docs/specs/09-roadmap.md#status).
 
 ## Learn by building
 
-The chapters build an agent one idea at a time. Each is a single file that runs on its own, with a README, a diagram and offline tests. Nothing beyond basic Python is assumed: Pydantic and `async` are taught where they first appear.
+The [chapters](chapters/README.md) build an agent one idea at a time, in five parts. Each chapter is a single file that runs on its own, with a README, a diagram and offline tests. Read them in order; [chapter 0](chapters/00_basics/README.md) explains messages, tokens and tool calls for anyone new to language models.
 
-| # | Chapter | The idea |
+| Part | Chapters | What you build |
 |---|---|---|
-| 1 | [The loop](chapters/01_loop/README.md) | A model, one `bash` tool and a `while` loop make an agent |
-| 2 | [Four tools](chapters/02_tools/README.md) | Adding a tool means adding a function and a schema; errors are results |
-| 3 | [Streaming and events](chapters/03_events/README.md) | The loop reports; the screen listens |
-| 4 | [Providers and local models](chapters/04_providers/README.md) | One message format, many vendors, shown with text and images |
-| 5 | [Hooks and permissions](chapters/05_hooks/README.md) | Change behavior around the loop, not inside it |
-| 6 | [Typed messages](chapters/06_types/README.md) | Check data where it enters; save and resume a conversation |
-| 7 | [Streaming from real servers](chapters/07_streaming/README.md) | Collect a stream in one place, and survive each server's habits |
-| 8 | [Async](chapters/08_async/README.md) | Run calls together, stop cleanly, and answer every call |
-| 9 | [Know your model](chapters/09_models/README.md) | Write down what you know about a model, then measure it |
-| 10 | [Measuring an agent](chapters/10_evals/README.md) | Hidden tests, several attempts, and an interval decide, not a few tries by hand |
-| 11 | [The context budget](chapters/11_context_budget/README.md) | Count tokens, cap output, keep the prefix stable |
-| 12 | [Compaction](chapters/12_compaction/README.md) | Elide first, summarize second, never split a call from its result |
-| 13 | [Sessions](chapters/13_sessions/README.md) | An append-only tree gives resume, crash repair and branching |
-| 14 | [Skills and memory](chapters/14_skills/README.md) | List knowledge cheaply; load it when needed |
-| 15 | [Two models](chapters/15_two_models/README.md) | A stronger model as a tool the working model calls |
+| 1. A working agent | [0](chapters/00_basics/README.md) to [5](chapters/05_hooks/README.md) | A loop, four tools, streaming, two vendors, and permissions |
+| 2. The shape of the real code | [6](chapters/06_types/README.md) to [9](chapters/09_models/README.md) | Typed messages, real servers' streams, async, and model profiles |
+| 3. Measuring | [10](chapters/10_evals/README.md) | A small benchmark, and how to tell whether a change helped |
+| 4. Long work | [11](chapters/11_context_budget/README.md) to [14](chapters/14_skills/README.md) | A context budget, compaction, sessions, skills and memory |
+| 5. More than one agent | [15](chapters/15_two_models/README.md) to [17](chapters/17_mcp/README.md) | An advisor model, subagents, and MCP servers |
 
 <p align="center">
   <img src="chapters/01_loop/images/loop.svg" alt="The agent loop: the prompt goes to the model; if it asks for a tool, your code runs it and appends the result, then asks again; otherwise its text is the answer" width="640">
 </p>
-
-Chapters 1 to 5 build a usable agent. Chapters 6 to 9 give it the shape of the real code, so that the [tour of the packages](docs/codebase.md) makes sense, with recipes for adding a tool, a hook or a model setting. Chapter 10 shows how to measure an agent, with background on benchmarks and how Sheru's evals are run. Chapters 11 to 14 cover the context budget, compaction, sessions, skills and memory. Chapter 15 pairs two models: a stronger one advises the one doing the work. Chapter 16 hands work to subagents with a fresh context, and chapter 17 reaches other programs' tools through MCP. Chapter 18, on ablations, is written with the milestone that builds it.
 
 ## How it is built
 
@@ -148,7 +134,7 @@ Chapters 1 to 5 build a usable agent. Chapters 6 to 9 give it the shape of the r
 - **The loop names no feature.** Permissions and output caps are hooks around it, so any feature can be removed by not registering it.
 - **The loop is short:** it is under 300 lines.
 - **Vendor SDKs stay in `sheru-ai`.** The other layers see one message format.
-- **The fixed prompt and core tools fit in 1,500 tokens.** They are about 510 today, or 523 when the model can see images, and a test fails if they pass the limit.
+- **The fixed prompt and core tools fit in 1,500 tokens.** They are about 545 today, or 559 when the model can see images, and a test fails if they pass the limit.
 
 ## Results so far
 
@@ -156,31 +142,28 @@ Each comparison uses the same model, tasks and limits for both harnesses, with [
 
 | Run | Sheru | Pi | Sheru's tokens per solved task |
 |---|---|---|---|
-| 13 local tasks × 3 attempts, Qwen on a laptop | 39 / 39 | 38 / 39 | 0.67 × Pi |
+| 16 local tasks × 3 attempts, Qwen on a laptop | 48 / 48 | 47 / 48 | 1.91 × Pi |
 | 8 Terminal-Bench tasks × 1, Claude Haiku 5.5 | 6 / 8 | 6 / 8 | 0.71 × Pi |
 | 29 Terminal-Bench tasks × 3, Claude Haiku 5.5 | 67 / 87 | 63 / 87 | 0.62 × Pi |
+| 37 hard Terminal-Bench tasks × 1, Qwen, before the fixes below | 15 / 37 | 16 / 37 | 7.29 × Pi |
+| The same 37, after them | 14 / 37 | 13 / 37 | 7.82 × Pi |
+| 16 local tasks × 1, Qwen, after them | 16 / 16 | 16 / 16 | 0.73 × Pi |
 
-These are early numbers. The local tasks are small, and eight Terminal-Bench tasks cannot tell two harnesses apart. The larger run puts Sheru 4.6 points ahead, with a 95% interval from 3.4 behind to 12.6 ahead: about equal, with fewer tokens. That is one model on 29 tasks, so it is not a claim of parity, which waits for a final run on new tasks. It also found a weakness in Sheru, which kills background processes when a command ends, now [being measured](evals/ablations/002-background-processes.md). The [reports](evals/reports) include every transcript and how each failure was classified.
+These are early numbers. On the local tasks, one attempt that ran 100 commands without editing anything used 2.13 million tokens; without it, Sheru used 0.72 × Pi's tokens. Eight Terminal-Bench tasks cannot tell two harnesses apart. The larger run puts Sheru 4.6 points ahead, with a 95% interval from 3.4 behind to 12.6 ahead: about equal, with fewer tokens. That is one model on 29 tasks, so it is not a claim of parity, which waits for a final run on new tasks. On the 37 hard tasks ([tier 1b](docs/proposals/03-tier-1b.md)), Qwen solves about as many with either harness, but Sheru's tokens are far higher. Reading the transcripts and Pi's source found the causes. A reply that filled the output limit with thinking ended the run in both harnesses, and Sheru's low size estimate trimmed the conversation every other turn, losing the prompt cache. Sheru now asks for a step after a cut-off and sizes the conversation by the server's count, which halved its uncached tokens. The ratio stays high for a different reason: Pi ends 17 of its 25 failed runs on a cut-off, after few tokens, while Sheru now keeps working to its 200-turn limit. On the 11 tasks both solved, Sheru used 2.4 × Pi's tokens, and the same or fewer on 9 of them. When a failing run should stop is the next question.
+
+The [ledger](evals/ledger.md) lists every run, and the [reports](evals/reports) include every transcript and how each failure was classified.
 
 ## Documentation
 
 | Read | For |
 |---|---|
-| [Architecture](docs/specs/01-architecture.md) | Start here: layers, data flow, requirements |
-| [sheru-ai](docs/specs/02-ai.md) | Messages, providers, local models, images |
-| [sheru-agent](docs/specs/03-agent.md) | The loop, events and hooks |
-| [sheru-coding](docs/specs/04-coding.md) | Tools, permissions, context, sessions, skills, memory |
-| [Subagents and MCP](docs/specs/05-subagents-and-mcp.md) | Delegation and external tools at low token cost |
-| [Setup and advisor](docs/specs/10-setup-and-advisor.md) | First run, keys and sign-in; a cheap and a capable model together |
-| [sheru-cli](docs/specs/06-cli.md) | Commands, configuration, output modes |
-| [Tour of the packages](docs/codebase.md) | How the chapters map to the code, and how to add a feature |
-| [Ledger](evals/ledger.md) and [ablations](evals/ablations/README.md) | Every eval run in one table, and what each feature costs and changes |
-| [Outreach](docs/outreach.md) | The planned blog posts and video, and their rules |
-| [Chapters](docs/specs/07-chapters.md) | The learning path, and how chapters are written |
-| [Evals](docs/specs/08-evals.md) | Benchmarks, fairness rules, spending limits |
-| [Roadmap](docs/specs/09-roadmap.md) | Build order, status and exit criteria |
-| [Installable Sheru](docs/proposals/02-installable-sheru.md) | Proposed: a one-command install, releases and PyPI, and how installing a Python program works |
-| [Research](docs/research.md) and [references](docs/references.md) | The evidence behind these choices, and the repositories studied |
+| [Chapters](chapters/README.md) | Learn how an agent works, by building one |
+| [Tour of the packages](docs/codebase.md) | Read or change Sheru itself |
+| [Architecture](docs/specs/01-architecture.md) | The design, starting with the four layers |
+| [Evals](evals/README.md) and [ablations](evals/ablations/README.md) | How Sheru is measured, and what each feature costs and changes |
+| [Roadmap](docs/specs/09-roadmap.md) | What is done and what comes next |
+
+Everything else, in reading order, is in the [documentation index](docs/README.md).
 
 ## Credits
 

@@ -22,6 +22,15 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
 
 ## Status
 
+**M7: in progress.** [Tier 1b](../proposals/03-tier-1b.md), 37 harder Terminal-Bench tasks on the local model, is the tuning set.
+- **Baseline** ([report](../../evals/reports/2026-12-28-tier1b-1b/summary.md)): Sheru 15 of 37, Pi 16 of 37. Sheru used 7.29 × Pi's tokens per solved attempt.
+- **First fixes, 2026-12-29** ([report](../../evals/reports/2026-12-29-tier1b-fix1b/summary.md)): a cut-off reply no longer ends the run, sizes are calibrated by the server's count, cut output is saved, and a rule says to check work by running it.
+  - Sheru 14 of 37, Pi 13 of 37. Sheru's uncached input halved.
+  - Tokens per solved attempt are still 7.82 × Pi's, now because Sheru's failing runs go on to the turn limit while Pi's end at a cut-off.
+  - Tier 1 still passes 16 of 16, at 0.73 × Pi's tokens.
+  - The fixed prompt is now 545 tokens.
+- **Next:** decide when a failing run should stop.
+
 **M6: done** (2026-12-28): subagents (`task`, with `explore` and `worker`), MCP through one `mcp` tool with OAuth sign-in, and a `todo` tool, each off by default. [Chapter 16](../../chapters/16_subagents/README.md) and [chapter 17](../../chapters/17_mcp/README.md) are written.
 
 - **Exit criterion 1, startup cost is the same with 5 or 100 MCP tools:** `test_the_prompt_and_tools_are_the_same_size_with_5_or_100_tools`. The `mcp` tool is 186 tokens a request whatever the servers hold; declaring 103 tools directly would be 6,280.

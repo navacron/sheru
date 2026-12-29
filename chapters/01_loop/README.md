@@ -1,5 +1,7 @@
 # 1. The loop
 
+> New to language models? [Chapter 0](../00_basics/README.md) explains messages, tokens, the context window and tool calls in a few minutes.
+
 ## Problem
 
 Ask a model "how many Python files are here?" and it can tell you which command to run. It cannot run it. You copy the command into a terminal, paste the output back, and wait for the next command. You are the loop.
@@ -62,6 +64,6 @@ uv run chapters/01_loop/agent.py
 
 ## Where this lives in production
 
-[`sheru_agent/loop.py`](../../packages/sheru-agent/src/sheru_agent/loop.py), in `_loop` and `_run_tools`. It has the same shape, and adds a turn limit, parallel calls, cancellation that leaves the conversation valid, and refusal to run calls from a reply that was cut off.
+[`sheru_agent/loop.py`](../../packages/sheru-agent/src/sheru_agent/loop.py), in `_loop` and `_run_tools`. It has the same shape, and adds a turn limit, parallel calls, cancellation that leaves the conversation valid, and refusal to run calls from a reply that was cut off. When a cut-off reply has no calls at all, it asks the model for its next step, up to twice in a row, instead of ending the run.
 
 Next: [Four tools](../02_tools/README.md)
