@@ -31,7 +31,7 @@ async def test_lines_typed_while_working_are_queued_until_a_command():
     reader.working = True
     for line in ("also check the tests", "", "/usage", "and then this"):
         keys.put(line)
-    settle()
+        settle()  # typed, not pasted: a paste would be one message
     messages = await Queued(reader, lambda n: None).queued_messages()
     assert [m.text for m in messages] == ["also check the tests"]
     assert announced == ["also check the tests", "/usage", "and then this"]
@@ -105,3 +105,55 @@ async def test_a_message_typed_at_an_approval_is_a_no_and_is_sent_next():
     assert not (await answer("n")).allow and reader.take_queued() == []
     assert (await answer("Y")).allow
     keys.put(None)
+
+
+def reader_for(lines: list[str], **options) -> tuple[queue.Queue, LineReader]:
+    """A reader that has `lines` waiting before it starts, as a paste does."""
+    keys: queue.Queue = queue.Queue()
+    for line in lines:
+        keys.put(line)
+
+    def read(prompt: str) -> str:
+        line = keys.get()
+        if line is None:
+            raise EOFError
+        return line
+
+    return keys, LineReader(read, live=True, **options)
+
+
+def test_pasted_lines_are_one_message():
+    keys, reader = reader_for(["Traceback (most recent call last):", '  File "a.py"', "Error"])
+    assert reader.next("> ") == 'Traceback (most recent call last):\n  File "a.py"\nError'
+
+
+def test_a_line_ending_in_a_backslash_goes_on_to_the_next():
+    keys, reader = reader_for(["first line\\"])
+    settle()
+    keys.put("second line")
+    assert reader.next("> ") == "first line\nsecond line"
+
+
+def test_history_keeps_messages_but_not_approval_answers():
+    kept: list[str] = []
+    keys, reader = reader_for([], remember=kept.append)
+    keys.put("fix the parser")
+    assert reader.next("> ") == "fix the parser"
+    reader.working = True
+    answer = []
+    asking = threading.Thread(target=lambda: answer.append(reader.ask("Allow? ")))
+    asking.start()
+    settle()
+    keys.put("y")
+    asking.join(timeout=2)
+    assert answer == ["y"] and kept == ["fix the parser"]
+
+
+def test_a_bang_command_typed_while_working_waits_for_the_prompt():
+    keys, reader = reader_for([])
+    reader.working = True
+    keys.put("!git status")
+    settle()
+    assert reader.take_queued() == []
+    reader.working = False
+    assert reader.next("> ") == "!git status"

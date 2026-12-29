@@ -158,6 +158,11 @@ class SessionStore:
                 "UPDATE sessions SET title = ? WHERE id = ? AND title IS NULL", (title, session_id)
             )
 
+    def rename(self, session_id: str, title: str) -> None:
+        """Set the title, even if it has one: /name. Later messages leave it as it is."""
+        with self.db:
+            self.db.execute("UPDATE sessions SET title = ? WHERE id = ?", (title, session_id))
+
     def branch(self, session_id: str, entry_id: str | None) -> None:
         """Continue from `entry_id`, an earlier entry: the later ones stay, on the old branch."""
         with self.db:

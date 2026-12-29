@@ -27,6 +27,12 @@ Common options: `--model provider/name`, `--advisor provider/name`, `--no-adviso
 | `/help`, `/quit` | Help, exit. Leaving a chat that has messages, by `/quit`, `/exit`, Ctrl+D or Ctrl+C twice, prints `Continue later with: sheru -r ID` |
 | `/paste` | Attach the clipboard's image to the next message |
 | A full path or `@path` to an image | Attaches it to the message. Dropping a file on most terminals types its full path |
+| `/new` | Start a new session in this folder. The old one stays saved |
+| `/resume`, `/resume ID` | List this folder's recent sessions; switch to one. The start of an id is enough. A session from another folder works, with a warning that its paths may not fit |
+| `/name TEXT` | Name the session. A session is otherwise named by its first message |
+| `/session` | The session's id, name, message count and usage |
+| `/thinking`, `/thinking LEVEL` | Show or change how much the model thinks, for this chat: `off` or `on` on a local server, `low`, `medium` or `high` on a hosted one, or `default`, which sends nothing ([below](#thinking)) |
+| `!CMD`, `!!CMD` | Run a command yourself, in the project folder, without asking. With `!` its command and output, cut to the result cap, go with your next message; `!!` only shows them. It gets no keyboard input |
 | `/model [NAME]` | Show the model, or change it and keep the conversation. Warns that the prompt cache restarts, and when the new model is paid |
 | `/subagents`, `/subagents on\|off` | Show whether the `task` tool is on and what tasks used; add or remove it for this session. The tool list changes, so the next request starts a new prompt cache |
 | `/mcp`, `/mcp on\|off`, `/mcp login\|logout NAME` | List the MCP servers and their sign-in state; add or remove the `mcp` tool and the servers' prompt lines for this session; sign in to a server in the browser |
@@ -37,7 +43,9 @@ Common options: `--model provider/name`, `--advisor provider/name`, `--no-adviso
 | `/tree`, `/tree N` | List your messages; continue from just before message N. The old branch is kept |
 | `/usage` | Tokens and cost, by turn and subagent |
 | `/context` | What is using the context window now |
-| Enter while working | Queue a message for the next turn. Only on a terminal: piped input is read a line at a time, between runs. Commands typed while working wait for the prompt |
+| Enter while working | Queue a message for the next turn. Only on a terminal: piped input is read a line at a time, between runs. Commands, and `!` commands, typed while working wait for the prompt |
+| Up, Down, Tab | Recall earlier messages; complete commands after `/` and paths after `@` |
+| A pasted block, or a line ending in `\` | One message. Lines that arrive within 30 ms of each other were pasted |
 | Ctrl+C | Stop the current run. Press again at an empty prompt to exit |
 
 **Attaching images.** A terminal sends a program text only, so it cannot paste a picture. Two ways round that:
@@ -48,6 +56,24 @@ Common options: `--model provider/name`, `--advisor provider/name`, `--no-adviso
 Each attachment prints one line, such as `Attached shot.png (120 KB)`, or why it was not attached. The 5 MB limit of `read` applies. If the model cannot see images, nothing is attached, and Sheru says how to turn on `image_input` if the model can. Print and JSON modes never attach: in them a path in the prompt stays text, and the model reads the file with `read` if it needs to. This also keeps eval runs unchanged.
 
 Ctrl+V needs a line editor that can watch keys, which `input()` cannot do. It may come with a full-screen UI.
+
+**Line editing.** On a terminal, Python's own `readline` gives the prompt its keys: libedit on macOS, GNU readline on Linux. Nothing more is installed.
+- **History:** kept between chats in `~/.local/share/sheru/history` (or `SHERU_HISTORY`), with mode 0600. It holds one-line chat messages only, never an approval answer or a key typed in `/setup`.
+- **Pastes are found by timing,** not by asking the terminal whether more input waits: on macOS asking makes the terminal show the rest of a paste twice.
+- **Windows outside WSL:** no `readline`, so plain lines.
+
+### Thinking
+
+`/thinking` and `thinking = "off"` in a `[models."provider/name"]` section set the same thing. It goes in the model's `extra_body`, in the form the provider understands:
+
+| Provider | Sent | Levels |
+|---|---|---|
+| A local server | `chat_template_kwargs.enable_thinking` | `off`, `on`: chat templates such as Qwen's have no levels |
+| Anthropic | `output_config.effort` | `low`, `medium`, `high`: Claude models cannot turn thinking off |
+| OpenAI, or another paid OpenAI-compatible provider | `reasoning_effort` | `low`, `medium`, `high` |
+| OpenRouter | `reasoning.effort` | `low`, `medium`, `high` |
+
+`default` takes the setting out, and sends nothing. A change alters the request, so the next one misses the prompt cache once. `/model` switches to the new model's own setting. Evals never set it, so their requests are unchanged.
 
 `/context` is also a teaching tool. It shows the sizes of the system prompt, tool definitions, project instructions, conversation and tool results.
 
@@ -81,11 +107,12 @@ api_key_env = "OPENROUTER_API_KEY"
 context_window = 32768
 max_output_tokens = 4096
 max_parallel_requests = 1
+thinking = "off"                  # or "on"; low, medium or high on hosted models
 ```
 
 Setup, sign-in, `auth.json` and `[advisor]` are in [10](10-setup-and-advisor.md). Keys are never in this file.
 
-Order of precedence: command options, environment variables, project file (`.sheru/config.toml`), user file, defaults. The project file is read only in trusted folders and cannot set provider addresses, key names, the advisor or permissions. Otherwise a repository could send your key to another server. It may set only `model` and, under `[models."provider/name"]`, `context_window`, `max_output_tokens`, `max_parallel_requests`, `image_input` and `extra_body`; not prices, so it cannot hide what a run costs. Other keys are ignored with a warning.
+Order of precedence: command options, environment variables, project file (`.sheru/config.toml`), user file, defaults. The project file is read only in trusted folders and cannot set provider addresses, key names, the advisor or permissions. Otherwise a repository could send your key to another server. It may set only `model` and, under `[models."provider/name"]`, `context_window`, `max_output_tokens`, `max_parallel_requests`, `image_input`, `extra_body` and `thinking`; not prices, so it cannot hide what a run costs. Other keys are ignored with a warning.
 
 Folder trust covers the project's skills (`.sheru/skills`) and this file together. A chat asks once; print mode never asks, and loads neither until the folder is trusted. Trust ends when any of those files changes. Trusted folders are listed, with a hash of those files, in `~/.config/sheru/trusted.json`.
 
@@ -122,4 +149,5 @@ It asks before using a paid provider.
 - Denied actions in print mode do not hang.
 - A project configuration file cannot change a provider address.
 - Snapshot tests cover the main displays using `FakeProvider`.
+- The everyday chat: a paste and a continued line are one message; history keeps messages and not approval answers, in an owner-only file; Tab completes commands and `@paths`; `!` output goes with the next message and `!!` output does not; `/new`, `/resume`, `/name` and `/session`; `/thinking` reaches the request in each provider's form.
 - Attachments: dropped paths with spaces and quotes, `@path`, a bare name that is not attached, a model without image input, `/paste`, and a message that starts with a path.

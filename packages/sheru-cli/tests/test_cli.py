@@ -733,3 +733,63 @@ def test_going_back_with_tree_drops_the_plan_of_the_branch_left(script, monkeypa
     before, _, after = text.partition("Continuing from before message 2.")
     assert "[>] Later work" in before  # the plan made in the branch that is left
     assert after and "Later work" not in after  # gone after going back
+
+
+# Proposal 04: an everyday chat
+
+
+def chat_with(typed: str):
+    result = CliRunner().invoke(main.chat_app, [], input=typed)
+    assert result.exit_code == 0, result.output
+    return result.output
+
+
+def test_a_bang_command_goes_with_the_next_message(script):
+    provider = script(reply("Seen."))
+    output = chat_with("!echo hello-there\nwhat did it say?\n")
+    assert "hello-there" in output and "[exit code 0]" in output
+    sent = provider.requests[0].messages[0].text
+    assert "I ran `echo hello-there` myself (exit code 0)" in sent
+    assert sent.endswith("what did it say?")
+
+
+def test_a_double_bang_command_is_kept_from_the_model(script):
+    provider = script(reply("ok"))
+    output = chat_with("!!echo secret-thing\nhello\n")
+    assert "secret-thing" in output
+    assert provider.requests[0].messages[0].text == "hello"
+
+
+def test_new_starts_an_empty_conversation_and_resume_goes_back(script):
+    provider = script(reply("Noted."), reply("Fresh."), reply("It was 42."))
+    chat_with("remember 42\n/new\nhello\n")
+    assert [m.text for m in provider.requests[1].messages] == ["hello"]
+    store = main.SessionStore()
+    old = next(s for s in store.recent(Path.cwd()) if s.title == "remember 42")
+    output = chat_with(f"/resume\n/resume {old.id[:8]}\nwhat number?\n")
+    assert "remember 42" in output and f"Switched to session {old.id}" in output
+    texts = [m.text for m in provider.requests[2].messages if m.role == "user"]
+    assert texts == ["remember 42", "what number?"]
+
+
+def test_name_and_session_show_the_session(script):
+    script(reply("ok"))
+    output = chat_with("hello\n/name parser work\n/session\n")
+    assert "Named: parser work" in output and "Name: parser work" in output
+    assert "Messages: 1 of yours" in output
+    assert main.SessionStore().recent(Path.cwd())[0].title == "parser work"
+
+
+def test_thinking_off_reaches_the_request(script):
+    provider = script(reply("one"), reply("two"))
+    output = chat_with("/thinking\n/thinking off\nhi\n/thinking default\nagain\n")
+    assert "Thinking: default" in output and "Thinking: off" in output
+    first, second = provider.requests
+    assert first.model.extra_body == {"chat_template_kwargs": {"enable_thinking": False}}
+    assert second.model.extra_body == {}
+
+
+def test_thinking_refuses_a_level_the_provider_cannot_take(script):
+    script()
+    output = chat_with("/thinking lots\n")
+    assert "Unknown level" in output
