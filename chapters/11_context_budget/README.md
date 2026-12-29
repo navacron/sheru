@@ -134,7 +134,7 @@ uv run --project "$REPO" "$REPO/chapters/11_context_budget/agent.py"
 
 ## Token cost
 
-339 tokens per request, as before: the budget changes what is sent, not the prompt. Measured with the `o200k_base` tokenizer; the four-characters rule estimates 303 for the same text, about 10% less. That is why the estimate is used only for the messages since the last count, and why the reserve has room to spare.
+339 tokens per request, as before: the budget changes what is sent, not the prompt. Measured with the `o200k_base` tokenizer, from the `tiktoken` library: a real token counter, used by OpenAI's recent models. Other models split text a little differently. The four-characters rule estimates 303 for the same text, about 10% less. That is why the estimate is used only for the messages since the last count, and why the reserve has room to spare.
 
 The cap can save a great deal. A 100,000-line `seq` produces about 590,000 characters; the model now sees 14,336 of them.
 

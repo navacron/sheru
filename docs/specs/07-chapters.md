@@ -29,6 +29,7 @@ Each README has the same sections:
 
 | # | Chapter | New idea | Production home |
 |---|---|---|---|
+| 0 | Before you start | Messages, tokens, the context window and tool calls, with no code | none |
 | 1 | The loop | A model, one `bash` tool and a `while` loop make an agent | `sheru_agent/loop.py` |
 | 2 | Four tools | Adding a tool means adding a function and a schema; errors are results. Introduces Pydantic | `sheru_coding/files.py`, `sheru_coding/shell.py`, `sheru_agent/tools.py` |
 | 3 | Streaming and events | The loop reports; the screen listens | `sheru_agent/events.py`, `sheru_cli/render.py` |
@@ -48,13 +49,13 @@ Each README has the same sections:
 | 17 | MCP | One tool can stand in for a hundred | `sheru_coding/mcp.py` |
 | 18 | Assembly and ablations | Put it together, then measure whether each part helps, with chapter 10's bench | `sheru_coding/agent.py`, `evals/ablations/` |
 
-The path has four parts:
+The path has five parts, the same as in the [chapters index](../../chapters/README.md):
 
-- **Chapters 1 to 5: a usable agent.** Each adds one mechanism to a small loop.
-- **Chapters 6 to 10: the shape of the real code, and how to measure it.** Typed messages, streaming from real servers, async, and model profiles are what make the packages look different from chapter 5. After chapter 9, a reader can open any package file and recognize what it does, and the [tour of the packages](../codebase.md) shows how to add a feature. Chapter 10 shows how to tell whether a change helped, with background on benchmarks, and how Sheru's own evals are run.
+- **Chapters 0 to 5: a working agent.** Chapter 0 explains the words the rest use, for readers new to language models. Each later chapter adds one mechanism to a small loop.
+- **Chapters 6 to 9: the shape of the real code.** Typed messages, streaming from real servers, async, and model profiles are what make the packages look different from chapter 5. After chapter 9, a reader can open any package file and recognize what it does, and the [tour of the packages](../codebase.md) shows how to add a feature.
+- **Chapter 10: measuring.** How to tell whether a change helped, with background on benchmarks, and how Sheru's own evals are run. It comes before the features that cost tokens, so each of them can be measured.
 - **Chapters 11 to 14: long work.** They make the agent last beyond one context window and one session.
-- **Chapter 15: two models.** A cheap model does the work and asks a capable one for advice, with chapter 12's transcript. Its README also shows where keys are kept and why not in the config file.
-- **Chapters 16 to 18: extend and measure.**
+- **Chapters 15 to 18: more than one agent, and more than its own tools.** An advisor model, subagents, MCP, and then ablations of all of it. Chapter 15's README also shows where keys are kept and why not in the config file.
 
 Chapters 6 to 9 build on each other, each starting from the previous chapter's code. Their `agent.py` grows to about 630 lines in chapter 9, because each keeps the earlier features rather than leaving them out: the point is to arrive at the packages' shape. Chapter 10's file is `bench.py`, not an agent: it runs chapter 9's agent as a command, the way Harbor runs Sheru, so it stays short. Chapters 11 to 14 build on each other the same way, starting from chapter 9's agent without its `check` command, which stays in chapter 9. Their `agent.py` grows from about 640 lines to about 1,050 in chapter 14; each README shows only what is new.
 
@@ -63,7 +64,7 @@ Chapters 6 to 9 build on each other, each starting from the previous chapter's c
 - **Size:** `agent.py` is at most 150 lines in chapter 1 and 600 in chapter 18, not counting blank lines and comments. If a chapter needs more, it is teaching two ideas.
 - **One new idea.** The difference from the previous chapter should be readable in one sitting. If an earlier feature is not needed for the lesson, leave it out and say so.
 - **Dependencies:** `openai` and `pydantic`, plus `rich` from chapter 3, `anthropic` from chapter 4, `tiktoken` from chapter 11 and `mcp` in chapter 17.
-- **Nothing assumed beyond basic Python.** A library or language feature is explained, with real output, in the first chapter that uses it: Pydantic basics in chapter 2, labelled unions and saving in chapter 6, extra fields in chapter 7, `async` in chapter 8, settings classes in chapter 9, and bootstrap intervals in chapter 10. `Protocol`, generics and `@dataclass` are explained in chapter 6's production section, where the packages first need them.
+- **Nothing assumed beyond basic Python.** Nothing about language models either: chapter 0 explains messages, tokens, the context window and tool calls, and its glossary names the chapter where each later term first appears. A library or language feature is explained, with real output, in the first chapter that uses it: Pydantic basics in chapter 2, labelled unions and saving in chapter 6, extra fields in chapter 7, `async` in chapter 8, settings classes in chapter 9, and bootstrap intervals in chapter 10. `Protocol`, generics and `@dataclass` are explained in chapter 6's production section, where the packages first need them.
 - **Same settings everywhere:** `SHERU_BASE_URL`, `SHERU_MODEL` and `SHERU_API_KEY`, defaulting to a local server.
 - **Honest numbers.** Token costs in READMEs come from a script in the repo, not from estimates.
 - **Safety note.** Chapters 1 to 4 run commands without asking. Each says so at the top, and by default works in a temporary folder. From chapter 5 on, every chapter keeps chapter 5's permissions.

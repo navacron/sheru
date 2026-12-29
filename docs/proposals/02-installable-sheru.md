@@ -1,6 +1,6 @@
 # Proposal 02: an installable Sheru
 
-**Status:** proposed and reviewed on 2026-12-27. **Phase 1, installing from git, approved and built** on branch `feat/distribution`: see [Decisions](#decisions). Release wheels and PyPI are later phases, not yet approved. Nothing is published until the maintainer approves each public step: a tag, a GitHub release, a PyPI upload.
+**Status:** proposed and reviewed on 2026-12-27. **Phase 1, installing from git, approved, built and merged**: see [Decisions](#decisions). Release wheels and PyPI are later phases, not yet approved. Nothing is published until the maintainer approves each public step: a tag, a GitHub release, a PyPI upload.
 
 ## The goal
 

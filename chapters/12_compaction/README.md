@@ -127,7 +127,7 @@ Without this, every request would start again from the full history. `on_replace
 
 ## Try it
 
-Start a model server, and measure it with chapter 9's `check`. Then make a task that cannot fit in 32K: Sheru's [`field-reports`](../../evals/local/field-reports) eval task writes forty incident reports, about 47,000 tokens in all.
+Start a model server first ([setup](../README.md#setup)), and measure it with chapter 9's `check`. Then make a task that cannot fit in 32K: Sheru's [`field-reports`](../../evals/local/field-reports) eval task writes forty incident reports, about 47,000 tokens in all.
 
 ```bash
 REPO=$PWD                       # run this line in the repository
