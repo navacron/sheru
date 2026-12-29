@@ -26,3 +26,4 @@ report's `results.json`; do not edit by hand. Studies of single features are in
 | 2026-12-28 | [ablation-005b](reports/2026-12-28-ablation-005b/summary.md) | SHERU_SUBAGENTS=1 against 0 | `local/qwen-local` | 8 × 3 | `e37f8f8-dirty` | 509 (523 with images) | 50.0% | 41.7% | +8.3 (+0.0 to +20.8) | 0.44× | local |
 | 2026-12-28 | [ablation-006b](reports/2026-12-28-ablation-006b/summary.md) | SHERU_TODO=1 against 0 | `local/qwen-local` | 8 × 3 | `a093fb1-dirty` | 509 (523 with images) | 54.2% | 45.8% | +8.3 (-8.3 to +29.2) | 2.26× | local |
 | 2026-12-28 | [tier1-m6](reports/2026-12-28-tier1-m6/summary.md) |  | `local/qwen-local` | 16 × 3 | `8665b8d` | 509 (523 with images) | 100.0% | 97.9% | +2.1 (+0.0 to +6.2) | 1.91× | local |
+| 2026-12-28 | [tier1b-1b](reports/2026-12-28-tier1b-1b/summary.md) | Tier 1b baseline, 37 hard tasks, local model | `local/qwen-local` | 37 × 1 | `24381bb` | 509 (523 with images) | 40.5% | 43.2% | -2.7 (-13.5 to +5.4) | 7.29× | local |

@@ -38,3 +38,23 @@ What the noise check is for: if two identical settings differ by up to, say, 5 p
 
 - [`evals/tier1b-tasks.txt`](../../evals/tier1b-tasks.txt): the 37 tasks.
 - `run_tier1.sh` and `run_ablation.sh`: `TASKS=FILE` runs only the listed tasks of a `DATASET`, and both fetch the tasks and images once first with Harbor's `nop` agent, as `run_paid.py` does. `run_tier1.sh` takes `DATASET` and `TIER` too.
+
+## Step 1 results
+
+[Report](../../evals/reports/2026-12-28-tier1b-1b/summary.md), Sheru `24381bb` and Pi 1.12.0 on `qwen-local`, 1 attempt per task. No setup failed; every exception was a time limit (Sheru 6, Pi 2).
+
+| | Sheru | Pi |
+|---|---|---|
+| Solved | 15 of 37 (40.5%) | 16 of 37 (43.2%) |
+| Tokens per solved attempt | 2.37 M | 0.33 M (Sheru 7.29×) |
+| Mean agent time | 542 s | 293 s |
+
+**Success is level.** The two harnesses agree on 34 of 37 tasks. Sheru alone solved `chess-best-move` (Pi ran out of time); Pi alone solved `rstan-to-pystan` (Sheru ran out of time) and `sparql-university`. The difference, −2.7 points (−13.5 to +5.4), is inconclusive.
+
+**Tokens are not level, and the reason is failure.** Sheru's 22 failed attempts used 32.1 M tokens; Pi's 21 used 2.5 M. Eight failed Sheru attempts used 2 M to 5.4 M tokens each. Three reached Sheru's 200-turn limit (`mailman`, `winning-avg-corewars`, `install-windows-3.11`), `video-processing` stopped at 160 turns, and four ran out of time. Pi stops sooner: on `mailman` it used 10 k tokens to Sheru's 4.2 M. On the 14 tasks both solved, Sheru used 1.96× Pi's tokens, mostly from two tasks (`overfull-hbox` 1.51 M against 0.15 M, `build-cython-ext` 1.39 M against 0.85 M).
+
+So the first thing M7 can tune on 1b is **when Sheru gives up**: a lower turn limit, or noticing a loop that makes no progress. It would cut tokens without touching success on tasks Qwen can solve.
+
+**Against Claude Haiku 5.5.** Of the 29 tasks from 2b, Haiku solved 8 in all 3 of its Sheru attempts that Qwen with Sheru did not solve: both `path-tracing` tasks, `regex-chess`, `openssl-selfsigned-cert`, `llm-inference-batching-scheduler`, `feal-differential-cryptanalysis`, `rstan-to-pystan` and `sparql-university`. Those are where a better harness could still help a small model. `install-windows-3.11` and `protein-assembly` defeated both models with both harnesses.
+
+**Which tasks to keep.** One round cannot say which tasks Qwen solves *sometimes*; 22 failed for both harnesses this time. Whether to drop any stays open until the noise check's 3 rounds show which never pass.
