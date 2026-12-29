@@ -181,7 +181,7 @@ class AgentConfig:
     tools: ToolRegistry
     cwd: Path
     hooks: list[Hooks] = field(default_factory=list)
-    max_turns: int = 200
+    max_turns: int = 120  # MAX_TURNS: proposal 05 chose it from the recorded runs
 
 
 async def run_agent(
@@ -223,7 +223,7 @@ async def loop_outline(messages, model, tools, hooks):
 4. **Cut-off and refused replies.** If `stop_reason` is `length`, no tool call in that message runs. Each gets an error asking the model to send it again, shorter. If there were no calls, the loop adds a user message asking for the next step as a tool call and goes on: small models can spend a whole reply thinking. After `max_cut_offs` (2) such replies in a row, the run ends with reason `length`, not `done`. A `refusal` ends the run with reason `error`.
 5. **Overflow.** On `ContextOverflowError`, call `on_overflow` and retry once. A second overflow ends the run with reason `error`.
 6. **Cancellation** uses normal asyncio cancellation. Tools clean up child processes. Unanswered calls get a "cancelled" result so the session can continue.
-7. **Turn limit.** At `max_turns` the run ends with that reason. It is never reported as success.
+7. **Turn limit.** At `max_turns` the run ends with that reason. It is never reported as success. The default, 120, is above every solved run recorded (at most 100 turns) and well below where failures went on to under the old limit of 200 ([proposal 05](../proposals/05-stop-sooner-and-chat-tools.md)). In a chat, typing "continue" starts a new run on the same conversation.
 8. **Provider errors** end the run with `AgentEnd(reason="error")`. Messages so far are kept.
 9. **Edited history loses its thinking blocks.** If a hook returns anything other than the same messages with new ones added, the loop removes all thinking blocks, because providers may reject them (see [02](02-ai.md#providers)).
 

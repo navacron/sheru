@@ -16,11 +16,12 @@ from .events import (
     TurnStart,
 )
 from .hooks import Hooks
-from .loop import AgentConfig, Emit, run_agent
+from .loop import MAX_TURNS, AgentConfig, Emit, run_agent
 from .tools import FunctionTool, Tool, ToolContext, ToolOutput, ToolRegistry
 
 __all__ = [
     "AgentConfig",
+    "MAX_TURNS",
     "AgentEnd",
     "AgentEvent",
     "AgentStart",

@@ -14,7 +14,7 @@ from typing import Annotated, Any
 import typer
 from rich.console import Console
 from rich.text import Text
-from sheru_agent import AgentEnd, AgentEvent, MessageAdded, TurnEnd
+from sheru_agent import MAX_TURNS, AgentEnd, AgentEvent, MessageAdded, TurnEnd
 from sheru_ai import (
     AssistantMessage,
     ImageBlock,
@@ -261,7 +261,7 @@ def chat(
     ] = False,
     model: ModelOption = None,
     yolo: Annotated[bool, typer.Option("--yolo", help="Allow every action without asking")] = False,
-    max_turns: Annotated[int, typer.Option("--max-turns", min=1)] = 200,
+    max_turns: Annotated[int, typer.Option("--max-turns", min=1)] = MAX_TURNS,
     continue_latest: Annotated[
         bool,
         typer.Option("--continue", "-c", help="Continue the latest session in this folder"),

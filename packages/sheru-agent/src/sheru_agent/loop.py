@@ -41,6 +41,11 @@ from .tools import ToolContext, ToolOutput, ToolRegistry
 Emit = Callable[[AgentEvent], Awaitable[None]]
 
 
+# Every solved run recorded so far took at most 100 turns; failures went on to the old limit of
+# 200, at about 4 million tokens each. Proposal 05 chose 120 from the recorded runs.
+MAX_TURNS = 120
+
+
 @dataclass
 class AgentConfig:
     provider: Provider
@@ -49,7 +54,7 @@ class AgentConfig:
     tools: ToolRegistry
     cwd: Path
     hooks: list[Hooks] = field(default_factory=list)
-    max_turns: int = 200
+    max_turns: int = MAX_TURNS
     max_cut_offs: int = 2  # replies in a row cut off before any tool call, before the run ends
 
 
