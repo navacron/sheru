@@ -169,7 +169,13 @@ class ChatDisplay:
                 self.console.print(Text(clean(text), style="dim yellow"))
             case AgentEnd(reason=reason, error=error):
                 self._end_line()
-                if reason != "done":
+                if reason == "max_turns":
+                    message = (
+                        "Stopped at the turn limit. Type continue to go on; "
+                        "--max-turns N sets the limit."
+                    )
+                    self.console.print(Text(message, style="yellow"))
+                elif reason != "done":
                     message = f"Stopped: {reason}" + (f" ({clean(error)})" if error else "")
                     self.console.print(Text(message, style="yellow"))
                 footer = self.totals.footer(self.local) + self.extra()

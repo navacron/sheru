@@ -163,6 +163,18 @@ class SessionStore:
         with self.db:
             self.db.execute("UPDATE sessions SET title = ? WHERE id = ?", (title, session_id))
 
+    def copy(self, session_id: str, cwd: Path, before: str | None = None, title: str = "") -> str:
+        """A new session holding this one's conversation, from the start to the head, or to
+        just before entry `before`: /clone and /fork. The original is not changed."""
+        new = self.create(cwd)
+        for entry in self.path(session_id):
+            if entry.id == before:
+                break
+            self.append(new, entry.kind, entry.data)
+        if title:
+            self.rename(new, title)
+        return new
+
     def branch(self, session_id: str, entry_id: str | None) -> None:
         """Continue from `entry_id`, an earlier entry: the later ones stay, on the old branch."""
         with self.db:

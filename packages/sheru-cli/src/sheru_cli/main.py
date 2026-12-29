@@ -14,7 +14,7 @@ from typing import Annotated, Any
 import typer
 from rich.console import Console
 from rich.text import Text
-from sheru_agent import AgentEnd, AgentEvent, MessageAdded, TurnEnd
+from sheru_agent import MAX_TURNS, AgentEnd, AgentEvent, MessageAdded, TurnEnd
 from sheru_ai import (
     AssistantMessage,
     ImageBlock,
@@ -42,7 +42,7 @@ from sheru_coding.permissions import Mode
 from sheru_coding.sessions import MESSAGE, Recorder, SessionStore
 from sheru_coding.skills import fingerprint
 
-from . import attach, first_run, thinking
+from . import attach, first_run, share, templates, thinking
 from . import auth as keys
 from . import doctor as doctor_checks
 from .config import (
@@ -71,6 +71,11 @@ HELP = """\
 /resume   list this folder's recent sessions; /resume ID switches to one
 /name     name this session, so lists show it: /name TEXT
 /session  this session's id, name, messages and usage
+/fork     list your messages; /fork N starts a new session from before message N
+/clone    a new session holding a copy of this one
+/copy     copy the last answer to the clipboard
+/export   write this session to a file: /export notes.md, or /export notes.html
+/later    a message sent when the current task finishes: /later TEXT
 /tree     list your messages in this session; /tree N continues from before message N
 /context  what fills the context window now
 /compact  summarize the conversation now; /compact FOCUS says what to keep
@@ -97,6 +102,11 @@ COMMANDS = {
     "/resume",
     "/name",
     "/session",
+    "/fork",
+    "/clone",
+    "/copy",
+    "/export",
+    "/later",
     "/thinking",
     "/tree",
     "/context",
@@ -261,7 +271,7 @@ def chat(
     ] = False,
     model: ModelOption = None,
     yolo: Annotated[bool, typer.Option("--yolo", help="Allow every action without asking")] = False,
-    max_turns: Annotated[int, typer.Option("--max-turns", min=1)] = 200,
+    max_turns: Annotated[int, typer.Option("--max-turns", min=1)] = MAX_TURNS,
     continue_latest: Annotated[
         bool,
         typer.Option("--continue", "-c", help="Continue the latest session in this folder"),
@@ -772,8 +782,12 @@ def run_chat(
     assert resolved.model is not None
     console = Console(highlight=False, markup=False)
     # Line editing only on a real terminal: piped input and tests read plain lines.
+    prompts, skipped = templates.find(Path.cwd(), features.trusted, COMMANDS)
+    for warning in skipped:
+        console.print(Text(warning, style="yellow"))
     history = Path(os.environ.get("SHERU_HISTORY", str(HISTORY)))
-    editing = Editing(lambda: COMMANDS, Path.cwd(), history) if sys.stdin.isatty() else None
+    words = lambda: COMMANDS | {"/" + name for name in prompts}  # noqa: E731
+    editing = Editing(words, Path.cwd(), history) if sys.stdin.isatty() else None
     reader = LineReader(remember=editing.remember if editing else lambda line: None)
     display = ChatDisplay(console, Totals(resolved.model), local=not resolved.paid, ask=reader.ask)
     display.keep = reader.keep
@@ -870,6 +884,23 @@ def run_chat(
             pasted += paste(console, resolved.model.image_input)
             continue
         name, _, rest = text.partition(" ")
+        if name.startswith("/") and name[1:] in prompts and name not in COMMANDS:
+            text = templates.expand(prompts[name[1:]], rest)
+            name, rest = "", ""
+        if name == "/later":
+            if not rest.strip():
+                console.print("Write the message after it: /later run the full test suite")
+                continue
+            text, name = rest.strip(), ""
+        if name == "/help":
+            console.print(HELP + prompts_help(prompts))
+            continue
+        if name in ("/copy", "/export"):
+            out_command(name, rest.strip(), console, session, agent)
+            continue
+        if name in ("/fork", "/clone"):
+            copy_session(name, rest.strip(), console, session, agent)
+            continue
         if name in ("/new", "/resume", "/name", "/session"):
             session_command(name, rest.strip(), console, session, agent, display)
             continue
@@ -915,7 +946,7 @@ def run_chat(
                 provider_settings(load_config(features.trusted), resolved.provider_name)
             )
             continue
-        if is_command(text):
+        if name and is_command(text):
             if handle_command(text, console, display):
                 say_resume(console, session)
                 return
@@ -1248,20 +1279,95 @@ THINKING_CHOICES = {
 }
 
 
-def tree(text: str, console: Console, session: Recorder, agent: CodingAgent) -> None:
-    """/tree lists your messages; /tree N continues from just before message N."""
-    prompts = [
+def prompts_help(prompts: dict[str, templates.Template]) -> str:
+    if not prompts:
+        return ""
+    lines = [f"/{name:<9}{clean(t.description)[:70]}" for name, t in sorted(prompts.items())]
+    return "\nYour prompts (~/.config/sheru/prompts, .sheru/prompts):\n" + "\n".join(lines)
+
+
+def out_command(name: str, rest: str, console: Console, session: Recorder, agent: CodingAgent):
+    """/copy puts the last answer on the clipboard; /export writes the session to a file."""
+    if name == "/copy":
+        answer = share.last_answer(agent.messages)
+        console.print(share.copy(answer) if answer else "No answer to copy yet.")
+        return
+    # Every message recorded on this branch, not agent.messages, which compaction shortens.
+    recorded = [
+        MESSAGE.validate_json(entry.data)
+        for entry in session.store.path(session.session_id)
+        if entry.kind == "message"
+    ]
+    if not recorded:
+        console.print("Nothing to export yet.")
+        return
+    path = Path(rest).expanduser() if rest else Path(f"sheru-{session.session_id}.md")
+    info = session.store.find(session.session_id)
+    title = (info.title if info else None) or f"Sheru session {session.session_id}"
+    try:
+        written = share.export(recorded, path, title)
+    except OSError as error:
+        console.print(Text(f"Not written: {error}", style="red"))
+        return
+    console.print(f"Wrote {written}. Read it before sharing: it holds every command and result.")
+
+
+def your_messages(session: Recorder) -> list[tuple[Any, UserMessage]]:
+    """Your messages on this branch, with their entries, oldest first."""
+    return [
         (entry, message)
         for entry in session.store.path(session.session_id)
         if entry.kind == "message"
         and isinstance(message := MESSAGE.validate_json(entry.data), UserMessage)
     ]
+
+
+def list_messages(console: Console, prompts: list[tuple[Any, UserMessage]]) -> None:
+    if not prompts:
+        console.print("No messages yet.")
+    for number, (_, message) in enumerate(prompts, 1):
+        console.print(f"{number:>3}. {clean(' '.join(message.text.split()))[:90]}")
+
+
+def copy_session(name: str, rest: str, console: Console, session: Recorder, agent: CodingAgent):
+    """/clone copies the session; /fork N copies it up to just before your message N. Either
+    way the chat goes on in the copy, and the original stays as it was."""
+    store, old = session.store, session.session_id
+    info = store.find(old)
+    title = (info.title if info else None) or "session"
+    if name == "/clone":
+        new = store.copy(old, Path.cwd(), title=f"{title} (copy)"[:80])
+        shown = ""
+    else:
+        prompts = your_messages(session)
+        if not rest:
+            list_messages(console, prompts)
+            if prompts:
+                console.print(
+                    Text("/fork N starts a new session from before message N.", style="dim")
+                )
+            return
+        if not rest.isdigit() or not 1 <= int(rest) <= len(prompts):
+            console.print(f"Give a number from 1 to {len(prompts)}.")
+            return
+        entry, message = prompts[int(rest) - 1]
+        new = store.copy(old, Path.cwd(), before=entry.id, title=f"{title} (fork)"[:80])
+        shown = message.text
+    session.session_id = new
+    agent.messages = session.load()
+    agent.todo.load(agent.messages)
+    console.print(f"Now in session {new}, a copy of {old}, which is unchanged.")
+    if shown:
+        console.print(Text("Your message was, to edit and send again:", style="dim"))
+        console.print(Text(clean(shown)))
+
+
+def tree(text: str, console: Console, session: Recorder, agent: CodingAgent) -> None:
+    """/tree lists your messages; /tree N continues from just before message N."""
+    prompts = your_messages(session)
     words = text.split()
     if len(words) == 1:
-        if not prompts:
-            console.print("No messages yet.")
-        for number, (_, message) in enumerate(prompts, 1):
-            console.print(f"{number:>3}. {clean(' '.join(message.text.split()))[:90]}")
+        list_messages(console, prompts)
         return
     if not words[1].isdigit() or not 1 <= int(words[1]) <= len(prompts):
         console.print(f"Give a number from 1 to {len(prompts)}.")

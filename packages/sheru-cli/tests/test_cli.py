@@ -804,3 +804,63 @@ def test_new_and_resume_bring_the_plan_of_the_session(script, monkeypatch):
     old = next(s for s in main.SessionStore().recent(Path.cwd()) if s.title == "plan it")
     back = CliRunner().invoke(main.chat_app, ["--todo"], input=f"/resume {old.id[:8]}\n/todo\n")
     assert "[>] Old work" in back.stdout  # its own plan, read from its messages
+
+
+# Proposal 05: five chat tools
+
+
+def test_later_sends_its_message_as_a_new_prompt(script):
+    provider = script(reply("ok"))
+    chat_with("/later run the tests\n")
+    assert provider.requests[0].messages[-1].text == "run the tests"
+
+
+def test_fork_starts_a_new_session_from_before_a_message(script):
+    provider = script(reply("A"), reply("B"), reply("C"))
+    output = chat_with("one\ntwo\n/fork\n/fork 2\nthree\n")
+    assert "  2. two" in output and "Your message was, to edit and send again:" in output
+    assert [m.text for m in provider.requests[2].messages if m.role == "user"] == ["one", "three"]
+    store = main.SessionStore()
+    sessions = store.recent(Path.cwd())
+    original = next(s for s in sessions if not s.title.endswith("(fork)"))
+    assert [m.text for m in store.messages(original.id) if m.role == "user"] == ["one", "two"]
+
+
+def test_clone_copies_the_session_and_leaves_it(script):
+    provider = script(reply("A"), reply("B"))
+    output = chat_with("one\n/clone\ntwo\n")
+    assert "a copy of" in output
+    assert [m.text for m in provider.requests[1].messages if m.role == "user"] == ["one", "two"]
+    titles = sorted(s.title for s in main.SessionStore().recent(Path.cwd()))
+    assert titles == ["one", "one (copy)"]
+
+
+def test_export_writes_the_session(script):
+    script(reply("Done it."))
+    output = chat_with("do it\n/export out.md\n")
+    assert "Wrote out.md" in output
+    assert "## You\n\ndo it" in Path("out.md").read_text()
+
+
+def test_a_prompt_template_becomes_a_command(script, monkeypatch, tmp_path):
+    prompts = tmp_path / "prompts"
+    prompts.mkdir()
+    (prompts / "review.md").write_text("---\ndescription: Review it\n---\nReview $1 closely.")
+    monkeypatch.setenv("SHERU_USER_PROMPTS", str(prompts))
+    provider = script(reply("ok"))
+    output = chat_with("/help\n/review parser.py\n")
+    assert "/review" in output and "Review it" in output
+    assert provider.requests[0].messages[-1].text == "Review parser.py closely."
+
+
+def test_the_turn_limit_says_how_to_go_on(script):
+    script(reply(call("bash", command="ls")), reply("never"))
+    result = CliRunner().invoke(main.chat_app, ["--max-turns", "1"], input="go\n")
+    assert "Stopped at the turn limit. Type continue to go on" in " ".join(result.output.split())
+
+
+def test_export_holds_what_compaction_left_out(script):
+    script(reply("Noted."), reply("Still 42."), reply(SUMMARY))
+    chat_with("remember 42\nand keep it\n/compact\n/export all.md\n")
+    text = Path("all.md").read_text()
+    assert "## You\n\nremember 42" in text and "Still 42." in text

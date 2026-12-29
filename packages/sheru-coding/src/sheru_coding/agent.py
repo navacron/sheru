@@ -5,6 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from sheru_agent import (
+    MAX_TURNS,
     AgentConfig,
     AgentEnd,
     Emit,
@@ -57,7 +58,7 @@ class CodingAgent:
         *,
         yolo: bool = False,
         permissions: Mode = "guarded",  # what asks first: see permissions.py and guard.py
-        max_turns: int = 200,
+        max_turns: int = MAX_TURNS,
         system: str | None = None,
         keep_background: bool = False,  # ablation 002: background jobs outlive their command
         summaries: bool = True,  # compaction's last step; off leaves only caps and elision
