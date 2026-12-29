@@ -1179,6 +1179,7 @@ def session_command(
     if name == "/new":
         session.session_id = store.create(Path.cwd())
         agent.messages = []
+        agent.todo.load(agent.messages)  # the old session's plan stays with it
         console.print(f"New session {session.session_id}. The last one stays saved.")
     elif name == "/resume" and not rest:
         found = [info for info in store.recent(Path.cwd()) if info.id != session.session_id]
@@ -1198,6 +1199,7 @@ def session_command(
             return
         session.session_id = info.id
         agent.messages = session.load()
+        agent.todo.load(agent.messages)  # this session's plan, not the last one's
         count = sum(isinstance(m, UserMessage) for m in agent.messages)
         console.print(f"Switched to session {info.id}: {count} messages. {clean(info.title or '')}")
         if info.cwd != str(Path.cwd()):

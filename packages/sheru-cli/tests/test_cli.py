@@ -793,3 +793,15 @@ def test_thinking_refuses_a_level_the_provider_cannot_take(script):
     script()
     output = chat_with("/thinking lots\n")
     assert "Unknown level" in output
+
+
+def test_new_and_resume_bring_the_plan_of_the_session(script, monkeypatch):
+    monkeypatch.delenv("SHERU_TODO", raising=False)
+    script(reply(todo(("Old work", "in_progress"))), reply("planned"), reply("hi"))
+    out = CliRunner().invoke(main.chat_app, ["--todo"], input="plan it\n/new\nhello\n/todo\n")
+    text = " ".join(out.stdout.split())
+    assert "Old work" not in text.partition("New session")[2]  # not in the new session
+    old = next(s for s in main.SessionStore().recent(Path.cwd()) if s.title == "plan it")
+    back = CliRunner().invoke(main.chat_app, ["--todo"], input=f"/resume {old.id[:8]}\n/todo\n")
+    assert "[>] Old work" in back.stdout  # its own plan, read from its messages
+
