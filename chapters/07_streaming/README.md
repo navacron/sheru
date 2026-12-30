@@ -57,7 +57,7 @@ With `stream=True`, the server sends many small chunks instead of one reply. The
 
 **7. Invalid JSON is the model's problem, not a crash.** `run_tool` already checks arguments with `model_validate_json`, which reports bad JSON as a validation error. The model sees `Error: invalid arguments` and sends the call again.
 
-**8. Thinking is not sent back.** Servers disagree on where it would go, so `to_openai` leaves it out. It is saved, so you can read it later.
+**8. Thinking is sent back.** Chat templates such as Qwen's show the model its own reasoning since your last message. Leave it out and the model sees turns with no thinking, copies them and stops planning. In Sheru's tier 1b runs that meant thinking on 9% of turns instead of 72%, twice the turns, and far more tokens ([proposal 06](../../docs/proposals/06-send-thinking-back.md)). OpenAI's format has no field for it, so `to_openai` uses `reasoning_content`, the one local servers read. The full harness sends it back in whichever field it came in.
 
 | What the server does | What goes wrong without care | Where it is handled |
 |---|---|---|
