@@ -33,7 +33,9 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
   - Computed from the recorded runs: on the two tier 1b nights it would have saved 28% and 34% of tokens, without losing a solved task.
   - It cannot reach the 1.10 target alone. At 100 turns Sheru would still use about 4 × Pi's tokens per solved attempt, because Pi's failures end early on cut-off replies.
   - Whether the target should be measured on tasks both solve, or on uncached tokens, is left to the maintainer.
-- **Next:** a tier 1b run at 120 turns, to check the estimate.
+  - Measured on a tier 1b night at 120 ([report](../../evals/reports/2026-12-29-tier1b-t120/summary.md)): 26% fewer tokens, and no task lost to the limit. 12 solved, against 14 the night before, which is within one night's noise. 6.8 × Pi's tokens per solved attempt.
+  - That night also found the bash tool keeping all output of a runaway command, 2.6 GB. It now keeps the end and saves at most 50 MB.
+- **Next:** the decision on the token target, then the full Terminal-Bench comparison with Pi.
 
 **M6: done** (2026-12-28): subagents (`task`, with `explore` and `worker`), MCP through one `mcp` tool with OAuth sign-in, and a `todo` tool, each off by default. [Chapter 16](../../chapters/16_subagents/README.md) and [chapter 17](../../chapters/17_mcp/README.md) are written.
 

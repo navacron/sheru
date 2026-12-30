@@ -6,14 +6,20 @@ import os
 import signal
 import tempfile
 from functools import partial
+from typing import IO
 
 from pydantic import BaseModel, Field
 from sheru_agent import FunctionTool, ToolContext, ToolOutput
 
-from .output import cap
+from .output import MAX_BYTES, cap
 
 DEFAULT_TIMEOUT = 120
 DRAIN_SECONDS = 0.2  # after the shell exits, how long to wait for output still in the pipe
+# A command stuck printing in a loop can write gigabytes before its timeout. The model sees only
+# the end, so only the end is kept in memory, and the live view and the log file stop growing.
+KEEP_CHARS = 4 * MAX_BYTES  # enough for cap() to find its tail
+LIVE_CHARS = 100_000  # live output shown per command
+SAVE_BYTES = 50_000_000  # size of the full-output log file
 
 # Process groups left running in the background, stopped when Sheru exits.
 _background: set[int] = set()
@@ -32,6 +38,47 @@ def stop_background() -> None:
 class BashArgs(BaseModel):
     command: str
     timeout: int = Field(DEFAULT_TIMEOUT, ge=1, le=3600, description="Seconds")
+
+
+class _Output:
+    """The end of a command's output in memory, and all of it, up to SAVE_BYTES, in a file."""
+
+    def __init__(self) -> None:
+        self.tail = ""
+        self.file: IO[str] | None = None
+        self.saved = 0
+        self.full = True  # the file holds all of the output
+
+    def add(self, text: str) -> None:
+        self.tail += text
+        if len(self.tail) > 2 * KEEP_CHARS:
+            self._save(self.tail[:-KEEP_CHARS])
+            self.tail = self.tail[-KEEP_CHARS:]
+
+    def _save(self, text: str) -> None:
+        if self.file is None:
+            self.file = tempfile.NamedTemporaryFile(  # noqa: SIM115 (closed in finish)
+                "w", prefix="sheru-bash-", suffix=".log", delete=False
+            )
+        room = SAVE_BYTES - self.saved
+        if len(text) > room:
+            text, self.full = text[: max(room, 0)], False
+        self.file.write(text)
+        self.saved += len(text)
+
+    def finish(self) -> str:
+        """Return the end of the output for the model, saying where the rest is."""
+        text, cut = cap(self.tail, "tail")
+        if not cut and self.file is None:
+            return text
+        self._save(self.tail)
+        assert self.file is not None
+        self.file.close()
+        if self.full:
+            return f"[Showing the end. Full output: {self.file.name}]\n{text}"
+        return (
+            f"[Showing the end. The first {SAVE_BYTES // 1_000_000} MB: {self.file.name}]\n{text}"
+        )
 
 
 def _kill_group(process: asyncio.subprocess.Process) -> None:
@@ -59,14 +106,19 @@ async def bash(args: BashArgs, ctx: ToolContext, *, keep_background: bool = Fals
         start_new_session=True,  # its own process group, so a timeout stops its children too
     )
     assert process.stdout is not None
-    chunks: list[str] = []
+    output = _Output()
 
     async def read_output() -> None:
         assert process.stdout is not None
+        shown = 0
         while chunk := await process.stdout.read(4096):
             text = chunk.decode(errors="replace")
-            chunks.append(text)
-            await ctx.on_update(text)
+            output.add(text)
+            if shown < LIVE_CHARS:
+                shown += len(text)
+                await ctx.on_update(text)
+                if shown >= LIVE_CHARS:
+                    await ctx.on_update("\n[Live output stops here; the result shows the end]\n")
 
     async def collect() -> None:
         reader = asyncio.create_task(read_output())
@@ -96,14 +148,7 @@ async def bash(args: BashArgs, ctx: ToolContext, *, keep_background: bool = Fals
             _background.add(process.pid)  # its group id: the shell led it
         else:
             _kill_group(process)  # on timeout, cancel, and by default always
-    output = "".join(chunks)
-    text, cut = cap(output, "tail")
-    if cut:
-        with tempfile.NamedTemporaryFile(
-            "w", prefix="sheru-bash-", suffix=".log", delete=False
-        ) as file:
-            file.write(output)
-        text = f"[Showing the end. Full output: {file.name}]\n{text}"
+    text = output.finish()
     if timed_out:
         return ToolOutput(text=f"{text}\n[Stopped after {args.timeout} seconds]", is_error=True)
     code = process.returncode
