@@ -64,6 +64,16 @@ async def test_a_flood_of_output_stays_bounded(tmp_path, monkeypatch):
     os.unlink(saved)
 
 
+async def test_the_saved_output_limit_counts_bytes(tmp_path, monkeypatch):
+    from sheru_coding import shell
+
+    monkeypatch.setattr(shell, "SAVE_BYTES", 300_000)
+    out = await run(tmp_path, "for i in $(seq 1 60000); do echo 'é€😀'; done")  # 600,000 bytes
+    saved = out.text.split(" MB: ")[1].split("]")[0]
+    assert os.path.getsize(saved) == 300_000  # noqa: ASYNC240
+    os.unlink(saved)
+
+
 async def test_timeout_stops_the_whole_process_group(tmp_path):
     marker = tmp_path / "survived"
     out = await run(tmp_path, f"(sleep 2; touch {marker}) & sleep 30", seconds=1)

@@ -45,7 +45,7 @@ class _Output:
 
     def __init__(self) -> None:
         self.tail = ""
-        self.file: IO[str] | None = None
+        self.file: IO[bytes] | None = None
         self.saved = 0
         self.full = True  # the file holds all of the output
 
@@ -58,13 +58,14 @@ class _Output:
     def _save(self, text: str) -> None:
         if self.file is None:
             self.file = tempfile.NamedTemporaryFile(  # noqa: SIM115 (closed in finish)
-                "w", prefix="sheru-bash-", suffix=".log", delete=False
+                "wb", prefix="sheru-bash-", suffix=".log", delete=False
             )
+        data = text.encode()  # counted in bytes, as it lands on disk
         room = SAVE_BYTES - self.saved
-        if len(text) > room:
-            text, self.full = text[: max(room, 0)], False
-        self.file.write(text)
-        self.saved += len(text)
+        if len(data) > room:
+            data, self.full = data[: max(room, 0)], False
+        self.file.write(data)
+        self.saved += len(data)
 
     def finish(self) -> str:
         """Return the end of the output for the model, saying where the rest is."""
