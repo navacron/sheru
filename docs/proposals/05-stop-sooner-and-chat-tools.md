@@ -79,9 +79,29 @@ These are the next gaps against Pi 1.12.0 after [proposal 04](04-everyday-chat.m
 - **Arguments** are split as a shell would, so `/review "error handling"` is one argument.
 - **Names:** a built-in command keeps its name, and a template with the same name is skipped with a warning.
 
+### Measured, 2026-12-29
+
+One night of the 37 tier 1b tasks at 120 turns, Sheru only, compared with the night before at 200 ([report](../../evals/reports/2026-12-29-tier1b-t120/summary.md)). Pi was not run again: its version and settings did not change.
+
+| | 200 turns | 120 turns |
+|---|---|---|
+| Solved | 14 | 12 |
+| All tokens | 38.9M | 28.9M |
+| Tokens per solved attempt | 2.78M | 2.41M |
+| Uncached input tokens | 2.85M | 2.34M |
+| Runs ending at the limit | 7 | 9 |
+| Mean turns | 63 | 51 |
+
+- **Tokens fell 26%,** close to the estimate of 28–34%.
+- **The limit did not cost a task.** Four tasks solved the night before failed, and two failed then were solved. Each of the four took at most 60 turns when it was solved, and the only one that reached 120 (git-leak-recovery) had been solved in 7. compile-compcert ran out of time, which a turn limit does not change. The swing of six tasks in one night is the noise one attempt per task gives.
+- **Per solved attempt** fell less than the estimate, 13% and not 34%, because two fewer tasks were solved. Against Pi it is 6.8 times, from 7.8.
+- **The limit stays at 120.**
+
+**A bug the run found.** On dna-assembly a script stuck in a loop printed one warning for 40 minutes. The bash tool sent every chunk as live output and kept all of it in memory, so Sheru's event log reached 2.6 GB. Now the tool keeps only the end in memory, shows 100,000 characters live, and saves at most 50 MB of the full output. The model saw the same result before and after. The archived log keeps the first 2,000 of its 1.3 million live-output events.
+
 ## Checks
 
-- **The limit:** after the next tier 1b run, compare its tokens and solved tasks with the table above.
+- **The limit:** after the next tier 1b run, compare its tokens and solved tasks with the table above. Done: see Measured.
 - **Offline tests:**
   - `/copy`: with each clipboard tool and with the fallback.
   - `/export`: both formats.
