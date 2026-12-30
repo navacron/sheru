@@ -121,7 +121,7 @@ async def test_request_format(server):
         "arguments": '{"a": 1}',
     }
     assert sent["messages"][3]["content"] == "Error: broke"
-    assert "secret" not in str(sent)
+    assert "secret" not in str(sent)  # no field: written by another provider
     assert sent["tools"][0]["function"]["name"] == "t"
     assert sent["max_tokens"] == 100
 
@@ -207,3 +207,16 @@ def test_normalize_base_url_accepts_endpoint_urls():
     assert normalize_base_url("http://h:8000/v1/") == "http://h:8000/v1"
     assert normalize_base_url("http://h:8000/v1/chat/completions") == "http://h:8000/v1"
     assert normalize_base_url("http://h:8000/v1/models") == "http://h:8000/v1"
+
+
+async def test_thinking_goes_back_in_the_field_it_came_in(server):
+    server.openai(delta(reasoning="plan: look first"), delta("stop", content="ok"))
+    _, first = await collect(server)
+    assert first.content[0] == ThinkingBlock(text="plan: look first", field="reasoning")
+    server.openai(delta("stop", content="done"))
+    await collect(server, request(UserMessage(text="go"), first, UserMessage(text="more")))
+    assert server.requests[1]["messages"][2] == {
+        "role": "assistant",
+        "content": "ok",
+        "reasoning": "plan: look first",
+    }
