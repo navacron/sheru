@@ -170,6 +170,7 @@ def _image(image: ImageBlock) -> dict[str, Any]:
 def to_message(response: Any, request: ModelRequest) -> AssistantMessage:
     """The finished response as Sheru's message. Built from its output, not from the deltas."""
     content: list[ContentBlock] = []
+    refused = False
     for item in response.output or []:
         if item.type == "reasoning":
             summary = "\n".join(part.text for part in item.summary or [])
@@ -180,14 +181,17 @@ def to_message(response: Any, request: ModelRequest) -> AssistantMessage:
                 )
             )
         elif item.type == "message":
-            text = "".join(getattr(part, "text", "") or "" for part in item.content)
-            if text:
-                content.append(TextBlock(text=text))
+            for part in item.content:
+                if part.type == "refusal":  # its explanation is in `refusal`, not `text`
+                    refused = True
+                    content.append(TextBlock(text=part.refusal))
+                elif text := getattr(part, "text", None):
+                    content.append(TextBlock(text=text))
         elif item.type == "function_call":
             content.append(_call(item.call_id, item.name, item.arguments))
     return AssistantMessage(
         content=content,
-        stop_reason=_stop_reason(response, content),
+        stop_reason="refusal" if refused else _stop_reason(response, content),
         usage=_usage(response.usage, request.model),
         model=response.model or request.model.id,
     )

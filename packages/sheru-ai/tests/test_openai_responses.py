@@ -153,6 +153,15 @@ async def test_a_cut_off_reply_is_length_and_a_filtered_one_a_refusal(server):
     assert message.stop_reason == "refusal"
 
 
+async def test_a_refusal_keeps_its_explanation(server):
+    refusal = text_item("") | {
+        "content": [{"type": "refusal", "refusal": "I can't help with that."}]
+    }
+    server.openai_responses(done(refusal))
+    _, message = await collect(server)
+    assert message.stop_reason == "refusal" and message.text == "I can't help with that."
+
+
 async def test_bad_arguments_are_reported_not_guessed(server):
     server.openai_responses(done(CALL | {"arguments": '{"path": '}))
     _, message = await collect(server)
