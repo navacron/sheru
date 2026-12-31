@@ -59,6 +59,14 @@ def test_a_server_you_added_comes_first(config_file):
     lister, asked = fake_lister({"box": ["m"], "local": ["qwen"]})
     listing = catalog.available(config, lister)
     assert [m.name for m in listing.models] == ["box/m", "local/qwen"]
+    # Two servers on this computer: each is shown with its address, so they can be told apart.
+    assert listing.addresses == {"box": "http://box:1/v1", "local": "http://localhost:11434/v1"}
+    many = Listing(listing.models + [Offered(f"openrouter/m{n}") for n in range(30)])
+    many.addresses = listing.addresses
+    prompts, said = answers("")
+    catalog.choose(prompts, many)
+    assert "  1. box at http://box:1/v1: 1 model" in said
+    assert "  3. openrouter: 30 models" in said
 
 
 def test_openai_models_that_cannot_chat_are_left_out(monkeypatch):

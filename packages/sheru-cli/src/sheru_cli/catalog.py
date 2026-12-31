@@ -42,6 +42,8 @@ class Offered:
 class Listing:
     models: list[Offered] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)  # "openai: could not list its models"
+    # Where each server on this computer or your network is, so two local ones can be told apart.
+    addresses: dict[str, str] = field(default_factory=dict)
 
 
 def paid(settings: dict[str, Any]) -> bool:
@@ -103,9 +105,11 @@ def available(config: dict[str, Any], lister: Lister = list_provider) -> Listing
     listing = Listing()
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(lambda a: lister(a[0], a[1], a[2]), asked))
-    for (name, _, _, expected), models in zip(asked, results, strict=True):
+    for (name, settings, _, expected), models in zip(asked, results, strict=True):
         if models:
             listing.models += models
+            if not paid(settings) and settings.get("base_url"):
+                listing.addresses[name] = settings["base_url"]
         elif expected:  # a key, but no list: worth saying, unlike a local server that is off
             listing.problems.append(f"{name}: could not list its models")
     return listing
@@ -137,7 +141,9 @@ def choose(prompts: first_run.Prompts, listing: Listing, keep: str | None = None
         if show and by_provider:
             prompts.say(f"{len(models)} models from {len(names)} providers:")
             for number, name in enumerate(names, 1):
-                prompts.say(f"  {number}. {name}: {plural(len(providers[name]))}")
+                where = listing.addresses.get(name)
+                at = f" at {where}" if where else ""
+                prompts.say(f"  {number}. {name}{at}: {plural(len(providers[name]))}")
         elif show:
             for number, model in enumerate(shown[start : start + SHOWN], start + 1):
                 size = f"  ({model.window:,} tokens)" if model.window else ""
