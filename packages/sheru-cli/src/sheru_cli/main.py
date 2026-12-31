@@ -794,8 +794,12 @@ def run_chat(
     words = lambda: COMMANDS | {"/" + name for name in prompts}  # noqa: E731
     editing = Editing(words, Path.cwd(), history) if sys.stdin.isatty() else None
     reader = LineReader(remember=editing.remember if editing else lambda line: None)
-    display = ChatDisplay(console, Totals(resolved.model), local=not resolved.paid, ask=reader.ask)
+    totals = Totals(resolved.model, resolved.label)
+    display = ChatDisplay(console, totals, local=not resolved.paid, ask=reader.ask)
     display.keep = reader.keep
+    display.hint = lambda error: missing_model_hint(
+        totals.label, error, load_config(features.trusted)
+    )
     reader.on_queued = (
         lambda line: console.print(
             Text(
@@ -1047,6 +1051,7 @@ def switch_model(
     assert new.model is not None
     agent.switch_model(new.provider, new.model)
     display.totals.model, display.local = new.model, not new.paid
+    display.totals.label = new.label
     used = agent.context_used()
     console.print(
         Text(
@@ -1110,6 +1115,29 @@ def remove_advisor(console: Console, agent: CodingAgent) -> None:
     if agent.advisor is not None:
         agent.advisor.enabled = False
         console.print("It is off for the rest of this session too.")
+
+
+def missing_model_hint(
+    label: str, error: str, config: dict[str, Any], lister: catalog.Lister = catalog.list_provider
+) -> str | None:
+    """When a server on your side says it has no such model, say which of your servers has it."""
+    if "404" not in error or "not found" not in error.lower() or "/" not in label:
+        return None
+    provider, model = label.split("/", 1)
+    settings = provider_settings(config, provider)
+    if catalog.paid(settings):
+        return None
+    where = f"{provider} at {settings.get('base_url')}"
+    listing = catalog.available(config, lister)
+    found = [m for m in listing.models if m.name.split("/", 1)[1] == model and m.name != label]
+    if not found:
+        return f"{where} has no model {model}. /model lists the models you can reach."
+    names = [m.name.split("/", 1)[0] for m in found]
+    has = "; ".join(
+        f"{name} at {listing.addresses.get(name, 'its address')} has it: /model {m.name}"
+        for name, m in zip(names, found, strict=True)
+    )
+    return f"{where} has no model {model}. {has}"
 
 
 def with_reported(

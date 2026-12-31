@@ -271,3 +271,38 @@ def test_advisor_remove_takes_it_out_and_turns_it_off(config_file):
     )
     assert "advisor" not in tomllib.loads(config_file.read_text())
     assert advisor.enabled is False and "off for the rest of this session" in out.getvalue()
+
+
+def test_a_missing_local_model_says_which_server_has_it(config_file):
+    config = {
+        "providers": {
+            "qwen-local": {"kind": "openai-compat", "base_url": "http://127.0.0.1:8000/v1"}
+        }
+    }
+    lister, _ = fake_lister({"local": ["qwen-hermes"], "qwen-local": ["qwen-local"]})
+    error = "Model server error 404: Error code: 404 - model 'qwen-local' not found"
+    hint = main.missing_model_hint("local/qwen-local", error, config, lister)
+    assert hint == (
+        "local at http://localhost:11434/v1 has no model qwen-local. "
+        "qwen-local at http://127.0.0.1:8000/v1 has it: /model qwen-local/qwen-local"
+    )
+    assert "/model lists" in main.missing_model_hint("local/nowhere", error, config, lister)
+    # Other errors, and hosted providers, get no hint.
+    assert (
+        main.missing_model_hint("local/qwen-local", "Model server error 500", config, lister)
+        is None
+    )
+    assert main.missing_model_hint("openrouter/x/y", error, config, lister) is None
+
+
+def test_the_status_line_names_the_provider():
+    from sheru_ai import ModelProfile
+    from sheru_cli.render import Totals
+
+    model = ModelProfile(id="qwen-local", context_window=1000, max_output_tokens=100)
+    assert (
+        Totals(model, "qwen-local/qwen-local")
+        .footer(local=True)
+        .startswith("qwen-local/qwen-local · context 0")
+    )
+    assert Totals(model).footer(local=True).startswith("qwen-local · context")
