@@ -66,8 +66,9 @@ def list_provider(name: str, settings: dict[str, Any], key: str | None) -> list[
         return None
     return [
         Offered(f"{name}/{model}", info.window, info.images)
-        for model, info in sorted(listed.items())
+        for model, info in listed.items()  # the provider's order: newest first, where it has one
         if settings.get("kind") != "openai-responses" or not NOT_CHAT.search(model)
+        if not model.endswith(":batch")  # OpenRouter's copies for batch work, not for a chat
     ]
 
 
@@ -110,33 +111,63 @@ def available(config: dict[str, Any], lister: Lister = list_provider) -> Listing
     return listing
 
 
+def matching(models: list[Offered], text: str) -> list[Offered]:
+    """Models whose name has every word of `text`, in any order. A slash separates words too,
+    so "openrouter/claude" finds openrouter/anthropic/claude-opus-5.5."""
+    words = [w for w in re.split(r"[\s/]+", text.lower()) if w]
+    return [m for m in models if all(w in m.name.lower() for w in words)]
+
+
 def choose(prompts: first_run.Prompts, listing: Listing, keep: str | None = None) -> Offered | None:
-    """Narrow the list by typing part of a name, then choose by number. Enter keeps `keep`."""
+    """Choose a model: open one provider's list by number, or search all by words. A long list
+    comes in pages of SHOWN, with + and - to move. Enter keeps `keep`."""
     models = listing.models
     if not models:
         prompts.say("No models found. /login adds a provider; a local server must be running.")
         return None
-    counts: dict[str, int] = {}
+    providers: dict[str, list[Offered]] = {}
     for model in models:
-        provider = model.name.split("/", 1)[0]
-        counts[provider] = counts.get(provider, 0) + 1
-    prompts.say("Models: " + ", ".join(f"{p} {n}" for p, n in counts.items()))
-    shown = models
+        providers.setdefault(model.name.split("/", 1)[0], []).append(model)
+    names = list(providers)
+    by_provider = len(models) > SHOWN and len(providers) > 1  # start from the providers
+    shown, start, show = models, 0, True
+    kept = f"Enter keeps {keep}" if keep else "Enter chooses none"
     while True:
-        for number, model in enumerate(shown[:SHOWN], 1):
-            size = f"  ({model.window:,} tokens)" if model.window else ""
-            prompts.say(f"  {number}. {model.name}{size}")
-        if len(shown) > SHOWN:
-            prompts.say(f"  ... and {len(shown) - SHOWN} more. Type part of a name to narrow.")
-        kept = f"Enter keeps {keep}" if keep else "Enter chooses none"
-        answer = prompts.ask(f"Number, or part of a name ({kept}): ").strip()
+        if show and by_provider:
+            prompts.say(f"{len(models)} models from {len(names)} providers:")
+            for number, name in enumerate(names, 1):
+                prompts.say(f"  {number}. {name}: {plural(len(providers[name]))}")
+        elif show:
+            for number, model in enumerate(shown[start : start + SHOWN], start + 1):
+                size = f"  ({model.window:,} tokens)" if model.window else ""
+                prompts.say(f"  {number}. {model.name}{size}")
+            if len(shown) > SHOWN:
+                end = min(start + SHOWN, len(shown))
+                prompts.say(
+                    f"  Showing {start + 1}-{end} of {len(shown)}. + shows more, - goes back."
+                )
+        show = True
+        what = "a provider" if by_provider else "a model"
+        answer = prompts.ask(f"Number for {what}, or words to search ({kept}): ").strip()
         if not answer:
             return None
-        if answer.isdigit() and 1 <= int(answer) <= min(len(shown), SHOWN):
+        if answer in ("+", "-") and not by_provider:
+            step = SHOWN if answer == "+" else -SHOWN
+            if 0 <= start + step < len(shown):
+                start += step
+            else:
+                prompts.say("No more that way.")
+                show = False
+        elif answer.isdigit() and by_provider and 1 <= int(answer) <= len(names):
+            shown, start, by_provider = providers[names[int(answer) - 1]], 0, False
+        elif answer.isdigit() and not by_provider and 1 <= int(answer) <= len(shown):
             return shown[int(answer) - 1]
-        words = answer.lower().split()
-        matches = [m for m in models if all(w in m.name.lower() for w in words)]
-        if matches:
-            shown = matches
+        elif found := matching(models, answer):
+            shown, start, by_provider = found, 0, False
         else:
-            prompts.say(f"No model has {answer!r} in its name.")
+            prompts.say(f"No model name has all of: {answer}. Try fewer words.")
+            show = False  # stay where you were
+
+
+def plural(count: int) -> str:
+    return f"{count} model" + ("" if count == 1 else "s")

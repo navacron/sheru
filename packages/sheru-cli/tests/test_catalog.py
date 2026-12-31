@@ -98,26 +98,52 @@ def test_cancelling_the_list_returns_to_the_chat(config_file, monkeypatch, stop)
 
 
 def test_a_reported_context_length_comes_along(monkeypatch):
-    monkeypatch.setattr(first_run, "probe", lambda url, timeout, key: {"a/b": Listed(1_000_000)})
+    listed = {"a/b": Listed(1_000_000), "a/b:batch": Listed(1_000_000)}  # batch copies: left out
+    monkeypatch.setattr(first_run, "probe", lambda url, timeout, key: listed)
     settings = {"kind": "openai-compat", "base_url": "https://openrouter.ai/api/v1", "paid": True}
     (model,) = catalog.list_provider("openrouter", settings, "k")
     assert model.settings() == {"context_window": 1_000_000}
 
 
-def test_typing_narrows_the_list_and_a_number_chooses():
-    models = [Offered(f"openrouter/vendor/model-{n}") for n in range(30)]
-    models.append(Offered("anthropic/claude-opus-5-5", 1_000_000))
-    prompts, said = answers("opus", "1")
-    assert catalog.choose(prompts, Listing(models)) == models[-1]
-    assert "Models: openrouter 30, anthropic 1" in said
-    assert any("and 11 more" in line for line in said)
-    assert "  1. anthropic/claude-opus-5-5  (1,000,000 tokens)" in said
+MANY = [
+    Offered("local/qwen"),
+    *[Offered(f"openrouter/vendor/model-{n}") for n in range(30)],
+    Offered("openrouter/anthropic/claude-opus-5.5", 1_000_000),
+    Offered("anthropic/claude-opus-5-5", 1_000_000),
+]
 
 
-def test_enter_keeps_the_model_and_no_match_says_so():
-    prompts, said = answers("nothing-like-it", "")
-    assert catalog.choose(prompts, Listing([Offered("local/qwen")]), keep="local/qwen") is None
-    assert "No model has 'nothing-like-it' in its name." in said
+def test_a_long_list_starts_from_the_providers():
+    prompts, said = answers("2", "+", "31")  # openrouter, its second page, the 31st
+    assert catalog.choose(prompts, Listing(MANY)) == MANY[31]
+    assert said[:4] == [
+        "33 models from 3 providers:",
+        "  1. local: 1 model",
+        "  2. openrouter: 31 models",
+        "  3. anthropic: 1 model",
+    ]
+    assert "  Showing 1-20 of 31. + shows more, - goes back." in said
+    assert "  31. openrouter/anthropic/claude-opus-5.5  (1,000,000 tokens)" in said
+
+
+def test_words_search_every_provider_in_any_order():
+    prompts, said = answers("openrouter/claude", "1")
+    assert catalog.choose(prompts, Listing(MANY)) == MANY[31]
+    assert catalog.matching(MANY, "opus claude") == MANY[31:]
+    assert catalog.matching(MANY, "OPUS 5-5") == [MANY[32]]
+
+
+def test_a_miss_stays_where_you_were():
+    prompts, said = answers("1", "nothing-like-it", "1")
+    assert catalog.choose(prompts, Listing(MANY)) == MANY[0]
+    assert "No model name has all of: nothing-like-it. Try fewer words." in said
+    assert said.count("  1. local/qwen") == 1  # not shown again after the miss
+
+
+def test_a_short_list_is_shown_at_once_and_enter_keeps():
+    prompts, said = answers("")
+    assert catalog.choose(prompts, Listing(MANY[:3]), keep="local/qwen") is None
+    assert said[0] == "  1. local/qwen"
 
 
 def test_an_empty_list_says_how_to_add_a_provider():
