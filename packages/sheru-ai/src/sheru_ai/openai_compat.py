@@ -81,18 +81,34 @@ def to_params(request: ModelRequest, max_tokens_field: str = "max_tokens") -> di
     if request.system:
         messages.append({"role": "system", "content": request.system})
     messages.extend(_to_messages(request.messages, request.model.image_input))
+    limit = request.max_output_tokens or request.model.max_output_tokens
     params: dict[str, Any] = {
         "model": request.model.id,
         "messages": messages,
         "stream": True,
         "stream_options": {"include_usage": True},
-        max_tokens_field: request.max_output_tokens or request.model.max_output_tokens,
+        max_tokens_field: limit,
     }
     if request.tools:
         params["tools"] = [{"type": "function", "function": t.model_dump()} for t in request.tools]
-    if request.model.extra_body:
-        params["extra_body"] = request.model.extra_body
+    if body := _with_room(request.model.extra_body, limit):
+        params["extra_body"] = body
     return params
+
+
+THINKING_BUDGET = "thinking_token_budget"
+
+
+def _with_room(body: dict[str, Any], limit: int) -> dict[str, Any]:
+    """`body` with any thinking budget cut to leave a quarter of this reply for the answer.
+
+    A summary or an advisor asks for a shorter reply than the model's own limit, which the
+    budget was checked against. Without the cut, thinking could fill the whole reply.
+    """
+    budget = body.get(THINKING_BUDGET)
+    if isinstance(budget, int) and budget > limit * 3 // 4:
+        return body | {THINKING_BUDGET: max(1, limit * 3 // 4)}
+    return body
 
 
 def _to_messages(messages: list[Message], images: bool) -> list[dict[str, Any]]:
