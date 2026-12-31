@@ -944,7 +944,13 @@ def run_chat(
                 pick_advisor(console, agent, reader, features)
             continue
         if name == "/login":
-            login_command(console, reader)
+            if added := login_command(console, reader):  # then choose one of its models
+                resolved = pick_model(
+                    runner, console, agent, display, resolved, reader, features, only=added
+                )
+                kind = thinking.style(
+                    provider_settings(load_config(features.trusted), resolved.provider_name)
+                )
             continue
         if name == "/logout":
             logout_command(rest.strip(), console)
@@ -1174,10 +1180,12 @@ def pick_model(
     resolved: Resolved,
     reader: LineReader,
     features: Features,
+    only: str | None = None,
 ) -> Resolved:
-    """/model: list every model you can reach, and switch to the one chosen."""
+    """/model: list every model you can reach, and switch to the one chosen. `only` lists one
+    provider's, as /login does after adding it."""
     try:
-        return _pick_model(runner, console, agent, display, resolved, reader, features)
+        return _pick_model(runner, console, agent, display, resolved, reader, features, only)
     except (EOFError, KeyboardInterrupt):  # cancels the list, not the chat
         console.print("\nNothing changed.")
         return resolved
@@ -1191,9 +1199,15 @@ def _pick_model(
     resolved: Resolved,
     reader: LineReader,
     features: Features,
+    only: str | None = None,
 ) -> Resolved:
-    console.print(f"Model: {resolved.label}. Asking the providers you can reach...")
+    if only:
+        console.print(f"Model: {resolved.label}. Choose one of {only}'s models, or press Enter.")
+    else:
+        console.print(f"Model: {resolved.label}. Asking the providers you can reach...")
     listing = catalog.available(load_config(features.trusted))
+    if only:
+        listing.models = [m for m in listing.models if m.name.startswith(only + "/")]
     for problem in listing.problems:
         console.print(Text(problem, style="dim"))
     chosen = catalog.choose(chat_prompts(reader), listing, keep=resolved.label)
@@ -1250,8 +1264,8 @@ LOGIN_CHOICES = [
 ]
 
 
-def login_command(console: Console, reader: LineReader) -> None:
-    """/login: add a provider. Its models then appear in /model. The model in use stays."""
+def login_command(console: Console, reader: LineReader) -> str | None:
+    """/login: add a provider. Returns its name, for its models to be offered at once."""
     prompts = chat_prompts(reader)
     try:
         index = first_run.pick(prompts, "Which provider?", LOGIN_CHOICES)
@@ -1269,12 +1283,11 @@ def login_command(console: Console, reader: LineReader) -> None:
                 console.print(f"Saved the key in {keys.auth_path()}, readable only by you.")
     except SignInError as error:
         console.print(Text(f"Sign-in did not finish: {error}. Nothing was changed.", style="red"))
-        return
+        return None
     except (EOFError, KeyboardInterrupt):
         console.print("\nStopped. Nothing more was changed.")
-        return
-    if name:
-        console.print(f"Type /model to see {name}'s models.")
+        return None
+    return name
 
 
 def logout_command(name: str, console: Console) -> None:

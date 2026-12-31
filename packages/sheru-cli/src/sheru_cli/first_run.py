@@ -233,9 +233,28 @@ def anthropic_key(
     return key_value(prompts, "anthropic")
 
 
+def same_server(a: str, b: str) -> bool:
+    """One address written two ways: a trailing slash, or 127.0.0.1 for localhost."""
+
+    def plain(url: str) -> str:
+        return url.strip().rstrip("/").replace("127.0.0.1", "localhost").lower()
+
+    return bool(a) and plain(a) == plain(b)
+
+
 def add_server(prompts: Prompts, probe: Callable[..., dict[str, Listed] | None] = probe) -> str:
     """/login for a server at an address. Returns the provider's name, as config.toml keeps it."""
     url = typed(prompts, "Address, such as http://localhost:1234/v1 or https://host/v1")
+    from .config import _providers
+
+    config = load_file(config_path())
+    known_ones = _providers(config)
+    # Yours first, then the built-in ones, such as llama on port 8000.
+    for known in dict.fromkeys([*config.get("providers", {}), *known_ones]):
+        settings = known_ones[known]
+        if same_server(settings.get("base_url") or "", url):
+            prompts.say(f"That server is already added, as {known}.")
+            return known
     local = urllib.parse.urlparse(url).hostname in ("localhost", "127.0.0.1", "::1")
     suggested = "server" if local else (urllib.parse.urlparse(url).hostname or "server")
     name = typed(prompts, "A short name for it", suggested.split(".")[0])

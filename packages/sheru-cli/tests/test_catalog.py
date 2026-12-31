@@ -186,10 +186,10 @@ def test_a_server_at_an_address_is_saved_and_resolves(config_file):
 
 
 def test_a_local_server_needs_no_key_and_is_free(config_file):
-    prompts, _ = answers("http://localhost:1234/v1", "studio", "")
+    prompts, _ = answers("http://localhost:9000/v1", "studio", "")
     first_run.add_server(prompts, probe=lambda url, key=None: {"m": Listed()})
     saved = tomllib.loads(config_file.read_text())["providers"]["studio"]
-    assert saved == {"kind": "openai-compat", "base_url": "http://localhost:1234/v1"}
+    assert saved == {"kind": "openai-compat", "base_url": "http://localhost:9000/v1"}
 
 
 def chat_reader(*replies):
@@ -199,10 +199,10 @@ def chat_reader(*replies):
 
 def test_login_stores_a_key_without_changing_the_model(config_file):
     out = io.StringIO()
-    main.login_command(Console(file=out, width=200), chat_reader("1", "2"))  # OpenRouter, paste
+    added = main.login_command(Console(file=out, width=200), chat_reader("1", "2"))  # paste
+    assert added == "openrouter"  # its models are offered next
     assert auth.key_for("openrouter") == FAKE
     assert not config_file.exists()
-    assert "Type /model to see openrouter's models." in out.getvalue()
 
 
 def test_logout_removes_a_stored_key(config_file):
@@ -306,3 +306,30 @@ def test_the_status_line_names_the_provider():
         .startswith("qwen-local/qwen-local · context 0")
     )
     assert Totals(model).footer(local=True).startswith("qwen-local · context")
+
+
+def test_a_server_added_twice_is_saved_once(config_file):
+    prompts, _ = answers("http://127.0.0.1:9000/v1", "qwen", "")
+    first_run.add_server(prompts, probe=lambda url, key=None: None)
+    prompts, said = answers("http://localhost:9000/v1/")  # the same server, written another way
+    assert first_run.add_server(prompts) == "qwen"
+    assert "That server is already added, as qwen." in said
+    assert list(tomllib.loads(config_file.read_text())["providers"]) == ["qwen"]
+    # The built-in presets count too: port 8000 is llama.
+    prompts, said = answers("http://localhost:8000/v1")
+    config_file.unlink()
+    assert first_run.add_server(prompts) == "llama"
+
+
+def test_after_login_only_that_providers_models_are_offered(config_file, monkeypatch):
+    many = Listing([Offered("local/a"), Offered("qwen/b"), Offered("qwen/c")])
+    monkeypatch.setattr(catalog, "available", lambda config: many)
+    offered = []
+    monkeypatch.setattr(catalog, "choose", lambda prompts, listing, keep: offered.append(listing))
+    out = io.StringIO()
+    resolved = SimpleNamespace(label="local/a")
+    reader = chat_reader()
+    features = SimpleNamespace(trusted=False)
+    main.pick_model(None, Console(file=out), None, None, resolved, reader, features, only="qwen")
+    assert [m.name for m in offered[0].models] == ["qwen/b", "qwen/c"]
+    assert "Choose one of qwen's models" in out.getvalue()

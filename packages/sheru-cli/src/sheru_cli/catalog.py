@@ -93,7 +93,7 @@ def available(config: dict[str, Any], lister: Lister = list_provider) -> Listing
     for name in dict.fromkeys(order):
         settings = providers[name]
         # localhost and 127.0.0.1 are the same server: ask it once
-        url = (settings.get("base_url") or "").rstrip("/").replace("127.0.0.1", "localhost")
+        url = (settings.get("base_url") or "").strip().rstrip("/").replace("127.0.0.1", "localhost")
         if url in urls:  # the same server under two names: ask it once
             continue
         try:
