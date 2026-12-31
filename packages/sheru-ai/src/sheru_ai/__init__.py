@@ -5,6 +5,7 @@ from .errors import AuthError, ContextOverflowError, ProviderError, TransientErr
 from .fake import FakeProvider, reply
 from .local import LOCAL_SERVERS, local_profile, normalize_base_url
 from .openai_compat import OpenAICompatProvider
+from .openai_responses import OpenAIResponsesProvider
 from .types import (
     AssistantMessage,
     ContentBlock,
@@ -45,6 +46,7 @@ __all__ = [
     "ModelProfile",
     "ModelRequest",
     "OpenAICompatProvider",
+    "OpenAIResponsesProvider",
     "Provider",
     "ProviderError",
     "StopReason",

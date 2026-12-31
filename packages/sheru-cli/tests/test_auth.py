@@ -57,6 +57,14 @@ def test_the_environment_wins_over_the_file(monkeypatch):
     assert resolve("openrouter/some/model", {}).paid
 
 
+def test_openai_uses_the_responses_api(monkeypatch):
+    from sheru_ai import OpenAIResponsesProvider
+
+    monkeypatch.setenv("OPENAI_API_KEY", "from-env")
+    resolved = resolve("openai/gpt-x", {})
+    assert isinstance(resolved.provider, OpenAIResponsesProvider) and resolved.paid
+
+
 def test_a_missing_key_says_how_to_add_one(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     with pytest.raises(ConfigError, match="sheru auth login openai"):

@@ -53,6 +53,7 @@ def test_the_provider_is_known_from_its_settings():
         thinking.style({"base_url": "https://openrouter.ai/api/v1", "paid": True}) == "openrouter"
     )
     assert thinking.style({"base_url": "https://api.openai.com/v1"}) == "openai"
+    assert thinking.style({"kind": "openai-responses"}) == "responses"
     assert thinking.style({"base_url": "http://localhost:8000/v1"}) == "local"
 
 
@@ -79,3 +80,9 @@ def test_a_budget_must_leave_room_for_the_tool_call(budget):
 def test_hosted_models_take_no_budget():
     model = profile({}, "local", "qwen", paid=False)
     assert "local servers" in thinking.budget_problem("anthropic", model, 1000)
+
+
+def test_the_responses_api_takes_a_level_as_reasoning_effort():
+    model = thinking.apply(profile({}, "local", "qwen", paid=False), "responses", "high")
+    assert model.extra_body == {"reasoning": {"effort": "high"}}
+    assert thinking.current(model) == "high"
