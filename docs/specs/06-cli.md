@@ -37,7 +37,7 @@ Common options: `--model provider/name`, `--advisor provider/name`, `--no-adviso
 | `/export [PATH]` | Write the session as Markdown, or HTML for a path ending in `.html`: messages, answers, and tool calls with the first 12 lines of each result. The default is `sheru-ID.md` here. It holds every command and result, so read it before sharing |
 | `/later TEXT` | Send TEXT when the current task finishes, as a new message; a line typed while working goes in at the next turn instead |
 | `/NAME [ARGS]` | A prompt template ([below](#prompt-templates)) |
-| `/thinking`, `/thinking LEVEL` | Show or change how much the model thinks, for this chat: `off` or `on` on a local server, `low`, `medium` or `high` on a hosted one, or `default`, which sends nothing ([below](#thinking)) |
+| `/thinking`, `/thinking LEVEL`, `/thinking budget N` | Show or change how much the model thinks, for this chat: `off` or `on` on a local server, `low`, `medium` or `high` on a hosted one, or `default`, which sends nothing. On a local server, `budget N` caps it at N tokens a reply ([below](#thinking)) |
 | `!CMD`, `!!CMD` | Run a command yourself, in the project folder, without asking. With `!` its command and output, cut to the result cap, go with your next message; `!!` only shows them. It gets no keyboard input |
 | `/model [NAME]` | Show the model, or change it and keep the conversation. Warns that the prompt cache restarts, and when the new model is paid |
 | `/subagents`, `/subagents on\|off` | Show whether the `task` tool is on and what tasks used; add or remove it for this session. The tool list changes, so the next request starts a new prompt cache |
@@ -93,6 +93,8 @@ Arguments are split as a shell would, so `/review "error handling"` is one argum
 
 `default` takes the setting out, and sends nothing. A change alters the request, so the next one misses the prompt cache once. `/model` switches to the new model's own setting. Evals never set it, so their requests are unchanged.
 
+**A budget.** On a local server, `/thinking budget N`, or `thinking_budget = N` in the model's section, caps the thinking in each reply at N tokens. It is sent as `thinking_token_budget`, the name vLLM-style servers and Pi use; a server that does not know it ignores it. A reply holds the thinking and the tool call, so the budget must be below `max_output_tokens`. Without one, a long think can fill the reply and leave no room for the call: about 3% of replies in tier 1b. A request that asks for a shorter reply, such as a summary or the advisor's, cuts the budget to three quarters of its own limit. It is not a guarantee. A model stopped at the budget may go on reasoning in its answer. `/thinking budget off` removes it.
+
 `/context` is also a teaching tool. It shows the sizes of the system prompt, tool definitions, project instructions, conversation and tool results.
 
 ## Display
@@ -126,11 +128,12 @@ context_window = 32768
 max_output_tokens = 4096
 max_parallel_requests = 1
 thinking = "off"                  # or "on"; low, medium or high on hosted models
+thinking_budget = 3000            # local servers: at most this much thinking a reply
 ```
 
 Setup, sign-in, `auth.json` and `[advisor]` are in [10](10-setup-and-advisor.md). Keys are never in this file.
 
-Order of precedence: command options, environment variables, project file (`.sheru/config.toml`), user file, defaults. The project file is read only in trusted folders and cannot set provider addresses, key names, the advisor or permissions. Otherwise a repository could send your key to another server. It may set only `model` and, under `[models."provider/name"]`, `context_window`, `max_output_tokens`, `max_parallel_requests`, `image_input`, `extra_body` and `thinking`; not prices, so it cannot hide what a run costs. Other keys are ignored with a warning.
+Order of precedence: command options, environment variables, project file (`.sheru/config.toml`), user file, defaults. The project file is read only in trusted folders and cannot set provider addresses, key names, the advisor or permissions. Otherwise a repository could send your key to another server. It may set only `model` and, under `[models."provider/name"]`, `context_window`, `max_output_tokens`, `max_parallel_requests`, `image_input`, `extra_body`, `thinking` and `thinking_budget`; not prices, so it cannot hide what a run costs. Other keys are ignored with a warning.
 
 Folder trust covers the project's skills (`.sheru/skills`) and this file together. A chat asks once; print mode never asks, and loads neither until the folder is trusted. Trust ends when any of those files changes. Trusted folders are listed, with a hash of those files, in `~/.config/sheru/trusted.json`.
 

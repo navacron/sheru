@@ -220,3 +220,14 @@ async def test_thinking_goes_back_in_the_field_it_came_in(server):
         "content": "ok",
         "reasoning": "plan: look first",
     }
+
+
+async def test_a_thinking_budget_leaves_room_in_a_shorter_reply(server):
+    model = MODEL.model_copy(update={"extra_body": {"thinking_token_budget": 60}})
+    for limit, sent in ((None, 60), (40, 30)):  # the model's limit is 100
+        server.openai(delta("stop", content="ok"))
+        req = ModelRequest(
+            model=model, system="s", messages=[UserMessage(text="hi")], max_output_tokens=limit
+        )
+        await collect(server, req)
+        assert server.requests[-1]["thinking_token_budget"] == sent

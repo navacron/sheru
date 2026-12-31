@@ -789,6 +789,18 @@ def test_thinking_off_reaches_the_request(script):
     assert second.model.extra_body == {}
 
 
+def test_a_thinking_budget_reaches_the_request(script):
+    provider = script(reply("one"), reply("two"))
+    output = chat_with(
+        "/thinking budget 9000\n/thinking budget 50\nhi\n/thinking budget off\nagain\n"
+    )
+    text = " ".join(output.split())
+    assert "below the output limit" in text and "at most 50 tokens" in text
+    first, second = provider.requests
+    assert first.model.extra_body == {"thinking_token_budget": 50}
+    assert second.model.extra_body == {}
+
+
 def test_thinking_refuses_a_level_the_provider_cannot_take(script):
     script()
     output = chat_with("/thinking lots\n")

@@ -92,6 +92,7 @@ PROJECT_MODEL_KEYS = {
     "image_input",
     "extra_body",
     "thinking",
+    "thinking_budget",
 }
 PROJECT_FILE = Path(".sheru/config.toml")
 
@@ -200,6 +201,7 @@ def find_key(provider_name: str, settings: dict[str, Any]) -> str | None:
 def profile(config: dict[str, Any], provider_name: str, model_id: str, paid: bool) -> ModelProfile:
     settings = dict(config.get("models", {}).get(f"{provider_name}/{model_id}", {}))
     level = settings.pop("thinking", None)  # off, low, medium or high (thinking.py)
+    budget = settings.pop("thinking_budget", None)  # tokens, local servers only
     if paid:
         defaults: dict[str, Any] = {"context_window": 200_000, "max_output_tokens": 16_384}
         defaults |= KNOWN_MODELS.get(f"{provider_name}/{model_id}", {})
@@ -213,12 +215,21 @@ def profile(config: dict[str, Any], provider_name: str, model_id: str, paid: boo
         model = ModelProfile(id=model_id, **(defaults | settings))
     except ValueError as error:
         raise ConfigError(f"models.{provider_name}/{model_id}: {error}") from error
-    if level is None:
-        return model
     kind = thinking.style(_providers(config)[provider_name])
-    if why := thinking.problem(kind, str(level)):
-        raise ConfigError(f"models.{provider_name}/{model_id}: thinking: {why}")
-    return thinking.apply(model, kind, str(level))
+    if level is not None:
+        if why := thinking.problem(kind, str(level)):
+            raise ConfigError(f"models.{provider_name}/{model_id}: thinking: {why}")
+        model = thinking.apply(model, kind, str(level))
+    if budget is not None:
+        why = (
+            "must be a whole number of tokens"
+            if not isinstance(budget, int) or isinstance(budget, bool)
+            else thinking.budget_problem(kind, model, budget)
+        )
+        if why:
+            raise ConfigError(f"models.{provider_name}/{model_id}: thinking_budget: {why}")
+        model = thinking.with_budget(model, budget)
+    return model
 
 
 async def with_model(resolved: Resolved, config: dict[str, Any]) -> Resolved:
