@@ -1,0 +1,179 @@
+"""The model list behind /model and /advisor, /login, and choosing from a provider's list."""
+
+import io
+import tomllib
+from types import SimpleNamespace
+
+import pytest
+from rich.console import Console
+from sheru_cli import auth, catalog, first_run, main
+from sheru_cli.catalog import Listing, Offered
+from sheru_cli.config import resolve
+from sheru_cli.first_run import Listed, Prompts, run_setup
+
+FAKE = "sk-or-test-0123456789abcdef"
+
+
+def answers(*replies):
+    queue = list(replies)
+    said: list[str] = []
+    return Prompts(ask=lambda q: queue.pop(0), secret=lambda q: FAKE, say=said.append), said
+
+
+@pytest.fixture
+def config_file(tmp_path, monkeypatch):
+    path = tmp_path / "config" / "config.toml"
+    monkeypatch.setenv("SHERU_CONFIG", str(path))
+    for variable in ("OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+        monkeypatch.delenv(variable, raising=False)
+    return path
+
+
+def fake_lister(answers: dict[str, list[str] | None]):
+    asked = []
+
+    def lister(name, settings, key):
+        asked.append((name, key))
+        found = answers.get(name)
+        return None if found is None else [Offered(f"{name}/{m}") for m in found]
+
+    return lister, asked
+
+
+def test_every_provider_with_a_key_is_listed_and_the_rest_left_out(config_file, monkeypatch):
+    auth.set_key("openrouter", "or-key")
+    auth.set_key("openai", "oa-key")
+    lister, asked = fake_lister({"local": ["qwen"], "openrouter": ["a/b", "c/d"], "openai": None})
+    listing = catalog.available({}, lister)
+    assert [m.name for m in listing.models] == ["local/qwen", "openrouter/a/b", "openrouter/c/d"]
+    # OpenAI has a key but did not answer: said. Ollama is off: not worth saying.
+    assert listing.problems == ["openai: could not list its models"]
+    names = [name for name, _ in asked]
+    assert "openrouter" in names and ("openrouter", "or-key") in asked
+    # The built-in local server and Ollama share an address, so it is asked once.
+    assert "ollama" not in names
+
+
+def test_a_server_you_added_comes_first(config_file):
+    config = {"providers": {"box": {"kind": "openai-compat", "base_url": "http://box:1/v1"}}}
+    lister, asked = fake_lister({"box": ["m"], "local": ["qwen"]})
+    listing = catalog.available(config, lister)
+    assert [m.name for m in listing.models] == ["box/m", "local/qwen"]
+
+
+def test_openai_models_that_cannot_chat_are_left_out(monkeypatch):
+    listed = {m: Listed() for m in ("gpt-5.5", "text-embedding-3", "gpt-image-2", "tts-1")}
+    monkeypatch.setattr(first_run, "probe", lambda url, timeout, key: listed)
+    settings = {"kind": "openai-responses", "base_url": "https://api.openai.com/v1"}
+    assert catalog.list_provider("openai", settings, "k") == [Offered("openai/gpt-5.5")]
+
+
+def test_a_reported_context_length_comes_along(monkeypatch):
+    monkeypatch.setattr(first_run, "probe", lambda url, timeout, key: {"a/b": Listed(1_000_000)})
+    settings = {"kind": "openai-compat", "base_url": "https://openrouter.ai/api/v1", "paid": True}
+    (model,) = catalog.list_provider("openrouter", settings, "k")
+    assert model.settings() == {"context_window": 1_000_000}
+
+
+def test_typing_narrows_the_list_and_a_number_chooses():
+    models = [Offered(f"openrouter/vendor/model-{n}") for n in range(30)]
+    models.append(Offered("anthropic/claude-opus-5-5", 1_000_000))
+    prompts, said = answers("opus", "1")
+    assert catalog.choose(prompts, Listing(models)) == models[-1]
+    assert "Models: openrouter 30, anthropic 1" in said
+    assert any("and 11 more" in line for line in said)
+    assert "  1. anthropic/claude-opus-5-5  (1,000,000 tokens)" in said
+
+
+def test_enter_keeps_the_model_and_no_match_says_so():
+    prompts, said = answers("nothing-like-it", "")
+    assert catalog.choose(prompts, Listing([Offered("local/qwen")]), keep="local/qwen") is None
+    assert "No model has 'nothing-like-it' in its name." in said
+
+
+def test_an_empty_list_says_how_to_add_a_provider():
+    prompts, said = answers()
+    assert catalog.choose(prompts, Listing()) is None
+    assert any("/login" in line for line in said)
+
+
+def test_a_server_at_an_address_is_saved_and_resolves(config_file):
+    prompts, said = answers("https://models.example.com/v1", "", "y", "1")  # paste the key
+    name = first_run.add_server(prompts, probe=lambda url, key=None: None)
+    assert name == "models"
+    saved = tomllib.loads(config_file.read_text())["providers"]["models"]
+    assert saved == {
+        "kind": "openai-compat",
+        "base_url": "https://models.example.com/v1",
+        "paid": True,
+        "api_key_env": "MODELS_API_KEY",
+    }
+    assert auth.key_for("models") == FAKE
+    resolved = resolve("models/some-model", {"providers": {"models": saved}})
+    assert resolved.paid and resolved.provider._client.api_key == FAKE
+
+
+def test_a_local_server_needs_no_key_and_is_free(config_file):
+    prompts, _ = answers("http://localhost:1234/v1", "studio", "")
+    first_run.add_server(prompts, probe=lambda url, key=None: {"m": Listed()})
+    saved = tomllib.loads(config_file.read_text())["providers"]["studio"]
+    assert saved == {"kind": "openai-compat", "base_url": "http://localhost:1234/v1"}
+
+
+def chat_reader(*replies):
+    queue = list(replies)
+    return SimpleNamespace(ask=lambda q: queue.pop(0), ask_hidden=lambda q: FAKE)
+
+
+def test_login_stores_a_key_without_changing_the_model(config_file):
+    out = io.StringIO()
+    main.login_command(Console(file=out, width=200), chat_reader("1", "2"))  # OpenRouter, paste
+    assert auth.key_for("openrouter") == FAKE
+    assert not config_file.exists()
+    assert "Type /model to see openrouter's models." in out.getvalue()
+
+
+def test_logout_removes_a_stored_key(config_file):
+    auth.set_key("openai", "k")
+    out = io.StringIO()
+    main.logout_command("openai", Console(file=out, width=200))
+    assert auth.key_for("openai") is None and "Removed the key for openai" in out.getvalue()
+
+
+def test_saving_a_choice_keeps_your_own_settings(config_file):
+    first_run.write_config(
+        {"model": "local/qwen", "models": {"openrouter/a/b": {"context_window": 5}}}, config_file
+    )
+    console = Console(file=io.StringIO())
+    main.save_choice(console, Offered("openrouter/a/b", 1_000_000), advisor=False)
+    main.save_choice(console, Offered("anthropic/claude-opus-5-5", 1_000_000), advisor=True)
+    saved = tomllib.loads(config_file.read_text())
+    assert saved["model"] == "openrouter/a/b"
+    assert saved["models"]["openrouter/a/b"] == {"context_window": 5}  # yours, not reported
+    assert saved["advisor"]["model"] == "anthropic/claude-opus-5-5"
+    assert saved["models"]["anthropic/claude-opus-5-5"] == {"context_window": 1_000_000}
+
+
+def test_a_reported_length_is_used_unless_you_set_one():
+    config = {"models": {"x/y": {"context_window": 5}}}
+    assert main.with_reported(config, "x/y", {"context_window": 9})["models"]["x/y"] == {
+        "context_window": 5
+    }
+    assert main.with_reported({}, "x/z", {"context_window": 9})["models"]["x/z"] == {
+        "context_window": 9
+    }
+
+
+def test_setup_can_choose_from_the_providers_list(config_file, monkeypatch):
+    monkeypatch.setattr(
+        catalog,
+        "list_provider",
+        lambda name, settings, key: [Offered("openrouter/x/small"), Offered("openrouter/y/big", 7)],
+    )
+    # OpenRouter, paste a key, the full list, "big", its number, no advisor.
+    prompts, _ = answers("2", "2", "4", "big", "1", "n")
+    run_setup(prompts, sign_in=lambda say: "unused")
+    saved = tomllib.loads(config_file.read_text())
+    assert saved["model"] == "openrouter/y/big"
+    assert saved["models"]["openrouter/y/big"] == {"context_window": 7}
+    assert auth.key_for("openrouter") == FAKE

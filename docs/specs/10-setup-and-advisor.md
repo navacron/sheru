@@ -81,7 +81,19 @@ max_output_tokens = 1500
 
 When a config exists, setup first asks what to change: the working model, the advisor (or "Add an advisor"), removing the advisor, or nothing, which is the default. So the advisor can be changed without choosing the working model again. Other settings are kept, and the old file is kept beside the new one as `config.toml.bak`. An advisor on a second local server is saved as provider `local-advisor`, so it does not replace the working model's server.
 
-In a chat, `/setup` asks the same questions there; a pasted key is not shown as it is typed. A new working model is used at once, as with `/model`. A new advisor replaces the current one at once; if there was none, it joins at the next session, because the advisor's tool and prompt section are fixed when a session starts. A removed advisor is off at once. `/login PROVIDER` and `/logout PROVIDER` change `auth.json`, and `/advisor` shows the advisor, turns it on or off for this session, or changes its model for this session only.
+In a chat, `/setup` asks the same questions there; a pasted key is not shown as it is typed. A new working model is used at once, as with `/model`. A new advisor replaces the current one at once; if there was none, it joins at the next session, because the advisor's tool and prompt section are fixed when a session starts. A removed advisor is off at once. `/advisor` shows the advisor, turns it on or off for this session, or changes its model.
+
+## More than one provider
+
+Setup chooses one model, but you can reach models from any number of providers at once, as with Pi's `/login`. Keys are stored per provider in `auth.json`, so adding one never replaces another.
+
+- **`/login`** adds a provider without changing the model in use: OpenRouter (with browser sign-in), Anthropic (a key, or `ant auth login`), OpenAI, or a server at an address. A server is saved as `[providers.NAME]` in `config.toml`, marked paid unless its address is on this computer, with `api_key_env` and a stored key if it needs one. `/logout NAME` removes a stored key; a key in the environment still works. `sheru auth login` does the same outside a chat.
+- **`/model`** with no name asks every reachable provider what it offers, at once, and lists the models grouped by provider: servers you added first, then local servers, then hosted ones. A hosted provider is asked only if it has a key, or for Anthropic a sign-in; a local server that does not answer within a second is left out without a word. OpenAI's models that cannot chat, such as embeddings and image models, are left out by name. Type part of a name to narrow the list, which shows at most 20; a number chooses, and Enter keeps the current model. The chosen model is used at once, and Sheru asks whether to make it the default for new sessions.
+- **`/advisor`** with no argument shows the advisor and the same list. A chosen advisor replaces the current one at once; if there was none, saving it makes it join at the next session.
+- **Context length** comes from the provider where it says so: OpenRouter's `context_length`, Anthropic's `max_input_tokens`, a local server's `max_model_len` or `context_length`. Your own `[models."NAME"]` settings win over it. Saving a choice writes the reported length to `config.toml` unless you had set one.
+- **Setup** offers the same list for OpenRouter and Anthropic, as "Choose from every model it offers", next to its few suggestions.
+
+Nothing is cached: the list is fetched each time it opens, which takes about a second. Pi also reads a model catalogue from its website, and cycles through chosen models with Ctrl+P; Sheru does neither yet.
 
 ## The advisor
 

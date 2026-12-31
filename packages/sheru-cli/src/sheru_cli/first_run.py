@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -78,11 +79,14 @@ def sees_images(entry: dict[str, Any]) -> bool:
     return entry.get("vision") is True or (isinstance(modalities, list) and "image" in modalities)
 
 
-def probe(url: str, timeout: float = 1.0) -> dict[str, Listed] | None:
-    """The models a local server lists, each with what the server says about it, or None if
-    nothing answers at `url`."""
+def probe(url: str, timeout: float = 1.0, key: str | None = None) -> dict[str, Listed] | None:
+    """The models a server lists, each with what the server says about it, or None if
+    nothing answers at `url`. `key` is sent for servers that need one."""
+    request = urllib.request.Request(f"{url.rstrip('/')}/models")
+    if key:
+        request.add_header("Authorization", f"Bearer {key}")
     try:
-        with urllib.request.urlopen(f"{url.rstrip('/')}/models", timeout=timeout) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             data = json.loads(response.read())
     except (urllib.error.URLError, TimeoutError, OSError, ValueError):
         return None
@@ -119,7 +123,9 @@ def key_value(
     prompts: Prompts, provider: str, sign_in: Callable[..., str] | None = None
 ) -> str | None:
     """How to store this provider's key, as auth.json writes it. None: nothing to store."""
-    variable = KEY_VARIABLES[provider]
+    variable = (
+        KEY_VARIABLES.get(provider) or f"{re.sub(r'[^A-Z0-9]', '_', provider.upper())}_API_KEY"
+    )
     if os.environ.get(variable):
         prompts.say(f"{variable} is set, so Sheru will use it. Nothing is stored.")
         return None
@@ -164,31 +170,90 @@ def choose_model(
     if kind == 1:
         key = key_value(prompts, "openrouter", sign_in)
         options = [*OPENROUTER_MODELS, "Another model, as openrouter.ai/models lists it"]
+        options.append(FULL_LIST)
         prompts.say("Names that start with ~ always use the newest model of that family.")
         index = pick(prompts, "Which model?", options)
         if index < len(OPENROUTER_MODELS):
             model = OPENROUTER_MODELS[index]
+        elif options[index] == FULL_LIST and (chosen := from_list(prompts, "openrouter", key)):
+            return chosen
         else:
             model = typed(prompts, "Model, such as vendor/name", OPENROUTER_MODELS[0])
         return Choice(f"openrouter/{model}", key=("openrouter", key) if key else None)
     if kind == 2:
-        key = None
-        if not os.environ.get("ANTHROPIC_API_KEY") and which("ant"):
-            ways = ["Use an API key", "Use `ant auth login`: your Console account, no key"]
-            if pick(prompts, "The `ant` command is installed.", ways) == 1:
-                prompts.say("Run `ant auth login` yourself, if you have not. Sheru stores nothing.")
-            else:
-                key = key_value(prompts, "anthropic")
-        else:
-            key = key_value(prompts, "anthropic")
-        options = [*ANTHROPIC_MODELS, "Another model"]
+        key = anthropic_key(prompts, which)
+        options = [*ANTHROPIC_MODELS, "Another model", FULL_LIST]
         index = pick(prompts, "Which Claude model?", options)
+        if options[index] == FULL_LIST and (chosen := from_list(prompts, "anthropic", key)):
+            return chosen
         known = index < len(ANTHROPIC_MODELS)
         model = ANTHROPIC_MODELS[index] if known else typed(prompts, "Model")
         return Choice(f"anthropic/{model}", key=("anthropic", key) if key else None)
     key = key_value(prompts, "openai")
     model = typed(prompts, "Model, as OpenAI names it")
     return Choice(f"openai/{model}", key=("openai", key) if key else None)
+
+
+FULL_LIST = "Choose from every model it offers"
+
+
+def from_list(prompts: Prompts, provider: str, key: str | None) -> Choice | None:
+    """A model from the provider's own list. None if it could not be listed: type one instead."""
+    from . import catalog
+    from .config import _providers, find_key
+
+    settings = _providers(load_file(config_path()))[provider]
+    try:
+        actual = auth.resolve_value(key, provider) if key else find_key(provider, settings)
+    except Exception:
+        actual = None
+    models = catalog.list_provider(provider, settings, actual)
+    if not models:
+        prompts.say(f"Could not list {provider}'s models. Type a name instead.")
+        return None
+    chosen = catalog.choose(prompts, catalog.Listing(models))
+    if chosen is None:
+        return None
+    return Choice(chosen.name, model_table=chosen.settings(), key=(provider, key) if key else None)
+
+
+def anthropic_key(
+    prompts: Prompts, which: Callable[[str], str | None] = shutil.which
+) -> str | None:
+    """How Sheru gets at Claude: a key, or the `ant` command's sign-in, which stores nothing."""
+    if not os.environ.get("ANTHROPIC_API_KEY") and which("ant"):
+        ways = ["Use an API key", "Use `ant auth login`: your Console account, no key"]
+        if pick(prompts, "The `ant` command is installed.", ways) == 1:
+            prompts.say("Run `ant auth login` yourself, if you have not. Sheru stores nothing.")
+            return None
+    return key_value(prompts, "anthropic")
+
+
+def add_server(prompts: Prompts, probe: Callable[..., dict[str, Listed] | None] = probe) -> str:
+    """/login for a server at an address. Returns the provider's name, as config.toml keeps it."""
+    url = typed(prompts, "Address, such as http://localhost:1234/v1 or https://host/v1")
+    local = urllib.parse.urlparse(url).hostname in ("localhost", "127.0.0.1", "::1")
+    suggested = "server" if local else (urllib.parse.urlparse(url).hostname or "server")
+    name = typed(prompts, "A short name for it", suggested.split(".")[0])
+    name = re.sub(r"[^a-z0-9-]", "-", name.lower()).strip("-") or "server"
+    table: dict[str, Any] = {"kind": "openai-compat", "base_url": url}
+    if not local:
+        table["paid"] = True  # hosted: Sheru says when requests cost money
+    if prompts.ask("Does it need a key? [y/N] ").strip().lower() in ("y", "yes"):
+        table["api_key_env"] = (
+            KEY_VARIABLES.get(name) or f"{name.upper().replace('-', '_')}_API_KEY"
+        )
+        if value := key_value(prompts, name):
+            auth.set_key(name, value)
+    path = config_path()
+    config = load_file(path)
+    config.setdefault("providers", {})[name] = table
+    write_config(config, path)
+    listed = probe(url, key=None) if "api_key_env" not in table else None
+    if listed is not None:
+        prompts.say(f"It answers, with {len(listed)} model(s).")
+    prompts.say(f"Saved [providers.{name}] in {path}.")
+    return name
 
 
 def choose_local(
@@ -430,5 +495,8 @@ def _setup(
                 if not check(name):
                     prompts.say(f"The check failed. Then run: sheru doctor -m {name}")
     if not in_chat:
-        prompts.say("Done. Type /setup in a chat to change this.")
+        prompts.say(
+            "Done. Type /setup in a chat to change this. /login adds more providers, and "
+            "/model lists every model they offer."
+        )
     return new

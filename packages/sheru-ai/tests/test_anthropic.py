@@ -202,3 +202,21 @@ async def test_missing_credentials(server, monkeypatch, tmp_path):
     with pytest.raises(AuthError):
         async for _ in provider.stream(request()):
             pass
+
+
+async def test_models_are_listed_with_their_input_limit(server):
+    model = {"type": "model", "display_name": "C", "created_at": "2026-01-01T00:00:00Z"}
+    server.json(
+        {
+            "data": [
+                model | {"id": "claude-a", "max_input_tokens": 1_000_000},
+                model | {"id": "claude-b"},
+            ],
+            "has_more": False,
+            "first_id": "claude-a",
+            "last_id": "claude-b",
+        }
+    )
+    provider = AnthropicProvider(base_url=server.url, api_key="k")
+    assert await provider.list_models() == {"claude-a": 1_000_000, "claude-b": None}
+    assert server.requests[0]["path"].startswith("/v1/models")

@@ -42,7 +42,7 @@ from sheru_coding.permissions import Mode
 from sheru_coding.sessions import MESSAGE, Recorder, SessionStore
 from sheru_coding.skills import fingerprint
 
-from . import attach, first_run, share, templates, thinking
+from . import attach, catalog, first_run, share, templates, thinking
 from . import auth as keys
 from . import doctor as doctor_checks
 from .config import (
@@ -79,10 +79,12 @@ HELP = """\
 /tree     list your messages in this session; /tree N continues from before message N
 /context  what fills the context window now
 /compact  summarize the conversation now; /compact FOCUS says what to keep
-/model    show the model; /model NAME switches, keeping the conversation
+/login    add a provider: OpenRouter, Anthropic, OpenAI, or a server at an address
+/logout   remove a provider's stored key: /logout NAME
+/model    list every model you can reach and switch; /model NAME switches to one directly
 /thinking show how much the model thinks; /thinking off or on (local), low, medium, high, default
           /thinking budget N caps thinking in each reply (local), budget off removes it
-/advisor  show the advisor; /advisor off, /advisor on, /advisor NAME switches its model
+/advisor  show the advisor and list models to choose it from; /advisor off, on, or NAME
 /setup    change the model or the advisor, and save it for next time
 /subagents  show the task tool; /subagents on or off for this session
 /mcp        show MCP servers; /mcp on or off; /mcp login NAME, /mcp logout NAME
@@ -114,6 +116,8 @@ COMMANDS = {
     "/compact",
     "/model",
     "/advisor",
+    "/login",
+    "/logout",
     "/permissions",
     "/setup",
     "/subagents",
@@ -921,13 +925,25 @@ def run_chat(
                 console.print(Text("\nStopped.", style="yellow"))
             continue
         if name == "/model":
-            resolved = switch_model(runner, console, agent, display, resolved, rest, features)
+            if rest.strip():
+                resolved = switch_model(runner, console, agent, display, resolved, rest, features)
+            else:
+                resolved = pick_model(runner, console, agent, display, resolved, reader, features)
             kind = thinking.style(
                 provider_settings(load_config(features.trusted), resolved.provider_name)
             )
             continue
         if name == "/advisor":
-            advisor_command(rest.strip(), console, agent, features)
+            if rest.strip():
+                advisor_command(rest.strip(), console, agent, features)
+            else:
+                pick_advisor(console, agent, reader, features)
+            continue
+        if name == "/login":
+            login_command(console, reader)
+            continue
+        if name == "/logout":
+            logout_command(rest.strip(), console)
             continue
         if name == "/permissions":
             permissions_command(rest.strip(), console, agent, reader.next)
@@ -1015,14 +1031,18 @@ def switch_model(
     resolved: Resolved,
     name: str,
     features: Features,
+    reported: dict[str, Any] | None = None,
 ) -> Resolved:
-    """/model NAME: continue with another model. Returns the model now in use."""
+    """/model NAME: continue with another model. Returns the model now in use.
+
+    `reported` is what the provider said about the model, such as its context length. Your
+    own [models."NAME"] settings win over it."""
     name = name.strip()
     if not name:
         console.print(f"Model: {resolved.label}. /model NAME switches; `sheru models` lists them.")
         return resolved
     try:
-        config = load_config(features.trusted)
+        config = with_reported(load_config(features.trusted), name, reported)
         new = runner.run(with_model(resolve(name, config), config))
     except (ConfigError, ProviderError) as error:
         console.print(Text(f"Not switched: {error}", style="red"))
@@ -1074,7 +1094,137 @@ def chat_advisor(
     return advisor_choice(settings, confirm)
 
 
-def advisor_command(rest: str, console: Console, agent: CodingAgent, features: Features) -> None:
+def with_reported(
+    config: dict[str, Any], name: str, reported: dict[str, Any] | None
+) -> dict[str, Any]:
+    if not reported:
+        return config
+    models = dict(config.get("models", {}))
+    models[name] = reported | models.get(name, {})
+    return config | {"models": models}
+
+
+def chat_prompts(reader: LineReader) -> first_run.Prompts:
+    return first_run.Prompts(ask=reader.ask, secret=reader.ask_hidden, say=print)
+
+
+def save_choice(console: Console, chosen: catalog.Offered, advisor: bool) -> None:
+    """Make a model the default for new sessions, or the advisor, in config.toml."""
+    path = first_run.config_path()
+    choice = first_run.Choice(chosen.name, model_table=chosen.settings())
+    config = first_run.load_file(path)
+    if chosen.settings() and chosen.name in config.get("models", {}):
+        choice.model_table = {}  # settings you wrote stay as they are
+    new = first_run.merged(config, None if advisor else choice, choice if advisor else None)
+    first_run.write_config(new, path)
+    console.print(f"Saved in {path}.")
+
+
+def pick_model(
+    runner: asyncio.Runner,
+    console: Console,
+    agent: CodingAgent,
+    display: ChatDisplay,
+    resolved: Resolved,
+    reader: LineReader,
+    features: Features,
+) -> Resolved:
+    """/model: list every model you can reach, and switch to the one chosen."""
+    console.print(f"Model: {resolved.label}. Asking the providers you can reach...")
+    listing = catalog.available(load_config(features.trusted))
+    for problem in listing.problems:
+        console.print(Text(problem, style="dim"))
+    chosen = catalog.choose(chat_prompts(reader), listing, keep=resolved.label)
+    if chosen is None:
+        return resolved
+    new = switch_model(
+        runner, console, agent, display, resolved, chosen.name, features, chosen.settings()
+    )
+    if new is not resolved and yes(reader, f"Make {chosen.name} the default for new sessions?"):
+        save_choice(console, chosen, advisor=False)
+    return new
+
+
+def pick_advisor(
+    console: Console, agent: CodingAgent, reader: LineReader, features: Features
+) -> None:
+    """/advisor: its state, then the list to choose it from."""
+    advisor_command("", console, agent, features)
+    listing = catalog.available(load_config(features.trusted))
+    for problem in listing.problems:
+        console.print(Text(problem, style="dim"))
+    keep = agent.advisor.model.id if agent.advisor else None
+    chosen = catalog.choose(chat_prompts(reader), listing, keep=keep)
+    if chosen is None:
+        return
+    if agent.advisor is not None:
+        advisor_command(chosen.name, console, agent, features, chosen.settings())
+        if yes(reader, f"Keep {chosen.name} as the advisor for new sessions too?"):
+            save_choice(console, chosen, advisor=True)
+        return
+    # The advisor's tool is part of the prompt, which is fixed when a session starts.
+    if yes(reader, f"Save {chosen.name} as the advisor? It joins when you next start sheru."):
+        save_choice(console, chosen, advisor=True)
+
+
+def yes(reader: LineReader, question: str) -> bool:
+    return reader.ask(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+
+
+LOGIN_CHOICES = [
+    "OpenRouter: many models from many vendors",
+    "Anthropic: Claude models",
+    "OpenAI",
+    "A model server at an address: local, or hosted with an OpenAI-style API",
+]
+
+
+def login_command(console: Console, reader: LineReader) -> None:
+    """/login: add a provider. Its models then appear in /model. The model in use stays."""
+    prompts = chat_prompts(reader)
+    try:
+        index = first_run.pick(prompts, "Which provider?", LOGIN_CHOICES)
+        if index == 3:
+            name = first_run.add_server(prompts)
+        else:
+            name = ("openrouter", "anthropic", "openai")[index]
+            sign_in = sign_in_openrouter if name == "openrouter" else None
+            if name == "anthropic":
+                value = first_run.anthropic_key(prompts)
+            else:
+                value = first_run.key_value(prompts, name, sign_in)
+            if value:
+                keys.set_key(name, value)
+                console.print(f"Saved the key in {keys.auth_path()}, readable only by you.")
+    except SignInError as error:
+        console.print(Text(f"Sign-in did not finish: {error}. Nothing was changed.", style="red"))
+        return
+    except (EOFError, KeyboardInterrupt):
+        console.print("\nStopped. Nothing more was changed.")
+        return
+    if name:
+        console.print(f"Type /model to see {name}'s models.")
+
+
+def logout_command(name: str, console: Console) -> None:
+    stored = sorted(keys.load())
+    if not name:
+        listed = ", ".join(stored) or "none"
+        console.print(f"Stored keys: {listed}. /logout NAME removes one.")
+        return
+    if keys.remove(name):
+        console.print(f"Removed the key for {name}. A key in its environment variable still works.")
+    else:
+        console.print(f"No stored key for {name}. Stored keys: {', '.join(stored) or 'none'}.")
+
+
+def advisor_command(
+    rest: str,
+    console: Console,
+    agent: CodingAgent,
+    features: Features,
+    reported: dict[str, Any] | None = None,
+) -> None:
     advisor = agent.advisor
     if advisor is None:
         console.print(
@@ -1094,7 +1244,7 @@ def advisor_command(rest: str, console: Console, agent: CodingAgent, features: F
         console.print(f"The advisor {advisor.model.id} is on.")
     elif rest:
         try:
-            chosen = resolve(rest, load_file())
+            chosen = resolve(rest, with_reported(load_file(), rest, reported))
         except ConfigError as error:
             console.print(Text(f"Configuration: {error}", style="red"))
             return

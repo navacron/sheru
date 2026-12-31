@@ -55,6 +55,13 @@ class AnthropicProvider:
             base_url=base_url, api_key=api_key, max_retries=max_retries
         )
 
+    async def list_models(self) -> dict[str, int | None]:
+        """The models this account can use, each with the most input it takes."""
+        try:
+            return {m.id: m.max_input_tokens async for m in self._client.models.list(limit=100)}
+        except anthropic.APIError as error:
+            raise _translate(error) from error
+
     async def stream(self, request: ModelRequest) -> AsyncGenerator[StreamEvent, None]:
         try:
             async with self._client.messages.stream(**to_params(request)) as stream:
