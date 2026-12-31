@@ -24,6 +24,9 @@ class ThinkingBlock(BaseModel):
     # The model it was asked of. Only that model gets it back: another one would read it as part
     # of the visible reply, as Pi's transformMessages notes.
     model: str | None = None
+    # "responses" for OpenAI's Responses API, whose `signature` is an encrypted reasoning item.
+    # Other APIs cannot read it, so only that provider sends it back.
+    api: str | None = None
 
 
 ImageType = Literal["image/png", "image/jpeg", "image/gif", "image/webp"]

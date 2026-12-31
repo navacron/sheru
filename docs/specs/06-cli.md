@@ -123,6 +123,10 @@ kind = "openai-compat"
 base_url = "https://openrouter.ai/api/v1"
 api_key_env = "OPENROUTER_API_KEY"
 
+[providers.openai]                 # built in; shown for its kind
+kind = "openai-responses"         # OpenAI's models call tools only through this API
+api_key_env = "OPENAI_API_KEY"
+
 [models."ollama/my-model"]
 context_window = 32768
 max_output_tokens = 4096

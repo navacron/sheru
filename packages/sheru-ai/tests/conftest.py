@@ -48,6 +48,11 @@ class ModelServer:
         text = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
         self.responses.append((200, "text/event-stream", text))
 
+    def openai_responses(self, *events: dict) -> None:
+        """A Responses API stream: each event named and sent as data."""
+        text = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
+        self.responses.append((200, "text/event-stream", text))
+
     def error(self, status: int, body: dict) -> None:
         self.responses.append((status, "application/json", json.dumps(body)))
 

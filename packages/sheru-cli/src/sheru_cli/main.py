@@ -1295,6 +1295,7 @@ THINKING_CHOICES = {
     "anthropic": "/thinking low, medium or high, or default.",
     "openai": "/thinking low, medium or high, or default.",
     "openrouter": "/thinking low, medium or high, or default.",
+    "responses": "/thinking low, medium or high, or default.",
 }
 
 

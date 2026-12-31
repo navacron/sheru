@@ -19,9 +19,11 @@ BUDGET_FIELD = "thinking_token_budget"  # what vLLM-style servers, and Pi, call 
 
 
 def style(settings: dict[str, Any]) -> str:
-    """Which form a provider understands: anthropic, openrouter, openai or local."""
+    """Which form a provider understands: anthropic, responses, openrouter, openai or local."""
     if settings.get("kind") == "anthropic":
         return "anthropic"
+    if settings.get("kind") == "openai-responses":
+        return "responses"
     url = str(settings.get("base_url", ""))
     if "openrouter.ai" in url:
         return "openrouter"
@@ -67,7 +69,7 @@ def apply(model: ModelProfile, kind: str, level: str | None) -> ModelProfile:
                 table["enable_thinking"] = level != "off"
             case "anthropic":
                 body.setdefault("output_config", {})["effort"] = level
-            case "openrouter":
+            case "openrouter" | "responses":
                 body.setdefault("reasoning", {})["effort"] = level
             case _:
                 body["reasoning_effort"] = level

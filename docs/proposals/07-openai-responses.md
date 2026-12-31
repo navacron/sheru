@@ -1,6 +1,6 @@
 # Proposal 07: OpenAI's Responses API
 
-**Status:** proposed, 2026-12-31. Not built.
+**Status:** built, 2026-12-31. Offline tests only; the paid check waits for approval.
 
 ## The question
 

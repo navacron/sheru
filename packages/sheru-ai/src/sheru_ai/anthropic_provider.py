@@ -158,7 +158,7 @@ def _to_blocks(message: Message, images: bool) -> list[dict[str, Any]]:
             )
         elif block.redacted:
             blocks.append({"type": "redacted_thinking", "data": block.signature})
-        elif block.signature:  # no signature means another provider wrote it
+        elif block.signature and block.api is None:  # no signature: another provider wrote it
             blocks.append(
                 {"type": "thinking", "thinking": block.text, "signature": block.signature}
             )

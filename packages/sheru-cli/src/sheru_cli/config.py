@@ -16,6 +16,7 @@ from sheru_ai import (
     AnthropicProvider,
     ModelProfile,
     OpenAICompatProvider,
+    OpenAIResponsesProvider,
     Provider,
     local_profile,
 )
@@ -129,7 +130,7 @@ def _providers(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
         "paid": True,
     }
     built_in["openai"] = {
-        "kind": "openai-compat",
+        "kind": "openai-responses",  # OpenAI's current models call tools only through it
         "base_url": "https://api.openai.com/v1",
         "api_key_env": "OPENAI_API_KEY",
         "paid": True,
@@ -168,12 +169,19 @@ def resolve(model_option: str | None, config: dict[str, Any] | None = None) -> R
                 raise ConfigError(f"Provider {provider_name!r} needs a base_url")
             provider = OpenAICompatProvider(settings["base_url"], key)
             paid = bool(settings.get("paid", False))
+        case "openai-responses":
+            provider = OpenAIResponsesProvider(
+                settings.get("base_url", "https://api.openai.com/v1"), key
+            )
+            paid = bool(settings.get("paid", True))
         case other:
             raise ConfigError(f"Provider {provider_name!r} has unknown kind {other!r}")
 
     if model_id is None:
         if settings["kind"] == "anthropic":
             raise ConfigError("Name an Anthropic model, for example anthropic/claude-haiku-5-5")
+        if settings["kind"] == "openai-responses":
+            raise ConfigError(f"Name a model, for example {provider_name}/gpt-5.5")
         return Resolved(provider_name, provider, None, paid)
     return Resolved(provider_name, provider, profile(config, provider_name, model_id, paid), paid)
 
