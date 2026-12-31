@@ -74,8 +74,9 @@ def describe(call: ToolCall) -> str:
 class Totals:
     """Usage across a whole chat."""
 
-    def __init__(self, model: ModelProfile) -> None:
+    def __init__(self, model: ModelProfile, label: str | None = None) -> None:
         self.model = model
+        self.label = label or model.id  # provider/model, so you can see which server it is
         self.usage = Usage()
         self.cost: float | None = 0.0
         self.context = 0  # size of the conversation at the last request
@@ -94,7 +95,7 @@ class Totals:
         price = "local" if local else "cost unknown" if self.cost is None else f"${self.cost:.4f}"
         share = 100 * self.context / self.model.context_window
         return (
-            f"{self.model.id} · context {self.context:,} ({share:.0f}%) · "
+            f"{self.label} · context {self.context:,} ({share:.0f}%) · "
             f"in {u.input_tokens + u.cache_write_tokens:,} · cached {u.cache_read_tokens:,} · "
             f"out {u.output_tokens:,} · {price}"
         )
@@ -114,6 +115,8 @@ class ChatDisplay:
         self.local = local
         self._tasks: set[str] = set()  # task calls, whose updates are a subagent's steps
         self.extra: Callable[[], str] = lambda: ""  # more for the footer, such as the advisor's
+        # What to say after an error, such as where a missing model is. None: nothing.
+        self.hint: Callable[[str], str | None] = lambda error: None
         # Text typed at an approval prompt that is not an answer: a message, kept for later.
         self.keep: Callable[[str], None] = lambda text: None
         self._in_text = False
@@ -178,6 +181,8 @@ class ChatDisplay:
                 elif reason != "done":
                     message = f"Stopped: {reason}" + (f" ({clean(error)})" if error else "")
                     self.console.print(Text(message, style="yellow"))
+                    if error and (hint := self.hint(error)):
+                        self.console.print(Text(clean(hint), style="yellow"))
                 footer = self.totals.footer(self.local) + self.extra()
                 self.console.print(Text(footer, style="dim"))
 

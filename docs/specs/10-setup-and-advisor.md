@@ -16,7 +16,7 @@ Status: built on 2026-12-26, on branch `m5-setup-advisor`; not yet measured ([ro
 | **Claude Pro or Max subscription** | Not offered; see below | |
 | **ChatGPT or Codex subscription** | Not offered until OpenAI's terms allow it; see below | |
 
-**Local servers are found, not typed.** Setup tries the built-in presets (`ollama` at port 11434, `lmstudio` at 1234, `mlx` at 8080) and port 8000, which `llama-server` and vLLM use, with a 1-second timeout each. It lists the models each server reports from `/v1/models`. A server it cannot find can be typed in.
+**Local servers are found, not typed.** Setup and `/model` try the built-in presets (`ollama` at port 11434, `lmstudio` at 1234, `mlx` at 8080, and `llama` at 8000, which `llama-server` and vLLM use), with a 1-second timeout each. It lists the models each server reports from `/v1/models`. A server it cannot find can be typed in.
 
 **OpenRouter sign-in** uses OpenRouter's documented OAuth flow with PKCE: Sheru opens the browser, listens on a loopback port for the code, and exchanges it for an ordinary API key, which is stored like a pasted one. Pi does the same in `ai/src/auth/oauth/openrouter.ts`.
 
@@ -70,18 +70,30 @@ max_output_tokens = 1500
 
 ## First run
 
-`sheru` with no user config, in a terminal, starts setup. `/setup` in a chat starts it again later; there is no separate command, so there is one way in. (`sheru setup` only says so, for anyone following old notes.) Print and JSON modes never start it: with nothing configured they exit with code 2 and a message saying to run `sheru` once in a terminal, or to set the environment variables. Evals therefore never see it.
+`sheru` with no user config, in a terminal, starts setup. It runs only then: afterwards `/login`, `/model` and `/advisor` change the same settings ([below](#more-than-one-provider)), so there is one way to do each thing, and setup is built from their pieces. `/setup` in a chat, and `sheru setup`, only say so. Print and JSON modes never start it: with nothing configured they exit with code 2 and a message saying to run `sheru` once in a terminal, or to set the environment variables. Evals therefore never see it.
 
 1. **Where is your model?** Local server, OpenRouter, Anthropic, OpenAI. Each line says what it costs: `local, free`, `paid per token`.
 2. **Sign in or paste a key,** for paid choices, and choose how to store it.
-3. **Choose a model** from the list the provider reports. OpenRouter offers `~anthropic/claude-opus-latest` and `~openai/gpt-astra-latest`, names that always go to the newest model of their family, or any name from openrouter.ai/models. For a local model, Sheru asks for the context window when the server does not report it. When the server says the model accepts images (`vision: true`, or `image` among its `input_modalities`), setup writes `image_input = true` for it.
+3. **Choose a model.** For a hosted provider the first choice is its whole list, as `/model` shows it; OpenRouter also suggests `~anthropic/claude-opus-latest` and `~openai/gpt-astra-latest`, names that always go to the newest model of their family, and any name can be typed. For a local model, Sheru asks for the context window when the server does not report it. When the server says the model accepts images (`vision: true`, or `image` among its `input_modalities`), setup writes `image_input = true` for it.
 4. **Check it** with `sheru doctor`'s first three checks. A paid provider is checked only after you agree, since checking costs a little.
 5. **Add an advisor?** Optional, and explained in one paragraph: what it is, that it costs the advisor model's price per call, and that it reads the conversation, including the files read. Choosing one repeats steps 1 to 4 for the advisor.
 6. **Write** `config.toml` and `auth.json`, and print both paths.
 
-When a config exists, setup first asks what to change: the working model, the advisor (or "Add an advisor"), removing the advisor, or nothing, which is the default. So the advisor can be changed without choosing the working model again. Other settings are kept, and the old file is kept beside the new one as `config.toml.bak`. An advisor on a second local server is saved as provider `local-advisor`, so it does not replace the working model's server.
+Other settings in the file are kept, and the old file is kept beside the new one as `config.toml.bak`. An advisor on a second local server is saved as provider `local-advisor`, so it does not replace the working model's server.
 
-In a chat, `/setup` asks the same questions there; a pasted key is not shown as it is typed. A new working model is used at once, as with `/model`. A new advisor replaces the current one at once; if there was none, it joins at the next session, because the advisor's tool and prompt section are fixed when a session starts. A removed advisor is off at once. `/login PROVIDER` and `/logout PROVIDER` change `auth.json`, and `/advisor` shows the advisor, turns it on or off for this session, or changes its model for this session only.
+`/advisor` shows the advisor, turns it on or off for this session, changes its model, or with `remove` takes it out of `config.toml`; the limits you set, such as `max_calls`, stay for an advisor added later.
+
+## More than one provider
+
+Setup chooses one model, but you can reach models from any number of providers at once, as with Pi's `/login`. Keys are stored per provider in `auth.json`, so adding one never replaces another.
+
+- **`/login`** adds a provider without changing the model in use: OpenRouter (with browser sign-in), Anthropic (a key, or `ant auth login`), OpenAI, or a server at an address. A server is saved as `[providers.NAME]` in `config.toml`, marked paid unless its address is on this computer, with `api_key_env` and a stored key if it needs one. An address already known, yours or a built-in preset's, written with or without a trailing slash, or as `127.0.0.1` for `localhost`, is not saved again: Sheru says which name it has. Either way, `/login` then lists that provider's models, switches to the one chosen and asks whether to make it the default; Enter keeps the model in use. `/logout NAME` removes a stored key; a key in the environment still works. `sheru auth login` does the same outside a chat.
+- **`/model`** with no name asks every reachable provider what it offers, at once, and lists the models grouped by provider: servers you added first, then local servers, then hosted ones. A hosted provider is asked only if it has a key, or for Anthropic a sign-in; a local server that does not answer within a second is left out without a word. Each provider's own order is kept, which for OpenRouter and Anthropic is newest first. OpenAI's models that cannot chat, such as embeddings and image models, are left out by name, and so are OpenRouter's `:batch` copies. A list longer than 20 starts from the providers, with how many models each has: a number opens one provider's list. Words search every provider at once, in any order, a slash counting as a space, so `openrouter claude` or `openrouter/claude` finds `openrouter/anthropic/claude-opus-5.5`. Lists come in pages of 20, with `+` and `-` to move; a search that finds nothing stays where you were. A number chooses, and so does a whole name or a search that finds only one model; Enter keeps the current model. The chosen model is used at once, and Sheru asks whether to make it the default for new sessions.
+- **`/advisor`** with no argument shows the advisor and the same list. A chosen advisor replaces the current one at once; if there was none, saving it makes it join at the next session.
+- **Context length** comes from the provider where it says so: OpenRouter's `context_length`, Anthropic's `max_input_tokens`, a local server's `max_model_len` or `context_length`. Your own `[models."NAME"]` settings win over it. Saving a choice writes the reported length to `config.toml` unless you had set one.
+- **Setup** offers the same list for OpenRouter and Anthropic, as "Choose from every model it offers", next to its few suggestions.
+
+Nothing is cached: the list is fetched each time it opens, which takes about a second. Pi also reads a model catalogue from its website, and cycles through chosen models with Ctrl+P; Sheru does neither yet.
 
 ## The advisor
 

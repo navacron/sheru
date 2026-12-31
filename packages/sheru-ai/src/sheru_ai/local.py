@@ -6,6 +6,7 @@ LOCAL_SERVERS = {
     "ollama": "http://localhost:11434/v1",
     "lmstudio": "http://localhost:1234/v1",
     "mlx": "http://localhost:8080/v1",
+    "llama": "http://localhost:8000/v1",  # llama-server and vLLM
 }
 
 

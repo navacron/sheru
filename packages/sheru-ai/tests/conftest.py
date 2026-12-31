@@ -30,6 +30,14 @@ class ModelServer:
                 self.end_headers()
                 self.wfile.write(text.encode())
 
+            def do_GET(self) -> None:  # lists, such as /v1/models
+                outer.requests.append({"path": self.path})
+                status, kind, text = outer.responses.pop(0)
+                self.send_response(status)
+                self.send_header("content-type", kind)
+                self.end_headers()
+                self.wfile.write(text.encode())
+
             def log_message(self, *args) -> None:
                 pass
 
@@ -52,6 +60,9 @@ class ModelServer:
         """A Responses API stream: each event named and sent as data."""
         text = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
         self.responses.append((200, "text/event-stream", text))
+
+    def json(self, body: dict) -> None:
+        self.responses.append((200, "application/json", json.dumps(body)))
 
     def error(self, status: int, body: dict) -> None:
         self.responses.append((status, "application/json", json.dumps(body)))

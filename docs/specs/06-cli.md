@@ -39,12 +39,13 @@ Common options: `--model provider/name`, `--advisor provider/name`, `--no-adviso
 | `/NAME [ARGS]` | A prompt template ([below](#prompt-templates)) |
 | `/thinking`, `/thinking LEVEL`, `/thinking budget N` | Show or change how much the model thinks, for this chat: `off` or `on` on a local server, `low`, `medium` or `high` on a hosted one, or `default`, which sends nothing. On a local server, `budget N` caps it at N tokens a reply ([below](#thinking)) |
 | `!CMD`, `!!CMD` | Run a command yourself, in the project folder, without asking. With `!` its command and output, cut to the result cap, go with your next message; `!!` only shows them. It gets no keyboard input |
-| `/model [NAME]` | Show the model, or change it and keep the conversation. Warns that the prompt cache restarts, and when the new model is paid |
+| `/model`, `/model NAME` | Change the model and keep the conversation. With no name, list every model you can reach ([10](10-setup-and-advisor.md#more-than-one-provider)), narrowed by typing part of a name, then offer to make the chosen one the default. Warns that the prompt cache restarts, and when the new model is paid |
+| `/login`, `/logout [NAME]` | Add a provider (OpenRouter, Anthropic, OpenAI, or a server at an address) without changing the model; remove a stored key. Its models then appear in `/model` |
 | `/subagents`, `/subagents on\|off` | Show whether the `task` tool is on and what tasks used; add or remove it for this session. The tool list changes, so the next request starts a new prompt cache |
 | `/mcp`, `/mcp on\|off`, `/mcp login\|logout NAME` | List the MCP servers and their sign-in state; add or remove the `mcp` tool and the servers' prompt lines for this session; sign in to a server in the browser |
 | `/todo`, `/todo on\|off` | Show the model's plan; add or remove the `todo` tool for this session. Off by default, as [ablation 006](../../evals/ablations/006-todo.md) decided; `--todo`, `SHERU_TODO=1` or `todo = true` in the user's `config.toml` turns it on, and `SHERU_TODO=0` or `--no-todo` wins |
-| `/setup` | Setup's questions in the chat: change the working model, the advisor alone, or remove the advisor, and save it ([10](10-setup-and-advisor.md#first-run)). A chat with nothing configured starts setup before it opens |
-| `/advisor`, `/advisor off\|on\|NAME` | Show the advisor and its calls and cost; turn it off or on for this session; switch its model. Off keeps the tool, so the prompt cache keeps working, and calls are refused |
+| `/setup` | Says where setup's choices went: `/login`, `/model` and `/advisor`. Setup itself runs only in a chat with nothing configured, before it opens ([10](10-setup-and-advisor.md#first-run))
+| `/advisor`, `/advisor off\|on\|NAME\|remove` | Show the advisor and its calls and cost, and list models to choose it from; turn it off or on for this session; switch its model; remove it from `config.toml`. Off keeps the tool, so the prompt cache keeps working, and calls are refused |
 | `/compact [focus]` | Summarize now, all but the most recent part. The focus tells the summarizer what to keep |
 | `/tree`, `/tree N` | List your messages; continue from just before message N. The old branch is kept |
 | `/usage` | Tokens and cost, by turn and subagent |
@@ -64,7 +65,7 @@ Each attachment prints one line, such as `Attached shot.png (120 KB)`, or why it
 Ctrl+V needs a line editor that can watch keys, which `input()` cannot do. It may come with a full-screen UI.
 
 **Line editing.** On a terminal, Python's own `readline` gives the prompt its keys: libedit on macOS, GNU readline on Linux. Nothing more is installed.
-- **History:** kept between chats in `~/.local/share/sheru/history` (or `SHERU_HISTORY`), with mode 0600. It holds one-line chat messages only, never an approval answer or a key typed in `/setup`.
+- **History:** kept between chats in `~/.local/share/sheru/history` (or `SHERU_HISTORY`), with mode 0600. It holds one-line chat messages only, never an approval answer or a key typed in setup or `/login`.
 - **Pastes are found by timing,** not by asking the terminal whether more input waits: on macOS asking makes the terminal show the rest of a paste twice.
 - **Windows outside WSL:** no `readline`, so plain lines.
 
