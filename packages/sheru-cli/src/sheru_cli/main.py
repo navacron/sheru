@@ -1130,6 +1130,22 @@ def pick_model(
     features: Features,
 ) -> Resolved:
     """/model: list every model you can reach, and switch to the one chosen."""
+    try:
+        return _pick_model(runner, console, agent, display, resolved, reader, features)
+    except (EOFError, KeyboardInterrupt):  # cancels the list, not the chat
+        console.print("\nNothing changed.")
+        return resolved
+
+
+def _pick_model(
+    runner: asyncio.Runner,
+    console: Console,
+    agent: CodingAgent,
+    display: ChatDisplay,
+    resolved: Resolved,
+    reader: LineReader,
+    features: Features,
+) -> Resolved:
     console.print(f"Model: {resolved.label}. Asking the providers you can reach...")
     listing = catalog.available(load_config(features.trusted))
     for problem in listing.problems:
@@ -1149,6 +1165,15 @@ def pick_advisor(
     console: Console, agent: CodingAgent, reader: LineReader, features: Features
 ) -> None:
     """/advisor: its state, then the list to choose it from."""
+    try:
+        _pick_advisor(console, agent, reader, features)
+    except (EOFError, KeyboardInterrupt):  # cancels the list, not the chat
+        console.print("\nNothing changed.")
+
+
+def _pick_advisor(
+    console: Console, agent: CodingAgent, reader: LineReader, features: Features
+) -> None:
     advisor_command("", console, agent, features)
     listing = catalog.available(load_config(features.trusted))
     for problem in listing.problems:

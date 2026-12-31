@@ -68,6 +68,35 @@ def test_openai_models_that_cannot_chat_are_left_out(monkeypatch):
     assert catalog.list_provider("openai", settings, "k") == [Offered("openai/gpt-5.5")]
 
 
+def test_a_server_that_says_a_model_sees_images_is_believed(monkeypatch):
+    monkeypatch.setattr(first_run, "probe", lambda url, timeout, key: {"qwen": Listed(9, True)})
+    settings = {"kind": "openai-compat", "base_url": "http://localhost:8000/v1"}
+    (model,) = catalog.list_provider("local", settings, None)
+    assert model.settings() == {"context_window": 9, "image_input": True}
+    assert main.with_reported({}, model.name, model.settings())["models"][model.name] == {
+        "context_window": 9,
+        "image_input": True,
+    }
+
+
+@pytest.mark.parametrize("stop", [KeyboardInterrupt, EOFError])
+def test_cancelling_the_list_returns_to_the_chat(config_file, monkeypatch, stop):
+    monkeypatch.setattr(catalog, "available", lambda config: Listing([Offered("local/qwen")]))
+
+    def ask(question):
+        raise stop
+
+    reader = SimpleNamespace(ask=ask, ask_hidden=ask)
+    out = io.StringIO()
+    console = Console(file=out, width=200)
+    resolved = SimpleNamespace(label="local/qwen")
+    features = SimpleNamespace(trusted=False)
+    agent = SimpleNamespace(advisor=None)
+    assert main.pick_model(None, console, agent, None, resolved, reader, features) is resolved
+    main.pick_advisor(console, agent, reader, features)
+    assert out.getvalue().count("Nothing changed.") == 2
+
+
 def test_a_reported_context_length_comes_along(monkeypatch):
     monkeypatch.setattr(first_run, "probe", lambda url, timeout, key: {"a/b": Listed(1_000_000)})
     settings = {"kind": "openai-compat", "base_url": "https://openrouter.ai/api/v1", "paid": True}

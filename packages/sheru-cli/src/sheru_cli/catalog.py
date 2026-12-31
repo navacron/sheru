@@ -30,10 +30,12 @@ NOT_CHAT = re.compile(
 class Offered:
     name: str  # provider/model, as /model takes it
     window: int | None = None  # the context length the provider reports, if it does
+    images: bool = False  # the provider says the model accepts images
 
     def settings(self) -> dict[str, Any]:
         """What the provider told us, as a [models."name"] table would say it."""
-        return {"context_window": self.window} if self.window else {}
+        table: dict[str, Any] = {"context_window": self.window} if self.window else {}
+        return table | ({"image_input": True} if self.images else {})
 
 
 @dataclass
@@ -63,7 +65,7 @@ def list_provider(name: str, settings: dict[str, Any], key: str | None) -> list[
     if listed is None:
         return None
     return [
-        Offered(f"{name}/{model}", info.window)
+        Offered(f"{name}/{model}", info.window, info.images)
         for model, info in sorted(listed.items())
         if settings.get("kind") != "openai-responses" or not NOT_CHAT.search(model)
     ]
