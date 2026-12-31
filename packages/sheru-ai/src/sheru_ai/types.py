@@ -21,6 +21,9 @@ class ThinkingBlock(BaseModel):
     # The field an OpenAI-compatible server streamed it in, such as reasoning_content, and so
     # where it goes back. None for other providers, whose blocks this API does not send.
     field: str | None = None
+    # The model it was asked of. Only that model gets it back: another one would read it as part
+    # of the visible reply, as Pi's transformMessages notes.
+    model: str | None = None
 
 
 ImageType = Literal["image/png", "image/jpeg", "image/gif", "image/webp"]
