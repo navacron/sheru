@@ -81,6 +81,7 @@ HELP = """\
 /compact  summarize the conversation now; /compact FOCUS says what to keep
 /model    show the model; /model NAME switches, keeping the conversation
 /thinking show how much the model thinks; /thinking off or on (local), low, medium, high, default
+          /thinking budget N caps thinking in each reply (local), budget off removes it
 /advisor  show the advisor; /advisor off, /advisor on, /advisor NAME switches its model
 /setup    change the model or the advisor, and save it for next time
 /subagents  show the task tool; /subagents on or off for this session
@@ -1253,12 +1254,27 @@ def session_command(
 
 
 def thinking_command(level: str, console: Console, agent: CodingAgent, kind: str) -> None:
-    """/thinking shows the setting; /thinking LEVEL changes it for this chat."""
+    """/thinking shows the setting; /thinking LEVEL or /thinking budget N changes it."""
     model = agent.config.model
     if not level:
         console.print(f"Thinking: {thinking.current(model)}. {THINKING_CHOICES[kind]}")
         return
-    if level == "default":
+    word, _, amount = level.partition(" ")
+    if word == "budget":
+        amount = amount.strip()
+        if amount == "off":
+            new = thinking.with_budget(model, None)
+        elif not amount.isdigit():
+            console.print(
+                Text("Use /thinking budget TOKENS, or /thinking budget off.", style="red")
+            )
+            return
+        elif why := thinking.budget_problem(kind, model, int(amount)):
+            console.print(Text(why, style="red"))
+            return
+        else:
+            new = thinking.with_budget(model, int(amount))
+    elif level == "default":
         new = thinking.apply(model, kind, None)
     elif why := thinking.problem(kind, level):
         console.print(Text(why, style="red"))
@@ -1272,7 +1288,10 @@ def thinking_command(level: str, console: Console, agent: CodingAgent, kind: str
 
 
 THINKING_CHOICES = {
-    "local": "/thinking off or on, or default. A local chat template has no levels.",
+    "local": (
+        "/thinking off or on, or default. A local chat template has no levels. "
+        "/thinking budget TOKENS caps it in each reply, or budget off."
+    ),
     "anthropic": "/thinking low, medium or high, or default.",
     "openai": "/thinking low, medium or high, or default.",
     "openrouter": "/thinking low, medium or high, or default.",

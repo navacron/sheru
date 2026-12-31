@@ -1,8 +1,9 @@
 """/thinking: one setting, in each provider's own form."""
 
+import pytest
 from sheru_ai import ModelProfile
 from sheru_cli import thinking
-from sheru_cli.config import profile
+from sheru_cli.config import ConfigError, profile
 
 MODEL = ModelProfile(
     id="m", context_window=32_768, max_output_tokens=4_096, extra_body={"top_k": 20}
@@ -59,3 +60,22 @@ def test_a_model_section_can_turn_thinking_off():
     config = {"models": {"local/qwen": {"thinking": "off"}}}
     model = profile(config, "local", "qwen", paid=False)
     assert model.extra_body["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+def test_a_model_section_can_cap_thinking():
+    config = {"models": {"local/qwen": {"thinking_budget": 3000}}}
+    model = profile(config, "local", "qwen", paid=False)
+    assert model.extra_body == {"thinking_token_budget": 3000}
+    assert thinking.current(model) == "default (the server decides), at most 3000 tokens a reply"
+
+
+@pytest.mark.parametrize("budget", [4096, 0, "lots"])
+def test_a_budget_must_leave_room_for_the_tool_call(budget):
+    config = {"models": {"local/qwen": {"thinking_budget": budget}}}  # output limit 4096
+    with pytest.raises(ConfigError, match="thinking_budget"):
+        profile(config, "local", "qwen", paid=False)
+
+
+def test_hosted_models_take_no_budget():
+    model = profile({}, "local", "qwen", paid=False)
+    assert "local servers" in thinking.budget_problem("anthropic", model, 1000)

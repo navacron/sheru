@@ -100,7 +100,7 @@ Settings live in `~/.config/sheru/config.toml` ([format](docs/specs/06-cli.md#co
 | **Sessions in the chat** | `/new`, `/resume`, `/name` and `/session`, besides `-c` and `-r ID` when starting. `/fork N` and `/clone` try another way without losing this one |
 | **Getting work out** | `/copy` the last answer, `/export` the session as Markdown or HTML, and `/later` for a message after the current task |
 | **Prompt templates** | Markdown files in `~/.config/sheru/prompts/` become commands: `review.md` is `/review`, with `$1` and `$@` for arguments |
-| **How much it thinks** | `/thinking off` or `on` for a local model, `low` to `high` for a hosted one, or `thinking = "off"` in the config. A local model that thinks less answers sooner |
+| **How much it thinks** | `/thinking off` or `on` for a local model, `low` to `high` for a hosted one, or `thinking = "off"` in the config. On a local server, `/thinking budget 3000` caps thinking in each reply, leaving room for the tool call |
 | **Four core tools** | `read`, `write`, `edit` and `bash`. Edits are atomic, keep line endings, and refuse stale files |
 | **Permissions** | Ordinary work runs. Sheru asks before deleting, installing, the network, `sudo`, `git push` and the like, writes outside the project or to `.git/`, and files holding secrets. `permissions = "ask"` asks about anything that does not just read; `--yolo` is for sandboxes |
 | **Local and hosted models** | Anthropic, and any OpenAI-compatible server. `sheru doctor` checks tool calling, context size, caching and image input |
