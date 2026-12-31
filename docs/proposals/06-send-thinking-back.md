@@ -19,6 +19,7 @@ On the 37 hard tasks of [tier 1b](03-tier-1b.md), Sheru and Pi run the same mode
 
 - `ThinkingBlock` gains `field`: the field an OpenAI-compatible server streamed it in.
 - The provider sends each block back in that field. Blocks from other providers have no field and are not sent, as before.
+- Only the model that wrote a block gets it back (`ThinkingBlock.model`). After `/model` switches to another model, its earlier thinking is left out, as Pi does: the new model would read it as part of the visible reply.
 - After the history is edited, as by compaction, thinking is still removed, as before.
 - Chapters 7 to 17 send it back in `reasoning_content`, and chapter 7 explains why.
 

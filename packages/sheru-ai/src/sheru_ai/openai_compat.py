@@ -80,7 +80,7 @@ def to_params(request: ModelRequest, max_tokens_field: str = "max_tokens") -> di
     messages: list[dict[str, Any]] = []
     if request.system:
         messages.append({"role": "system", "content": request.system})
-    messages.extend(_to_messages(request.messages, request.model.image_input))
+    messages.extend(_to_messages(request.messages, request.model))
     limit = request.max_output_tokens or request.model.max_output_tokens
     params: dict[str, Any] = {
         "model": request.model.id,
@@ -111,15 +111,16 @@ def _with_room(body: dict[str, Any], limit: int) -> dict[str, Any]:
     return body
 
 
-def _to_messages(messages: list[Message], images: bool) -> list[dict[str, Any]]:
+def _to_messages(messages: list[Message], model: ModelProfile) -> list[dict[str, Any]]:
     """Tool messages hold only text here, so a turn's images follow its last result."""
+    images = model.image_input
     result: list[dict[str, Any]] = []
     pending: list[dict[str, Any]] = []
     for message in messages:
         if pending and not isinstance(message, ToolResultMessage):
             result.append({"role": "user", "content": pending})
             pending = []
-        if converted := _to_message(message, images):
+        if converted := _to_message(message, images, model.id):
             result.append(converted)
         if images and isinstance(message, ToolResultMessage) and message.images:
             pending.append(_text(caption(message)))
@@ -138,7 +139,7 @@ def _text(text: str) -> dict[str, Any]:
     return {"type": "text", "text": text}
 
 
-def _to_message(message: Message, images: bool) -> dict[str, Any] | None:
+def _to_message(message: Message, images: bool, model_id: str) -> dict[str, Any] | None:
     if isinstance(message, UserMessage):
         if not (images and message.images):
             return {"role": "user", "content": message.text}
@@ -160,8 +161,14 @@ def _to_message(message: Message, images: bool) -> dict[str, Any] | None:
     # Thinking goes back in the field it came in, as Pi does. Chat templates such as Qwen's show
     # the model its reasoning since the last user message. Without it, the model sees turns with
     # no thinking, copies them and stops planning: in tier 1b it thought on 9% of turns, not 72%.
+    # After a switch, another model's thinking is left out.
     for block in message.content:
-        if isinstance(block, ThinkingBlock) and block.field and block.text:
+        if (
+            isinstance(block, ThinkingBlock)
+            and block.field
+            and block.text
+            and block.model == model_id
+        ):
             result[block.field] = result.get(block.field, "") + block.text
     return result if message.text or message.tool_calls else None
 
@@ -240,7 +247,9 @@ class _Reply:
             raise TransientError("The server closed the stream before the reply was complete")
         content: list[ContentBlock] = []
         if self.thinking:
-            content.append(ThinkingBlock(text=self.thinking, field=self.thinking_field))
+            content.append(
+                ThinkingBlock(text=self.thinking, field=self.thinking_field, model=request.model.id)
+            )
         if self.text:
             content.append(TextBlock(text=self.text))
         content.extend(call.finish() for call in self.calls)

@@ -212,7 +212,7 @@ def test_normalize_base_url_accepts_endpoint_urls():
 async def test_thinking_goes_back_in_the_field_it_came_in(server):
     server.openai(delta(reasoning="plan: look first"), delta("stop", content="ok"))
     _, first = await collect(server)
-    assert first.content[0] == ThinkingBlock(text="plan: look first", field="reasoning")
+    assert first.content[0] == ThinkingBlock(text="plan: look first", field="reasoning", model="m")
     server.openai(delta("stop", content="done"))
     await collect(server, request(UserMessage(text="go"), first, UserMessage(text="more")))
     assert server.requests[1]["messages"][2] == {
@@ -220,6 +220,16 @@ async def test_thinking_goes_back_in_the_field_it_came_in(server):
         "content": "ok",
         "reasoning": "plan: look first",
     }
+
+
+async def test_another_models_thinking_is_left_out_after_a_switch(server):
+    server.openai(delta(reasoning="plan: look first"), delta("stop", content="ok"))
+    _, first = await collect(server)
+    other = MODEL.model_copy(update={"id": "other"})
+    server.openai(delta("stop", content="done"))
+    history = [UserMessage(text="go"), first, UserMessage(text="more")]
+    await collect(server, ModelRequest(model=other, system="s", messages=history))
+    assert "plan: look first" not in str(server.requests[1])
 
 
 async def test_a_thinking_budget_leaves_room_in_a_shorter_reply(server):
