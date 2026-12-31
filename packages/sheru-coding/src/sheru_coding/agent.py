@@ -39,9 +39,16 @@ from .subagents import ChildEmit, Kind, Subagents
 from .todo import Todo
 
 
-def core_tools(*, images: bool = False, keep_background: bool = False) -> ToolRegistry:
+def core_tools(
+    *, images: bool = False, keep_background: bool = False, files: FileState | None = None
+) -> ToolRegistry:
+    """`files` is what the model has read, so `write` and `edit` notice changes made since.
+    An agent passes its own, so rebuilding the tools does not forget it."""
     return ToolRegistry(
-        [*file_tools(FileState(), images=images), shell_tool(keep_background=keep_background)]
+        [
+            *file_tools(files or FileState(), images=images),
+            shell_tool(keep_background=keep_background),
+        ]
     )
 
 
@@ -74,6 +81,9 @@ class CodingAgent:
     ) -> None:
         cwd = cwd.resolve()
         self.messages: list[Message] = []
+        # Kept for the whole session: tools are rebuilt on /model, /mcp, /todo, /subagents and
+        # /advisor, and a fresh record would let `write` overwrite changes it never saw.
+        self.files = FileState()
         self.advisor: Advisor | None = None
         if advisor is not None:
             self.advisor = Advisor(
@@ -243,7 +253,9 @@ class CodingAgent:
 
     def _tools(self, model: ModelProfile) -> ToolRegistry:
         """The core tools, then the advisor if there is one: the core prefix stays the same."""
-        tools = core_tools(images=model.image_input, keep_background=self.keep_background)
+        tools = core_tools(
+            images=model.image_input, keep_background=self.keep_background, files=self.files
+        )
         if self.subagents is not None and self.subagents_on:
             tools.add(self.subagents.tool())
         if self.todo.on:
