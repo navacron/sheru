@@ -133,6 +133,15 @@ def test_words_search_every_provider_in_any_order():
     assert catalog.matching(MANY, "OPUS 5-5") == [MANY[32]]
 
 
+def test_a_whole_name_or_a_single_match_chooses_at_once():
+    prompts, _ = answers("openrouter/anthropic/claude-opus-5.5")
+    assert catalog.choose(prompts, Listing(MANY)) == MANY[31]
+    prompts, _ = answers("model-29")
+    assert catalog.choose(prompts, Listing(MANY)) == MANY[30]
+    prompts, _ = answers("local/qwen")  # a whole name, though "qwen" is in no other name
+    assert catalog.choose(prompts, Listing(MANY)) == MANY[0]
+
+
 def test_a_miss_stays_where_you_were():
     prompts, said = answers("1", "nothing-like-it", "1")
     assert catalog.choose(prompts, Listing(MANY)) == MANY[0]

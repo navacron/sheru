@@ -119,8 +119,9 @@ def matching(models: list[Offered], text: str) -> list[Offered]:
 
 
 def choose(prompts: first_run.Prompts, listing: Listing, keep: str | None = None) -> Offered | None:
-    """Choose a model: open one provider's list by number, or search all by words. A long list
-    comes in pages of SHOWN, with + and - to move. Enter keeps `keep`."""
+    """Choose a model: open one provider's list by number, or search all by words. A whole name,
+    or a search that finds one model, chooses it. A long list comes in pages of SHOWN, with +
+    and - to move. Enter keeps `keep`."""
     models = listing.models
     if not models:
         prompts.say("No models found. /login adds a provider; a local server must be running.")
@@ -162,7 +163,12 @@ def choose(prompts: first_run.Prompts, listing: Listing, keep: str | None = None
             shown, start, by_provider = providers[names[int(answer) - 1]], 0, False
         elif answer.isdigit() and not by_provider and 1 <= int(answer) <= len(shown):
             return shown[int(answer) - 1]
+        elif exact := [m for m in models if m.name == answer]:
+            return exact[0]  # a whole name chooses it
         elif found := matching(models, answer):
+            if len(found) == 1:  # nothing left to choose between
+                prompts.say(f"  {found[0].name}")
+                return found[0]
             shown, start, by_provider = found, 0, False
         else:
             prompts.say(f"No model name has all of: {answer}. Try fewer words.")
