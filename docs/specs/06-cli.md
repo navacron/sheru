@@ -52,7 +52,7 @@ Common options: `--model provider/name`, `--advisor provider/name`, `--no-adviso
 | `/context` | What is using the context window now |
 | Enter while working | Queue a message for the next turn. Only on a terminal: piped input is read a line at a time, between runs. Commands, and `!` commands, typed while working wait for the prompt |
 | Up, Down, Tab | Recall earlier messages; complete commands after `/` and paths after `@` |
-| A pasted block, or a line ending in `\` | One message. Lines that arrive within 30 ms of each other were pasted |
+| A pasted block, or a line ending in `\` | One message. Lines that arrive within 30 ms of each other were pasted. A paste is sent when you press Enter after it: copied text often ends without a newline, and its last line would otherwise be left on the terminal to join the next thing typed |
 | Ctrl+C | Stop the current run. Press again at an empty prompt to exit |
 
 **Attaching images.** A terminal sends a program text only, so it cannot paste a picture. Two ways round that:
@@ -176,5 +176,5 @@ It asks before using a paid provider.
 - A project configuration file cannot change a provider address.
 - Snapshot tests cover the main displays using `FakeProvider`.
 - Proposal 05: `/later`; `/fork N` and `/clone` leave the original session unchanged; `/export` in both formats; `/copy` with a system tool and with OSC 52; templates with arguments, defaults, quoting, trust and a clash with a command; the turn-limit message.
-- The everyday chat: a paste and a continued line are one message; history keeps messages and not approval answers, in an owner-only file; Tab completes commands and `@paths`; `!` output goes with the next message and `!!` output does not; `/new`, `/resume`, `/name` and `/session`; `/thinking` reaches the request in each provider's form.
+- The everyday chat: a paste and a continued line are one message, and a paste waits for Enter, which brings its unfinished last line; an answer the advisor's question does not know is sent as a message and the question asked again; history keeps messages and not approval answers, in an owner-only file; Tab completes commands and `@paths`; `!` output goes with the next message and `!!` output does not; `/new`, `/resume`, `/name` and `/session`; `/thinking` reaches the request in each provider's form.
 - Attachments: dropped paths with spaces and quotes, `@path`, a bare name that is not attached, a model without image input, `/paste`, and a message that starts with a path.
