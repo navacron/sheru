@@ -264,13 +264,12 @@ def test_a_server_on_port_8000_is_found_and_asked_once(config_file):
 
 def test_advisor_remove_takes_it_out_and_turns_it_off(config_file):
     first_run.write_config({"model": "local/q", "advisor": {"model": "x/y"}}, config_file)
-    advisor = SimpleNamespace(enabled=True)
+    turned = []
+    agent = SimpleNamespace(advisor=SimpleNamespace(), use_advisor=turned.append)
     out = io.StringIO()
-    main.advisor_command(
-        "remove", Console(file=out, width=200), SimpleNamespace(advisor=advisor), None
-    )
+    main.advisor_command("remove", Console(file=out, width=200), agent, None)
     assert "advisor" not in tomllib.loads(config_file.read_text())
-    assert advisor.enabled is False and "off for the rest of this session" in out.getvalue()
+    assert turned == [False] and "off for the rest of this session" in out.getvalue()
 
 
 def test_a_missing_local_model_says_which_server_has_it(config_file):

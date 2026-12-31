@@ -107,7 +107,9 @@ class Advisor:
         self.max_calls, self.max_output_tokens = max_calls, max_output_tokens
         self.confirm = confirm
         self.allowed: bool | None = None if confirm else True  # the user's answer, once asked
-        self.enabled = True  # /advisor off and on; the tool stays, so the prompt cache holds
+        # /advisor off and on. Off takes the tool and prompt lines away (CodingAgent.use_advisor)
+        self.enabled = True
+        self.turned_off: Callable[[], None] = lambda: None  # the agent removes the tool
         self.calls_this_message = 0
         self.calls = 0
         self.usage = Usage(cost_usd=0.0)  # cost_usd becomes None once any call's cost is unknown
@@ -137,6 +139,8 @@ class Advisor:
             )
         if self.allowed is None and self.confirm is not None:
             self.allowed = await self.confirm()
+            if not self.allowed:  # refused: the model is not offered it again this session
+                self.turned_off()
         if not self.allowed:
             return ToolOutput(
                 text="The user did not allow the conversation to be sent to the advisor. "

@@ -1119,7 +1119,7 @@ def remove_advisor(console: Console, agent: CodingAgent) -> None:
     else:
         console.print("No advisor is saved.")
     if agent.advisor is not None:
-        agent.advisor.enabled = False
+        agent.use_advisor(False)
         console.print("It is off for the rest of this session too.")
 
 
@@ -1324,12 +1324,13 @@ def advisor_command(
         )
         return
     if rest == "off":
-        advisor.enabled = False
-        console.print("The advisor is off for this session. /advisor on turns it back on.")
+        agent.use_advisor(False)
+        console.print(
+            "The advisor is off for this session: the model no longer sees its tool. "
+            "/advisor on brings it back."
+        )
     elif rest == "on":
-        advisor.enabled = True
-        if advisor.allowed is False:
-            advisor.allowed = None  # refused earlier: ask again at the next call
+        agent.use_advisor(True)
         console.print(f"The advisor {advisor.model.id} is on.")
     elif rest:
         try:
