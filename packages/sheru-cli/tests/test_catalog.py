@@ -243,9 +243,31 @@ def test_setup_can_choose_from_the_providers_list(config_file, monkeypatch):
         lambda name, settings, key: [Offered("openrouter/x/small"), Offered("openrouter/y/big", 7)],
     )
     # OpenRouter, paste a key, the full list, "big", its number, no advisor.
-    prompts, _ = answers("2", "2", "4", "big", "1", "n")
+    prompts, _ = answers("2", "2", "1", "big", "1", "n")
     run_setup(prompts, sign_in=lambda say: "unused")
     saved = tomllib.loads(config_file.read_text())
     assert saved["model"] == "openrouter/y/big"
     assert saved["models"]["openrouter/y/big"] == {"context_window": 7}
     assert auth.key_for("openrouter") == FAKE
+
+
+def test_a_server_on_port_8000_is_found_and_asked_once(config_file):
+    lister, asked = fake_lister({"llama": ["qwen"]})
+    assert [m.name for m in catalog.available({}, lister).models] == ["llama/qwen"]
+    # Added by /login as 127.0.0.1: the same server as the built-in llama, so asked once.
+    config = {
+        "providers": {"mine": {"kind": "openai-compat", "base_url": "http://127.0.0.1:8000/v1"}}
+    }
+    lister, asked = fake_lister({"mine": ["qwen"], "llama": ["qwen"]})
+    assert [m.name for m in catalog.available(config, lister).models] == ["mine/qwen"]
+
+
+def test_advisor_remove_takes_it_out_and_turns_it_off(config_file):
+    first_run.write_config({"model": "local/q", "advisor": {"model": "x/y"}}, config_file)
+    advisor = SimpleNamespace(enabled=True)
+    out = io.StringIO()
+    main.advisor_command(
+        "remove", Console(file=out, width=200), SimpleNamespace(advisor=advisor), None
+    )
+    assert "advisor" not in tomllib.loads(config_file.read_text())
+    assert advisor.enabled is False and "off for the rest of this session" in out.getvalue()

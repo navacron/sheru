@@ -1,6 +1,7 @@
 """Setup: choose a model, and optionally an advisor, without editing a file (spec 10).
 
-It runs by itself the first time Sheru starts with no model, and again from `/setup` in a chat.
+It runs by itself the first time Sheru starts with no model. Later, /login, /model and
+/advisor in a chat change the same settings, and its pieces are theirs.
 
 Settings go to config.toml and keys to auth.json, each through the functions that read them.
 Every question goes through `Prompts`, so tests can answer them.
@@ -29,7 +30,7 @@ LOCAL_CHOICES = {
     "Ollama": LOCAL_SERVERS["ollama"],
     "LM Studio": LOCAL_SERVERS["lmstudio"],
     "mlx_lm.server": LOCAL_SERVERS["mlx"],
-    "llama-server or vLLM": "http://localhost:8000/v1",
+    "llama-server or vLLM": LOCAL_SERVERS["llama"],
 }
 ANTHROPIC_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
 # OpenRouter names that start with ~ always go to the newest model of that family.
@@ -169,27 +170,30 @@ def choose_model(
         return choose_local(prompts, probe)
     if kind == 1:
         key = key_value(prompts, "openrouter", sign_in)
-        options = [*OPENROUTER_MODELS, "Another model, as openrouter.ai/models lists it"]
-        options.append(FULL_LIST)
+        options = [FULL_LIST, *OPENROUTER_MODELS, "Another model, as openrouter.ai/models lists it"]
         prompts.say("Names that start with ~ always use the newest model of that family.")
         index = pick(prompts, "Which model?", options)
-        if index < len(OPENROUTER_MODELS):
-            model = OPENROUTER_MODELS[index]
-        elif options[index] == FULL_LIST and (chosen := from_list(prompts, "openrouter", key)):
+        if index == 0 and (chosen := from_list(prompts, "openrouter", key)):
             return chosen
+        if 1 <= index <= len(OPENROUTER_MODELS):
+            model = OPENROUTER_MODELS[index - 1]
         else:
             model = typed(prompts, "Model, such as vendor/name", OPENROUTER_MODELS[0])
         return Choice(f"openrouter/{model}", key=("openrouter", key) if key else None)
     if kind == 2:
         key = anthropic_key(prompts, which)
-        options = [*ANTHROPIC_MODELS, "Another model", FULL_LIST]
+        options = [FULL_LIST, *ANTHROPIC_MODELS, "Another model"]
         index = pick(prompts, "Which Claude model?", options)
-        if options[index] == FULL_LIST and (chosen := from_list(prompts, "anthropic", key)):
+        if index == 0 and (chosen := from_list(prompts, "anthropic", key)):
             return chosen
-        known = index < len(ANTHROPIC_MODELS)
-        model = ANTHROPIC_MODELS[index] if known else typed(prompts, "Model")
+        known = 1 <= index <= len(ANTHROPIC_MODELS)
+        model = ANTHROPIC_MODELS[index - 1] if known else typed(prompts, "Model")
         return Choice(f"anthropic/{model}", key=("anthropic", key) if key else None)
     key = key_value(prompts, "openai")
+    if pick(prompts, "Which model?", [FULL_LIST, "Type its name"]) == 0 and (
+        chosen := from_list(prompts, "openai", key)
+    ):
+        return chosen
     model = typed(prompts, "Model, as OpenAI names it")
     return Choice(f"openai/{model}", key=("openai", key) if key else None)
 
@@ -407,7 +411,6 @@ def config_path() -> Path:
 def run_setup(
     prompts: Prompts | None = None,
     check: Callable[[str], bool] | None = None,
-    in_chat: bool = False,
     **choosing: Any,
 ) -> dict[str, Any] | None:
     """Ask, write config.toml and auth.json, and return the new config. None if nothing
@@ -417,7 +420,7 @@ def run_setup(
     doubles to choose_model."""
     prompts = prompts or Prompts()
     try:
-        return _setup(prompts, check, in_chat, choosing)
+        return _setup(prompts, check, choosing)
     except (EOFError, KeyboardInterrupt):
         prompts.say("\nSetup stopped. Anything saved before this point is kept.")
         return None
@@ -433,40 +436,16 @@ ADVISOR_NOTE = (
 def _setup(
     prompts: Prompts,
     check: Callable[[str], bool] | None,
-    in_chat: bool,
     choosing: dict[str, Any],
 ) -> dict[str, Any] | None:
     path = config_path()
     config = load_file(path)
     prompts.say("Sheru setup. Settings go to config.toml and keys to auth.json, apart.")
-    change_worker, change_advisor, remove_advisor = True, False, False
-    first_time = not config.get("model")
-    if not first_time:
-        table = config.get("advisor")
-        current = table.get("model") if isinstance(table, dict) else None
-        options = [
-            f"The working model (now {config['model']})",
-            f"The advisor (now {current})" if current else "Add an advisor",
-        ]
-        if current:
-            options.append("Remove the advisor")
-        options.append("Nothing")
-        index = pick(prompts, "What do you want to change?", options, default=len(options))
-        if index == len(options) - 1:
-            return None
-        change_worker, change_advisor = index == 0, index == 1
-        remove_advisor = index == 2
     try:
-        worker = None
-        if change_worker:
-            worker = choose_model(prompts, "Where is the model that does the work?", **choosing)
+        worker = choose_model(prompts, "Where is the model that does the work?", **choosing)
         advisor = None
-        if first_time:
-            prompts.say("\n" + ADVISOR_NOTE)
-            change_advisor = prompts.ask("Add an advisor? [y/N] ").strip().lower() in ("y", "yes")
-        elif change_advisor:
-            prompts.say(ADVISOR_NOTE)
-        if change_advisor:
+        prompts.say("\n" + ADVISOR_NOTE)
+        if prompts.ask("Add an advisor? [y/N] ").strip().lower() in ("y", "yes"):
             advisor = choose_model(prompts, "Where is the advisor model?", **choosing)
     except SignInError as error:
         prompts.say(f"Sign-in did not finish: {error}. Nothing was changed.")
@@ -474,13 +453,11 @@ def _setup(
     for choice in (worker, advisor):
         if choice is not None and choice.key is not None:
             auth.set_key(*choice.key)
-    new = merged(config, worker, advisor, remove_advisor)
+    new = merged(config, worker, advisor)
     backup = write_config(new, path)
     prompts.say(f"\nSaved {path}" + (f" (the old one is {backup})" if backup else ""))
     if any(c is not None and c.key for c in (worker, advisor)):
         prompts.say(f"Saved the key in {auth.auth_path()}, readable only by you.")
-    if remove_advisor:
-        prompts.say("The advisor is removed.")
     if check is not None:
         for choice in (worker, advisor):
             if choice is None:
@@ -494,9 +471,8 @@ def _setup(
             if prompts.ask(question).strip().lower() in yes:
                 if not check(name):
                     prompts.say(f"The check failed. Then run: sheru doctor -m {name}")
-    if not in_chat:
-        prompts.say(
-            "Done. Type /setup in a chat to change this. /login adds more providers, and "
-            "/model lists every model they offer."
-        )
+    prompts.say(
+        "Done. In a chat, /login adds more providers, /model chooses among all their models, "
+        "and /advisor chooses the advisor."
+    )
     return new

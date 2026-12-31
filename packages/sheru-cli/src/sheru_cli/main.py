@@ -84,8 +84,8 @@ HELP = """\
 /model    list every model you can reach and switch; /model NAME switches to one directly
 /thinking show how much the model thinks; /thinking off or on (local), low, medium, high, default
           /thinking budget N caps thinking in each reply (local), budget off removes it
-/advisor  show the advisor and list models to choose it from; /advisor off, on, or NAME
-/setup    change the model or the advisor, and save it for next time
+/advisor  show the advisor and list models to choose it from; /advisor off, on, NAME,
+          or remove, which takes it out of your settings
 /subagents  show the task tool; /subagents on or off for this session
 /mcp        show MCP servers; /mcp on or off; /mcp login NAME, /mcp logout NAME
 /todo       show the model's plan; /todo on or off for this session
@@ -958,10 +958,7 @@ def run_chat(
             mcp_command(rest.strip(), runner, console, agent)
             continue
         if name == "/setup":
-            resolved = setup_in_chat(runner, console, agent, display, resolved, reader, features)
-            kind = thinking.style(
-                provider_settings(load_config(features.trusted), resolved.provider_name)
-            )
+            console.print(SETUP_MOVED)
             continue
         if name and is_command(text):
             if handle_command(text, console, display):
@@ -1092,6 +1089,27 @@ def chat_advisor(
         return answer in ("y", "yes")
 
     return advisor_choice(settings, confirm)
+
+
+SETUP_MOVED = (
+    "Setup runs the first time you start sheru. Since then: /login adds a provider, /model "
+    "chooses the model and can save it as the default, and /advisor chooses the advisor, or "
+    "/advisor remove takes it out."
+)
+
+
+def remove_advisor(console: Console, agent: CodingAgent) -> None:
+    """/advisor remove: out of config.toml, and off for the rest of this session."""
+    path = first_run.config_path()
+    config = first_run.load_file(path)
+    if (config.get("advisor") or {}).get("model"):
+        first_run.write_config(first_run.merged(config, None, None, remove_advisor=True), path)
+        console.print(f"The advisor is removed from {path}.")
+    else:
+        console.print("No advisor is saved.")
+    if agent.advisor is not None:
+        agent.advisor.enabled = False
+        console.print("It is off for the rest of this session too.")
 
 
 def with_reported(
@@ -1251,11 +1269,16 @@ def advisor_command(
     reported: dict[str, Any] | None = None,
 ) -> None:
     advisor = agent.advisor
+    if rest == "remove":
+        remove_advisor(console, agent)
+        return
     if advisor is None:
         console.print(
             Text(  # Text, so Rich does not read [advisor] as a style
-                'No advisor. Add one with /setup, or [advisor] model = "provider/name" '
-                "in ~/.config/sheru/config.toml, or start with --advisor provider/name."
+                "No advisor in this session. Choose one from the list below, or start with "
+                "--advisor provider/name."
+                if not rest
+                else "No advisor in this session. /advisor alone lists models to choose one."
             )
         )
         return
@@ -1284,46 +1307,6 @@ def advisor_command(
             f"Advisor {advisor.model.id} ({state}): {plural(advisor.calls, 'call')} so far, "
             f"at most {advisor.max_calls} per message." + advisor_summary(advisor)
         )
-
-
-def setup_in_chat(
-    runner: asyncio.Runner,
-    console: Console,
-    agent: CodingAgent,
-    display: ChatDisplay,
-    resolved: Resolved,
-    reader: LineReader,
-    features: Features,
-) -> Resolved:
-    """/setup: setup's questions, answered here. A new working model is used at once, like
-    /model. An advisor is built into the prompt when a session starts, so a new one is
-    swapped in only if there is one already; otherwise it starts with the next session."""
-    old = load_file()
-    prompts = first_run.Prompts(ask=reader.ask, secret=reader.ask_hidden, say=print)
-    new = first_run.run_setup(prompts, check=check_model, in_chat=True)
-    if new is None:
-        return resolved
-    if new.get("model") != old.get("model"):
-        resolved = switch_model(runner, console, agent, display, resolved, new["model"], features)
-    before = (old.get("advisor") or {}).get("model")
-    after = (new.get("advisor") or {}).get("model")
-    if after == before:
-        return resolved
-    advisor = agent.advisor
-    if after is None:
-        if advisor is not None:
-            advisor.enabled = False
-        console.print("It is off for the rest of this session too.")
-    elif advisor is not None:
-        advisor_command(after, console, agent, features)
-        advisor.enabled = True
-    else:
-        console.print(
-            Text(
-                f"The advisor {after} is saved. It joins when you next start sheru.", style="yellow"
-            )
-        )
-    return resolved
 
 
 def say_resume(console: Console, session: Recorder) -> None:
@@ -1933,7 +1916,10 @@ def mcp_logout_command(name: str) -> None:
 def main() -> None:
     args = sys.argv[1:]
     if args == ["setup"]:  # the old command: setup now runs in a chat
-        print("Setup runs the first time you start `sheru`, and from /setup in a chat.")
+        print(
+            "Setup runs the first time you start `sheru`. In a chat, /login adds a provider, "
+            "/model chooses the model and /advisor the advisor."
+        )
         raise SystemExit(2)
     if args and args[0] in SUBCOMMANDS:
         tools_app(args, prog_name="sheru")
