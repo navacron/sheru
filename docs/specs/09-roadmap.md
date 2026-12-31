@@ -38,7 +38,8 @@ M2 uses a simple output cap. Until M4 there is no compaction, so a full context 
 - **Thinking sent back, 2026-12-30** ([proposal 06](../proposals/06-send-thinking-back.md)): Sheru had dropped the model's thinking from the conversation, so Qwen stopped thinking after the first turn.
   - On tier 1b: 18 solved against Pi's 13 (interval +2.7 to +24.3 points), 3.2 × Pi's tokens per solved attempt, from 6.8. On tasks both solved, 1.23 ×.
   - Most of what is left is failed runs that reach the turn limit.
-- **Next:** repeat tier 1b with Pi, the decision on the token target, then the full Terminal-Bench comparison.
+  - The same night with Pi, 2026-12-31 ([report](../../evals/reports/2026-12-31-tier1b-night/summary.md)): Sheru 16, Pi 18. Over both nights 34 against 31 of 74: level. Tokens per solved attempt 4.05 × Pi's.
+- **Next:** the decision on the token target, then the full Terminal-Bench comparison, with several rounds so success can be told apart.
 
 **M6: done** (2026-12-28): subagents (`task`, with `explore` and `worker`), MCP through one `mcp` tool with OAuth sign-in, and a `todo` tool, each off by default. [Chapter 16](../../chapters/16_subagents/README.md) and [chapter 17](../../chapters/17_mcp/README.md) are written.
 

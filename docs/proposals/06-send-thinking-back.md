@@ -1,6 +1,6 @@
 # Proposal 06: send the model's thinking back
 
-**Status:** built and measured, 2026-12-30. Report: [tier1b-think](../../evals/reports/2026-12-30-tier1b-think/summary.md).
+**Status:** built and measured on two nights, 2026-12-30 and 31. Reports: [tier1b-think](../../evals/reports/2026-12-30-tier1b-think/summary.md), [tier1b-night](../../evals/reports/2026-12-31-tier1b-night/summary.md).
 
 ## The question
 
@@ -41,13 +41,29 @@ First the 10 tasks where Sheru had been most expensive, then all 37, one attempt
 - **Time:** Sheru took 584 s per task on average, Pi 251 s.
 - Tokens of Sheru's runs that timed out are counted from its own log, as Harbor records none for them. Pi's two timeouts count none, so Pi's figures are a little low.
 
+## The same night with Pi, 2026-12-31
+
+Both harnesses from main, with no tuning ([report](../../evals/reports/2026-12-31-tier1b-night/summary.md)).
+
+| | Sheru | Pi |
+|---|---|---|
+| Solved, this night | 16 | 18 |
+| Solved, the night before | 18 | 13 |
+| Solved over both nights | 34 of 74 | 31 of 74 |
+| Tokens per solved attempt | 1.42M | 0.35M (4.05 ×) |
+| Tasks both solved, tokens | 2.01M | 0.64M (3.14 ×) |
+
+- **Success is level.** Pi gained five tasks between nights at the same version and settings, and Sheru lost two. With one attempt a task, a night moves by about five tasks either way, so neither night's lead means anything. The first night's +13.5 points does not hold.
+- **The token gain holds.** Tokens per solved attempt were 6.8 × Pi's before the change and 3.2 and 4.1 × after it. Sheru still thought on only a third of its turns, against two thirds for Pi.
+- **Tasks both solved depend on a few long runs.** Here one run, git-multibranch, used 1.4M tokens over 88 turns: `sshpass` would not install, so Qwen wrote and debugged its own password tool. Without it the 13 tasks cost 1.16 × Pi's, and the median task 1.1 ×.
+- **Failed runs** still use most of Sheru's tokens, 17.6M of 22.7M.
+
 ## Caveats
 
-- One attempt per task, on one night. Two tasks solved at 120 turns failed this time (llm-inference-batching-scheduler, polyglot-c-py). The gain is larger than the noise seen between earlier nights, which was about six tasks either way, but it should be repeated.
-- Pi was not run again the same night.
+- One attempt per task. Success needs several rounds, or more tasks, to separate the two harnesses.
 - Only Qwen on one server was measured. Servers that read `reasoning` get it back in `reasoning`.
 
 ## Next
 
-- Repeat the 37 tasks, with Pi, to confirm.
+- Done: the 37 tasks again with Pi, the same night. Success is level and the token gain holds.
 - The 1.10 token target is now within reach on tasks both solve. What is left is spending less on failed runs.
