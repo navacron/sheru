@@ -39,7 +39,7 @@ One spec per layer, from the bottom up. Start with the architecture.
 |---|---|
 | [Roadmap](specs/09-roadmap.md) | Build order, status and what each milestone must show |
 | [Chapters spec](specs/07-chapters.md) | How chapters are written, and the plan for the rest |
-| [Proposals](proposals) | Changes argued before they were built: [01](proposals/01-after-m3-baseline.md) after the first baseline, [02](proposals/02-installable-sheru.md) a one-command install, [03](proposals/03-tier-1b.md) harder local tasks, [04](proposals/04-everyday-chat.md) an everyday chat, [05](proposals/05-stop-sooner-and-chat-tools.md) a lower turn limit and five chat tools |
+| [Proposals](proposals) | Changes argued before they were built: [01](proposals/01-after-m3-baseline.md) after the first baseline, [02](proposals/02-installable-sheru.md) a one-command install, [03](proposals/03-tier-1b.md) harder local tasks, [04](proposals/04-everyday-chat.md) an everyday chat, [05](proposals/05-stop-sooner-and-chat-tools.md) a lower turn limit and five chat tools, [06](proposals/06-send-thinking-back.md) sending the model's thinking back |
 | [Outreach](outreach.md) | The planned posts and video, and their rules |
 
 ## Background

@@ -288,8 +288,11 @@ def to_openai(messages: list[Message]) -> list[dict]:
             case User():
                 out.append({"role": "user", "content": message.text})
             case Assistant():
-                # Thinking is not sent back: servers disagree on where it would go.
                 entry: dict = {"role": "assistant", "content": message.text or None}
+                # Send thinking back. Without it the model sees past turns with no reasoning and
+                # stops planning. reasoning_content is the field local servers' templates read.
+                if message.thinking:
+                    entry["reasoning_content"] = message.thinking
                 if message.tool_calls:
                     entry["tool_calls"] = [
                         {

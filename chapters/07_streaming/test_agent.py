@@ -78,7 +78,7 @@ def test_a_stream_that_just_ends_is_an_error(agent):
         collect(agent, [chunk({"content": "Half a rep"})])
 
 
-def test_thinking_is_collected_and_shown_but_not_sent_back(agent):
+def test_thinking_is_collected_shown_and_sent_back(agent):
     message, shown = collect(
         agent,
         [
@@ -89,7 +89,11 @@ def test_thinking_is_collected_and_shown_but_not_sent_back(agent):
     )
     assert message.thinking == "The user wants a greeting."
     assert shown[0] == ("thinking", "The user wants ")
-    assert agent.to_openai([message])[1] == {"role": "assistant", "content": "Hi!"}
+    assert agent.to_openai([message])[1] == {
+        "role": "assistant",
+        "content": "Hi!",
+        "reasoning_content": "The user wants a greeting.",
+    }
 
 
 def test_usage_arrives_last_with_no_choices(agent):

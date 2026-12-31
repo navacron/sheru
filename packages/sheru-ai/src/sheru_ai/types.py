@@ -18,6 +18,9 @@ class ThinkingBlock(BaseModel):
     text: str
     signature: str | None = None
     redacted: bool = False  # the provider hid the text; `signature` holds its encrypted form
+    # The field an OpenAI-compatible server streamed it in, such as reasoning_content, and so
+    # where it goes back. None for other providers, whose blocks this API does not send.
+    field: str | None = None
 
 
 ImageType = Literal["image/png", "image/jpeg", "image/gif", "image/webp"]

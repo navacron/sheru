@@ -141,7 +141,12 @@ def _to_message(message: Message, images: bool) -> dict[str, Any] | None:
             }
             for call in message.tool_calls
         ]
-    # Thinking is not sent back: servers disagree on where it would go.
+    # Thinking goes back in the field it came in, as Pi does. Chat templates such as Qwen's show
+    # the model its reasoning since the last user message. Without it, the model sees turns with
+    # no thinking, copies them and stops planning: in tier 1b it thought on 9% of turns, not 72%.
+    for block in message.content:
+        if isinstance(block, ThinkingBlock) and block.field and block.text:
+            result[block.field] = result.get(block.field, "") + block.text
     return result if message.text or message.tool_calls else None
 
 
@@ -172,6 +177,7 @@ class _Reply:
     def __init__(self) -> None:
         self.text = ""
         self.thinking = ""
+        self.thinking_field: str | None = None
         self.calls: list[_PartialCall] = []
         self.finish_reason: str | None = None
         self.usage: Any = None
@@ -187,8 +193,12 @@ class _Reply:
             if delta is None:
                 continue
             extra = delta.model_extra or {}
-            thinking = extra.get("reasoning_content") or extra.get("reasoning")
+            for field in ("reasoning_content", "reasoning"):
+                thinking = extra.get(field)
+                if isinstance(thinking, str) and thinking:
+                    break
             if isinstance(thinking, str) and thinking:
+                self.thinking_field = self.thinking_field or field
                 self.thinking += thinking
                 events.append(ThinkingDelta(text=thinking))
             if delta.content:
@@ -214,7 +224,7 @@ class _Reply:
             raise TransientError("The server closed the stream before the reply was complete")
         content: list[ContentBlock] = []
         if self.thinking:
-            content.append(ThinkingBlock(text=self.thinking))
+            content.append(ThinkingBlock(text=self.thinking, field=self.thinking_field))
         if self.text:
             content.append(TextBlock(text=self.text))
         content.extend(call.finish() for call in self.calls)
