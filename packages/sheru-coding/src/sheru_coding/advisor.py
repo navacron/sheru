@@ -234,13 +234,14 @@ def attach(cwd: Path, paths: list[str], room: int) -> tuple[str, list[str]]:
         if not inside(cwd, path) or is_secret(cwd, path):
             left_out.append(f"{path} (outside the project, or may hold secrets)")
             continue
+        if used >= room:
+            left_out.append(f"{path} (no room left)")
+            continue
         try:
-            text = (cwd / path).read_text(errors="replace")
+            text = read_ends(cwd / path, FILE_CHARS)
         except (OSError, ValueError):
             left_out.append(f"{path} (not a readable file)")
             continue
-        if len(text) > FILE_CHARS:
-            text = fit(text, FILE_CHARS)
         part = f"## {path}\n```\n{text}\n```"
         if used + len(part) > room:
             left_out.append(f"{path} (no room left)")
@@ -248,3 +249,21 @@ def attach(cwd: Path, paths: list[str], room: int) -> tuple[str, list[str]]:
         parts.append(part)
         used += len(part)
     return "\n\n".join(parts), left_out
+
+
+def read_ends(path: Path, limit: int) -> str:
+    """A file's text in at most `limit` characters: all of it, or its start and its end. Only
+    those ends are read, so a large log costs no more than a small one."""
+    if not path.is_file():
+        raise ValueError("not a file")
+    end = limit * 2  # bytes kept from each end: enough for `limit` characters of most text
+    with path.open("rb") as file:
+        size = file.seek(0, 2)
+        file.seek(0)
+        if size <= end * 2:
+            return fit(file.read().decode(errors="replace"), limit)
+        head = file.read(end).decode(errors="replace")
+        file.seek(size - end)
+        tail = file.read().decode(errors="replace")
+    half = limit // 2
+    return f"{head[:half]}\n\n[... about {size - 2 * end:,} bytes left out ...]\n\n{tail[-half:]}"

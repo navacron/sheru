@@ -210,3 +210,19 @@ async def test_recent_history_keeps_the_task_and_the_newest_part(tmp_path):
     text = advisor.requests[0].messages[0].text
     assert "THE TASK" in text and "newest" in text and "characters left out" in text
     assert len(text) < 30_000
+
+
+def test_a_large_file_is_read_only_at_its_ends(tmp_path):
+    from sheru_coding.advisor import attach
+
+    log = tmp_path / "big.log"
+    with log.open("w") as out:
+        out.write("FIRST LINE\n")
+        out.write("x" * 5_000_000)
+        out.write("\nLAST LINE\n")
+    text, left_out = attach(tmp_path, ["big.log", "src"], 200_000)
+    assert "FIRST LINE" in text and "LAST LINE" in text and "bytes left out" in text
+    assert len(text) < 70_000 and left_out == ["src (not a readable file)"]
+    (tmp_path / "small.txt").write_text("small\n")
+    small, full = attach(tmp_path, ["big.log", "small.txt"], 1_000)
+    assert full == ["big.log (no room left)"] and "small" in small  # what fits still goes
