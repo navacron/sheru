@@ -1093,11 +1093,17 @@ def chat_advisor(
             f"The model wants advice from {label}. That sends this conversation, including the "
             "files it has read, to that provider."
         )
-        try:
-            answer = display.ask("  Allow it for this session? [y/N] ").strip().lower()
-        except EOFError:
-            answer = ""
-        return answer in ("y", "yes")
+        while True:
+            try:
+                typed = display.ask("  Allow it for this session? [y/N] ").strip()
+            except EOFError:
+                return False
+            if typed.lower() in ("", "y", "yes", "n", "no"):
+                return typed.lower() in ("y", "yes")
+            # Most likely a message, or text left on the terminal that the answer joined. It
+            # is sent next, and the question is asked again: a no takes the advisor away.
+            display.keep(typed)
+            display.note("Your message is sent next. Answer y or n.")
 
     return advisor_choice(settings, confirm)
 

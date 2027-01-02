@@ -124,7 +124,29 @@ def reader_for(lines: list[str], **options) -> tuple[queue.Queue, LineReader]:
 
 def test_pasted_lines_are_one_message():
     keys, reader = reader_for(["Traceback (most recent call last):", '  File "a.py"', "Error"])
+    settle()
+    keys.put("")  # Enter: the paste ended with a newline
     assert reader.next("> ") == 'Traceback (most recent call last):\n  File "a.py"\nError'
+
+
+def test_a_paste_waits_for_enter_which_brings_its_unfinished_last_line():
+    # Copied text that ends without a newline leaves its last line on the terminal. It must
+    # not be sent without it, nor join the answer to a later question.
+    keys, reader = reader_for(["Read AGENTS.md.", "", "Implement it."])
+    settle()
+    with reader._ready:
+        reader._settle()
+        assert not reader._lines  # not sent yet
+    keys.put("Do not just provide a plan.")  # the last line, when Enter is pressed
+    assert reader.next("> ") == "Read AGENTS.md.\n\nImplement it.\nDo not just provide a plan."
+    reader.working = True
+    answer: list[str] = []
+    asking = threading.Thread(target=lambda: answer.append(reader.ask("Allow? ")))
+    asking.start()
+    settle()
+    keys.put("y")
+    asking.join(timeout=2)
+    assert answer == ["y"]
 
 
 def test_a_line_ending_in_a_backslash_goes_on_to_the_next():
@@ -157,3 +179,38 @@ def test_a_bang_command_typed_while_working_waits_for_the_prompt():
     assert reader.take_queued() == []
     reader.working = False
     assert reader.next("> ") == "!git status"
+
+
+async def test_the_advisor_question_asks_again_after_an_answer_it_does_not_know():
+    from types import SimpleNamespace
+
+    from rich.console import Console
+    from sheru_ai import ModelProfile
+    from sheru_cli.main import chat_advisor
+    from sheru_cli.render import ChatDisplay, Totals
+
+    keys, reader = typist()
+    console = Console(record=True, width=100, color_system=None, markup=False)
+    display = ChatDisplay(
+        console,
+        Totals(ModelProfile(id="m", context_window=8192, max_output_tokens=1024)),
+        local=True,
+        ask=reader.ask,
+    )
+    display.keep = reader.keep
+    resolved = SimpleNamespace(label="other/big", model=object(), provider=None, paid=True)
+    settings = SimpleNamespace(resolved=resolved, max_calls=3, max_output_tokens=10, confirm=True)
+    choice = chat_advisor(settings, console, display)
+    assert choice is not None and choice.confirm is not None
+
+    def type_later(*lines: str) -> None:
+        for n, line in enumerate(lines):
+            threading.Timer(0.05 * (n + 1), keys.put, [line]).start()
+
+    type_later("Build the working application.y", "y")  # a leftover line joined the answer
+    assert await choice.confirm()
+    assert reader.take_queued() == ["Build the working application.y"]
+    assert "Answer y or n" in console.export_text()
+    type_later("n")
+    assert not await choice.confirm()
+    keys.put(None)

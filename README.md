@@ -96,7 +96,7 @@ Settings live in `~/.config/sheru/config.toml` ([format](docs/specs/06-cli.md#co
 | | |
 |---|---|
 | **Chat, print and JSON modes** | Streamed answers, tool lines, diffs, and a token and cost footer. `-p` for scripts, `--json` for one event per line |
-| **An everyday prompt** | Line editing, history between chats, and Tab completion of commands and `@paths`. A pasted block is one message. `!git status` gives a command's output to the model; `!!` only shows it |
+| **An everyday prompt** | Line editing, history between chats, and Tab completion of commands and `@paths`. A pasted block is one message, sent when you press Enter. `!git status` gives a command's output to the model; `!!` only shows it |
 | **Sessions in the chat** | `/new`, `/resume`, `/name` and `/session`, besides `-c` and `-r ID` when starting. `/fork N` and `/clone` try another way without losing this one |
 | **Getting work out** | `/copy` the last answer, `/export` the session as Markdown or HTML, and `/later` for a message after the current task |
 | **Prompt templates** | Markdown files in `~/.config/sheru/prompts/` become commands: `review.md` is `/review`, with `$1` and `$@` for arguments |

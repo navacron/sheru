@@ -8,6 +8,9 @@ as a yes or a no.
 
 Lines that arrive together, as a paste does, become one message, and so does a line ending
 in a backslash with the next one. Otherwise a pasted traceback would be sent one line at a time.
+A paste is sent when Enter is pressed after it, not when it stops arriving: copied text often
+ends without a newline, and its last line would otherwise stay on the terminal unsent, to join
+whatever is typed next, such as the answer to a question.
 
 This happens only on a real terminal. With piped input, lines are read one at a time, when
 wanted, as before: otherwise a script's later lines would all arrive during its first run.
@@ -49,6 +52,7 @@ class LineReader:
         self._asking = False
         self._closed = False
         self._open: str | None = None  # a message that more pasted lines may still join
+        self._pasted = False  # the open message is a paste, which waits for Enter
         self._last = 0.0  # when its last line arrived
         self._ready = threading.Condition()
         if self.live:
@@ -69,8 +73,14 @@ class LineReader:
                 if self._open is not None and (
                     self._open.endswith("\\") or now - self._last < PASTE_GAP
                 ):
+                    if now - self._last < PASTE_GAP:
+                        self._pasted = True
                     joined = self._open[:-1] if self._open.endswith("\\") else self._open
                     self._open = joined + "\n" + line
+                elif self._open is not None and self._pasted:
+                    # Enter after a paste: this line is its last one, left unfinished, or empty.
+                    self._open = self._open + "\n" + line if line else self._open
+                    self._settle(force=True)
                 else:
                     self._settle(force=True)
                     self._open = line
@@ -82,9 +92,11 @@ class LineReader:
         ending in a backslash stays open for the next one. Call with the lock held."""
         if self._open is None:
             return
-        if not force and (self._open.endswith("\\") or self.clock() - self._last < PASTE_GAP):
+        if not force and (
+            self._open.endswith("\\") or self._pasted or self.clock() - self._last < PASTE_GAP
+        ):
             return
-        line, self._open = self._open, None
+        line, self._open, self._pasted = self._open, None, False
         if self._asking:
             self._answer.append(line)
         else:
