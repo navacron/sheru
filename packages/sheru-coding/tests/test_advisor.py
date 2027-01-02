@@ -158,3 +158,55 @@ async def test_turning_a_tool_off_does_not_forget_what_was_read(tmp_path):
     written = [e.output for e in events if isinstance(e, ToolEnd)][-1]
     assert written.is_error and "changed on disk since you last read it" in written.text
     assert app.read_text() == "changed by someone else\n"
+
+
+async def test_the_model_chooses_the_files_history_and_length_it_sends(tmp_path):
+    (tmp_path / "BRIEF.md").write_text("Build a lion game with three animals.\n")
+    (tmp_path / "game.ts").write_text("export const animals = ['zebra'];\n")
+    (tmp_path / ".env").write_text("KEY=secret\n")
+    worker = FakeProvider(
+        reply(call("bash", command="echo early-output")),
+        reply(
+            call(
+                "advisor",
+                question="Review my game against the brief.",
+                files=["BRIEF.md", "game.ts", ".env", "../outside.txt", "missing.ts"],
+                history="none",
+                reply="long",
+            )
+        ),
+        reply(call("advisor", 2, question="Quick check?")),
+        reply("done"),
+    )
+    advisor = FakeProvider(reply("Add two more animals."), reply("Looks fine."))
+    agent, events = agent_with(tmp_path, worker, advisor)
+    await agent.prompt("make the game")
+
+    review, quick = (r.messages[0].text for r in advisor.requests)
+    assert "Build a lion game" in review and "animals = ['zebra']" in review  # as on disk now
+    assert "KEY=secret" not in review and "early-output" not in review  # no history asked
+    assert "up to about 1,500 words" in review
+    assert advisor.requests[0].max_output_tokens == 6_000
+    result = [e.output.text for e in events if isinstance(e, ToolEnd)][1]
+    assert result.startswith("Add two more animals.")
+    assert ".env (outside the project, or may hold secrets)" in result
+    assert "../outside.txt" in result and "missing.ts (not a readable file)" in result
+    # The defaults: the whole conversation, no files, a short answer.
+    assert "early-output" in quick and "# Files" not in quick and "under 300 words" in quick
+    assert advisor.requests[1].max_output_tokens == 2_000
+
+
+async def test_recent_history_keeps_the_task_and_the_newest_part(tmp_path):
+    worker = FakeProvider(
+        reply(call("write", path="a.txt", content="A" * 15_000)),
+        reply(call("write", 1, path="b.txt", content="B" * 15_000)),
+        reply(call("bash", 2, command="echo newest")),
+        reply(call("advisor", history="recent")),
+        reply("ok"),
+    )
+    advisor = FakeProvider(reply("Fine."))
+    agent, _ = agent_with(tmp_path, worker, advisor)
+    await agent.prompt("THE TASK")
+    text = advisor.requests[0].messages[0].text
+    assert "THE TASK" in text and "newest" in text and "characters left out" in text
+    assert len(text) < 30_000

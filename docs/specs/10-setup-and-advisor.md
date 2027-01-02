@@ -49,8 +49,8 @@ paid = true
 
 [advisor]
 model = "anthropic/claude-opus-5-5"
-max_calls = 3                # per message you send
-max_output_tokens = 1500
+max_calls = 6                # per message you send
+max_output_tokens = 6000     # a long reply; a short one is at most 2,000
 ```
 
 ```json
@@ -76,7 +76,7 @@ max_output_tokens = 1500
 2. **Sign in or paste a key,** for paid choices, and choose how to store it.
 3. **Choose a model.** For a hosted provider the first choice is its whole list, as `/model` shows it; OpenRouter also suggests `~anthropic/claude-opus-latest` and `~openai/gpt-astra-latest`, names that always go to the newest model of their family, and any name can be typed. For a local model, Sheru asks for the context window when the server does not report it. When the server says the model accepts images (`vision: true`, or `image` among its `input_modalities`), setup writes `image_input = true` for it.
 4. **Check it** with `sheru doctor`'s first three checks. A paid provider is checked only after you agree, since checking costs a little.
-5. **Add an advisor?** Optional, and explained in one paragraph: what it is, that it costs the advisor model's price per call, and that it reads the conversation, including the files read. Choosing one repeats steps 1 to 4 for the advisor.
+5. **Add an advisor?** Optional, and explained in one paragraph: what it is, that it costs the advisor model's price per call, and that it reads the parts of the conversation, and the project files, that the working model sends. Choosing one repeats steps 1 to 4 for the advisor.
 6. **Write** `config.toml` and `auth.json`, and print both paths.
 
 Other settings in the file are kept, and the old file is kept beside the new one as `config.toml.bak`. An advisor on a second local server is saved as provider `local-advisor`, so it does not replace the working model's server.
@@ -103,24 +103,29 @@ A second model, offered to the working model as a tool. The working model decide
 class AdvisorArgs(BaseModel):
     """Arguments of the `advisor` tool."""
 
-    question: str = Field(
-        "",
-        description="What you want advice on. Optional: the advisor sees the whole conversation.",
+    question: str = Field("", description="What you want advice on.")
+    files: list[str] = Field(default_factory=list, description="Files to send, as they are now.")
+    history: Literal["all", "recent", "none"] = Field(
+        "all", description="How much of this conversation to send."
     )
+    reply: Literal["short", "long"] = Field("short", description="long for a plan or a review.")
 ```
+
+**The working model chooses what to send.** Nothing is added behind its back, not even `AGENTS.md`: the prompt lines say the advisor sees only what is sent, and suggest when to call it (to plan before writing code, sending the task's brief; to review code once it runs, sending those files; when stuck; and before finishing, against the requirements). One tool then serves a plan, a code review and a final check.
 
 **What happens on a call:**
 
-1. Sheru renders the conversation as a transcript, with the same `transcript()` that compaction uses ([04](04-coding.md#context)): the task, every tool call and result, and the model's text so far. Thinking is left out. If it does not fit the advisor's window, the oldest results are elided first, as compaction does.
-2. It sends one request to the advisor model: a short fixed system prompt, the transcript, and the question. No tools, so the advisor can only advise; it cannot act.
-3. The answer, capped at `max_output_tokens`, is the tool's result. The working model goes on.
+1. **History.** `all` renders the conversation as a transcript, with the same `transcript()` that compaction uses ([04](04-coding.md#context)), each message cut to 16,000 characters: the task, every tool call and result, and the model's text so far. Thinking is left out. If it does not fit the advisor's window, the start, with the task, and the newest part are kept. `recent` keeps the same two ends within 24,000 characters; `none` sends no conversation.
+2. **Files.** Each file named is read from disk as it is now, up to 60,000 characters, with the files together at most two thirds of the room. Only files in the project that `read` would open without asking: one outside it, or that may hold secrets such as `.env`, is left out, and so is one that is missing or does not fit. The answer ends with what was left out and why.
+3. **Request.** One request to the advisor model: a short fixed system prompt, then the history, the files and the question, with the length asked for. No tools, so the advisor can only advise; it cannot act.
+4. **Answer.** `short` is capped at 2,000 tokens, `long` at `max_output_tokens`, 6,000 by default; thinking models spend part of it thinking. The answer is the tool's result, and the working model goes on.
 
 **Rules:**
 
-- **Limited calls.** At most `max_calls` per message you send, 3 by default; after that the tool answers that the limit was reached, and the model continues alone. Anthropic's guidance finds most of the value in an early call, after the first look around, and a final call before declaring a hard task done.
+- **Limited calls.** At most `max_calls` per message you send, 6 by default, since a whole task is often one message; after that the tool answers that the limit was reached, and the model continues alone. Anthropic's guidance finds most of the value in an early call, after the first look around, and a final call before declaring a hard task done.
 - **Cost is visible.** Advisor usage is counted apart from the working model's, priced at the advisor's rates, and shown in the footer, in `/context` and in the `--json` result, as subagent usage is ([05](05-subagents-and-mcp.md)).
 - **Only when configured.** With no `[advisor]`, the tool and its prompt lines are absent, so the fixed prompt is unchanged. With one, the tool description and a short instruction on when to call it are added, measured in tokens like every other fixed part. `SHERU_ADVISOR=0` turns it off, for ablations.
-- **Asked once.** When the advisor is with another provider than the working model, such as a local working model and a hosted advisor, the first call in a session asks you to confirm that the conversation may be sent there. A `y` covers the session; a `n` refuses that call and takes the tool and its prompt lines away for the rest of the session, so the model does not try again. `/advisor on` offers it again, and asks again at its first call. `confirm = true` or `false` in `[advisor]` overrides the default. Print mode has no one to ask, so there an advisor that would ask is left out, with a warning; evals set `SHERU_ADVISOR_CONFIRM=0`.
+- **Asked once.** When the advisor is with another provider than the working model, such as a local working model and a hosted advisor, the first call in a session asks you to confirm that parts of the conversation, and project files the model chooses, may be sent there. A `y` covers the session; a `n` refuses that call and takes the tool and its prompt lines away for the rest of the session, so the model does not try again. `/advisor on` offers it again, and asks again at its first call. `confirm = true` or `false` in `[advisor]` overrides the default. Print mode has no one to ask, so there an advisor that would ask is left out, with a warning; evals set `SHERU_ADVISOR_CONFIRM=0`.
 - **Same prefix.** The advisor's system prompt and the start of its transcript stay the same between calls in a session, so its prompt cache keeps working.
 - **No nesting.** The advisor gets no tools, and subagents get no `advisor` tool in v1.
 

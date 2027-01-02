@@ -138,14 +138,16 @@ Whether the advice is worth its cost is a question for measurement, not for this
 
 ## Where this lives in production
 
-[`sheru_coding/advisor.py`](../../packages/sheru-coding/src/sheru_coding/advisor.py) has `Advisor` and `AdvisorChoice`, with the same rules: `max_calls` per user message, `fit` keeping the start and the end, no tools, and a failure returned as a tool error. [`CodingAgent`](../../packages/sheru-coding/src/sheru_coding/agent.py) adds the tool and its prompt lines only when an advisor is chosen, so with none, requests are unchanged.
+[`sheru_coding/advisor.py`](../../packages/sheru-coding/src/sheru_coding/advisor.py) has `Advisor` and `AdvisorChoice`, with the same rules: `max_calls` per user message, `fit` keeping the start and the end, no tools, and a failure returned as a tool error.
+
+Production goes one step further than this chapter: the working model chooses what the advisor sees. The tool takes `files`, read from disk as they are now, `history` (`all`, `recent` or `none`) and `reply` (`short` or `long`), and its prompt lines suggest when to call it: to plan, sending the task's brief; to review code once it runs, sending those files; when stuck; and before finishing. Nothing is added behind the model's back, not even `AGENTS.md`, so the same tool serves a plan, a review and a final check. The advisor cannot review code it only sees cut to a few thousand characters in old tool calls, which is what the transcript alone gives it. The price is 268 tokens on each request instead of 125 (102 for the prompt lines, 166 for the tool), and files count as advisor input on the calls that send them. Calls are limited to 6 per user message, since a whole task is often one message ([spec 10](../../docs/specs/10-setup-and-advisor.md#the-advisor)). [`CodingAgent`](../../packages/sheru-coding/src/sheru_coding/agent.py) adds the tool and its prompt lines only when an advisor is chosen, so with none, requests are unchanged.
 
 The advisor is chosen in `~/.config/sheru/config.toml`, by setup in the first chat, by `/advisor`, which lists every model your providers offer (`/advisor remove` takes it out), or by hand:
 
 ```toml
 [advisor]
 model = "anthropic/claude-sonnet-5-5"
-max_calls = 3
+max_calls = 6
 ```
 
 `--advisor provider/name` and `--no-advisor` choose it for one run, and `/advisor`, `/advisor off` and `/advisor on` change it during a chat. Off takes the tool out of the request, so the model never sees a tool it may not use; the price is a new prompt cache at the next request, as when any tool is added or removed. Keys are kept apart from settings, in `~/.config/sheru/auth.json`, readable only by you. Settings are meant to be shown, copied and shared, as a bug report or a project's `.sheru/config.toml`; a key in the same file would travel with them. `sheru auth login` can also store `$NAME`, to read the key from the environment, or `!command`, to get it from a password manager, so the key need not be on disk at all ([spec 10](../../docs/specs/10-setup-and-advisor.md)).

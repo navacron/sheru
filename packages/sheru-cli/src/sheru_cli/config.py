@@ -260,8 +260,8 @@ class AdvisorSettings:
     """The `[advisor]` table, resolved (spec 10)."""
 
     resolved: Resolved
-    max_calls: int = 3
-    max_output_tokens: int = 1_500
+    max_calls: int = 6
+    max_output_tokens: int = 6_000
     confirm: bool = True  # ask before the first call sends the conversation
 
 
@@ -283,7 +283,7 @@ def advisor_settings(
     resolved = resolve(name, config)
     if resolved.model is None:
         raise ConfigError("Name the advisor's model, as provider/name")
-    calls, output = table.get("max_calls", 3), table.get("max_output_tokens", 1_500)
+    calls, output = table.get("max_calls", 6), table.get("max_output_tokens", 6_000)
     for key, value in (("max_calls", calls), ("max_output_tokens", output)):
         if not isinstance(value, int) or isinstance(value, bool) or value < 1:
             raise ConfigError(f"[advisor] {key} must be a whole number above 0")
