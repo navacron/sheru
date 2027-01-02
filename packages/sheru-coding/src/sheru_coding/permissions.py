@@ -211,7 +211,8 @@ def guarded_keys(cwd: Path, command: str) -> list[str] | None:
     Narrower for what could do harm anywhere: a part that deletes or moves files outside the
     project, runs a shell or `sudo`, or can run anything, is remembered exactly, though inside
     any command; a
-    redirection that writes outside the project is remembered for that one file."""
+    redirection that writes outside the project, or reads a file that may hold secrets, is
+    remembered for that one file."""
     parts = guard.asked_parts(cwd, command)
     if parts is None:
         return None
@@ -222,19 +223,19 @@ def guarded_keys(cwd: Path, command: str) -> list[str] | None:
             wide = name is not None and not (
                 name[0] in MOVES_FILES and not _arguments_inside(cwd, words[len(name) :])
             )
-            keys.append("bash:" + " ".join(name) if wide and name else "bash=" + " ".join(words))
-        keys.extend("bash>" + target for target in targets)
+            keys.append("bash:" + " ".join(name) if wide and name else "bash=" + shlex.join(words))
+        keys.extend("bash" + target for target in targets)  # bash>file or bash<file
     return keys
 
 
 def describe(key: str) -> str:
     """How the approval prompt names what "always" covers."""
-    what = key[len("bash:") :]  # each kind of key starts with five characters: bash: bash= bash>
+    what = key[len("bash:") :]  # each kind starts with five characters: bash: bash= bash> bash<
     if key.startswith("bash:"):
         return f"`{what}` with any arguments"
     if key.startswith("bash="):
         return f"`{what}` exactly"
-    return f"writing {what}"
+    return f"reading {what}" if key.startswith("bash<") else f"writing {what}"
 
 
 def _arguments_inside(cwd: Path, words: list[str]) -> bool:

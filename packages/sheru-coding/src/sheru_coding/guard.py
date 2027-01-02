@@ -174,7 +174,9 @@ def risk(cwd: Path, words: list[str], depth: int = 0) -> str:
     if name in SYSTEM:
         return "it changes the system"
     if name in NETWORK:
-        urls = _targets(rest) if name in ("curl", "wget") else [w for w in rest if w[:1] != "-"]
+        urls = (
+            _targets(name, rest) if name in ("curl", "wget") else [w for w in rest if w[:1] != "-"]
+        )
         if name in ("curl", "wget") and urls and all(_local(u) for u in urls):
             return ""
         return "it reaches the network and could send data"
@@ -260,20 +262,27 @@ def _subcommand(name: str, rest: list[str]) -> str:
     return next((w for w in rest if not w.startswith("-")), "")
 
 
-# Options of curl and wget whose next word is a value, not an address: -w "%{http_code}".
-VALUE_OPTIONS = {"-o", "-w", "-H", "-d", "-X", "-u", "-A", "-e", "-b", "-c", "-F", "-T", "-m"}
-VALUE_OPTIONS |= {"-O", "-P", "-U", "--output", "--write-out", "--header", "--data", "--request"}
-VALUE_OPTIONS |= {"--user", "--user-agent", "--referer", "--cookie", "--form", "--max-time"}
-VALUE_OPTIONS |= {"--connect-timeout", "--retry", "--output-document", "--directory-prefix"}
+# Options whose next word is a value, not an address, such as curl -w "%{http_code}".
+VALUE_OPTIONS = {
+    "curl": {"-o", "-w", "-H", "-d", "-X", "-u", "-A", "-e", "-b", "-c", "-F", "-T", "-m",
+             "--output", "--write-out", "--header", "--data", "--request", "--user",
+             "--user-agent", "--referer", "--cookie", "--form", "--max-time",
+             "--connect-timeout", "--retry"},
+    "wget": {"-O", "-o", "-P", "-U", "-e", "--output-document", "--output-file",
+             "--directory-prefix", "--user-agent", "--header"},
+}  # fmt: skip
 
 
-def _targets(rest: list[str]) -> list[str]:
+def _targets(name: str, rest: list[str]) -> list[str]:
     """The addresses a curl or wget command names: its words that are not options or their
-    values. Only curl's -O takes no value, and it is read as one, which can only ask more."""
+    values. A value that holds :// is counted anyway, so a misread option can only ask more."""
     targets, index = [], 0
     while index < len(rest):
         word = rest[index]
-        if word in VALUE_OPTIONS:
+        if word in VALUE_OPTIONS[name]:
+            value = rest[index + 1] if index + 1 < len(rest) else ""
+            if "://" in value:
+                targets.append(value)
             index += 2
             continue
         if not word.startswith("-"):
@@ -358,8 +367,8 @@ def decide(
 
 def asked_parts(cwd: Path, command: str) -> list[tuple[list[str], bool, list[str]]] | None:
     """For "always": each part of a command that asks, as its words without redirections,
-    whether those words ask by themselves, and the files its redirections write that ask.
-    None if the command cannot be split."""
+    whether those words ask by themselves, and its redirections that ask, as "> file" for a
+    write and "< file" for a read. None if the command cannot be split."""
     parts = split(command)
     if isinstance(parts, str):
         return None
@@ -375,8 +384,10 @@ def asked_parts(cwd: Path, command: str) -> list[tuple[list[str], bool, list[str
                 continue
             if word in REDIRECTS:
                 target = part[index + 1] if index + 1 < len(part) else ""
-                if word[0] != "<" and _redirections(cwd, [word, target])[1]:
-                    targets.append(target)
+                if _redirections(cwd, [word, target])[1]:
+                    targets.append(
+                        ("<" if word.startswith("<") and "<>" not in word else ">") + target
+                    )
                 index += 2
                 continue
             words.append(word)

@@ -161,7 +161,7 @@ def test_secret_files(project, path):
 def test_always_remembers_only_the_part_that_asked(project):
     assert remember_keys(project, "python -m pytest && rm -rf build", "guarded") == ["bash:rm"]
     assert remember_keys(project, "rm -rf build 2>/dev/null", "guarded") == ["bash:rm"]
-    assert remember_keys(project, "rm -rf ~/build", "guarded") == ["bash=rm -rf ~/build"]
+    assert remember_keys(project, "rm -rf ~/build", "guarded") == ["bash=rm -rf '~/build'"]
     assert remember_keys(project, "sudo rm x", "guarded") == ["bash=sudo rm x"]
 
 
@@ -174,7 +174,12 @@ def test_always_remembers_only_the_part_that_asked(project):
         ("echo hi > /tmp/note.txt", ["bash>/tmp/note.txt"]),
         # What could harm anywhere stays exact, but counts inside any command.
         ("cd .. && rm -rf /tmp/profile; echo ok", ["bash=rm -rf /tmp/profile"]),
-        ("cp src/app.py ~/Desktop/", ["bash=cp src/app.py ~/Desktop/"]),
+        ("cp src/app.py ~/Desktop/", ["bash=cp src/app.py '~/Desktop/'"]),
+        # Exact keeps the words apart: one folder with a space is not two folders.
+        ('rm -rf "/tmp/old backup"', ["bash=rm -rf '/tmp/old backup'"]),
+        ("rm -rf /tmp/old backup", ["bash=rm -rf /tmp/old backup"]),
+        # A secret read through a redirection asks again, even after its program is allowed.
+        ("npx vite < ~/.ssh/id_rsa", ["bash:npx vite", "bash<~/.ssh/id_rsa"]),
         ("curl https://example.com", ["bash=curl https://example.com"]),
         ("sudo make install", ["bash=sudo make install"]),
     ],
@@ -187,6 +192,14 @@ def test_a_curl_format_is_not_an_address(project):
     command = 'curl -s -o /dev/null -w "%{http_code}\\n" http://localhost:5199/app/'
     assert decide(project, "bash", {"command": command}, ())[0] == "allow"
     assert decide(project, "bash", {"command": "curl -s https://example.com"}, ())[0] == "ask"
+    both = "curl -O https://example.com/file http://localhost:5199/app/"  # -O takes no value
+    assert decide(project, "bash", {"command": both}, ())[0] == "ask"
+    value = "curl -o out.txt -H https://example.com http://localhost:5199/"  # a misread value
+    assert decide(project, "bash", {"command": value}, ())[0] == "ask"
+    assert (
+        decide(project, "bash", {"command": "wget -O page.html http://localhost/"}, ())[0]
+        == "allow"
+    )
 
 
 async def test_always_covers_a_program_with_other_arguments(project):
