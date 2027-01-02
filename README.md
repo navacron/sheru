@@ -110,7 +110,7 @@ Settings live in `~/.config/sheru/config.toml` ([format](docs/specs/06-cli.md#co
 | **Subagents** | With `--subagents` or `/subagents on`, the model can hand a task to a fresh agent: `explore` only reads, so a search of thirty files comes back as one paragraph; `worker` makes a self-contained change. Off by default after [ablation 005](evals/ablations/005-subagents.md): Qwen almost never used it |
 | **MCP servers** | With `--mcp` or `/mcp on`, the servers in `~/.config/sheru/mcp.json`, local or remote, through one `mcp` tool, so a 100-tool server costs no more per request than a 5-tool one. Calls ask first. `sheru mcp login NAME` signs in to servers that use OAuth. Off by default |
 | **A plan the model keeps** | With `--todo` or `/todo on`, a checklist the model keeps for work with several steps. Off by default after [ablation 006](evals/ablations/006-todo.md): no gain on Qwen, and more tokens |
-| **An advisor** | A stronger model the working model may ask for advice, such as a local Qwen advised by Claude. `--advisor provider/name`, or `[advisor]` in the config |
+| **An advisor** | A stronger model the working model may ask for a plan, a code review or a final check, sending the files and as much of the conversation as it chooses, such as a local Qwen advised by Claude. `--advisor provider/name`, or `[advisor]` in the config |
 
 **Coming next:** the rest of milestone 7, proof. The harder local tasks of [proposal 03](docs/proposals/03-tier-1b.md) are running and the first fixes from them are in; the lower turn limit is measured on tier 1b, and sending thinking back halved tokens with success level with Pi; next is the full Terminal-Bench comparison with Pi. See the [roadmap](docs/specs/09-roadmap.md#status).
 

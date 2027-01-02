@@ -207,19 +207,19 @@ def clip(text: str, limit: int = MAX_PART) -> str:
     return f"{text[:half]}\n[... {len(text) - limit} characters left out ...]\n{text[-half:]}"
 
 
-def transcript(messages: list[Message]) -> str:
-    """The conversation as plain text, for the summarizer."""
+def transcript(messages: list[Message], part: int = MAX_PART) -> str:
+    """The conversation as plain text, for the summarizer: each message cut to `part`."""
     parts = []
     for message in messages:
         if isinstance(message, UserMessage):
-            parts.append(f"## User\n{clip(message.text)}")
+            parts.append(f"## User\n{clip(message.text, part)}")
         elif isinstance(message, ToolResultMessage):
-            parts.append(f"## Result of {message.tool_name}\n{clip(message.text)}")
+            parts.append(f"## Result of {message.tool_name}\n{clip(message.text, part)}")
         else:
             texts = [b.text for b in message.content if isinstance(b, TextBlock)]
             calls = [f"{c.name} {json.dumps(c.arguments)}" for c in message.tool_calls]
             body = "\n".join([*texts, *(f"Called {c}" for c in calls)])
-            parts.append(f"## Assistant\n{clip(body)}")
+            parts.append(f"## Assistant\n{clip(body, part)}")
     return "\n\n".join(parts)
 
 

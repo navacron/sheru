@@ -1090,8 +1090,8 @@ def chat_advisor(
 
     async def confirm() -> bool:
         display.note(
-            f"The model wants advice from {label}. That sends this conversation, including the "
-            "files it has read, to that provider."
+            f"The model wants advice from {label}. That sends parts of this conversation, and "
+            "project files the model chooses, to that provider."
         )
         while True:
             try:
