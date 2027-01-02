@@ -32,6 +32,8 @@ Sheru has two halves:
 
 Sheru is first a teaching project, then a useful tool. "Useful" has a measured meaning here: with the same model and tasks, it should solve about as many tasks as [Pi](https://github.com/earendil-works/pi), a mature coding agent, using no more tokens.
 
+**See it work:** [Sheru's Safari](https://sheru-showcase.vercel.app/) is a 3D browser game built from one brief by Sheru in different modes: a local Qwen alone, Claude, and Qwen advised by Claude, beside Pi with the same models. Each game is playable on the page.
+
 ## Install
 
 On macOS, Linux, or Windows inside WSL:
