@@ -161,8 +161,56 @@ def test_secret_files(project, path):
 def test_always_remembers_only_the_part_that_asked(project):
     assert remember_keys(project, "python -m pytest && rm -rf build", "guarded") == ["bash:rm"]
     assert remember_keys(project, "rm -rf build 2>/dev/null", "guarded") == ["bash:rm"]
-    assert remember_keys(project, "rm -rf ~/build", "guarded") is None  # exact only
-    assert remember_keys(project, "sudo rm x", "guarded") is None
+    assert remember_keys(project, "rm -rf ~/build", "guarded") == ["bash=rm -rf ~/build"]
+    assert remember_keys(project, "sudo rm x", "guarded") == ["bash=sudo rm x"]
+
+
+@pytest.mark.parametrize(
+    ("command", "keys"),
+    [
+        # A program outside the project, or with a log outside it: any arguments next time.
+        ("npx vite build --outDir /tmp/dist", ["bash:npx vite"]),
+        ("cd .. && npx vite --port 5199 > /tmp/v.log 2>&1 &", ["bash:npx vite", "bash>/tmp/v.log"]),
+        ("echo hi > /tmp/note.txt", ["bash>/tmp/note.txt"]),
+        # What could harm anywhere stays exact, but counts inside any command.
+        ("cd .. && rm -rf /tmp/profile; echo ok", ["bash=rm -rf /tmp/profile"]),
+        ("cp src/app.py ~/Desktop/", ["bash=cp src/app.py ~/Desktop/"]),
+        ("curl https://example.com", ["bash=curl https://example.com"]),
+        ("sudo make install", ["bash=sudo make install"]),
+    ],
+)
+def test_what_always_remembers_in_guarded_mode(project, command, keys):
+    assert remember_keys(project, command, "guarded") == keys
+
+
+def test_a_curl_format_is_not_an_address(project):
+    command = 'curl -s -o /dev/null -w "%{http_code}\\n" http://localhost:5199/app/'
+    assert decide(project, "bash", {"command": command}, ())[0] == "allow"
+    assert decide(project, "bash", {"command": "curl -s https://example.com"}, ())[0] == "ask"
+
+
+async def test_always_covers_a_program_with_other_arguments(project):
+    asked: list[str] = []
+
+    async def approver(request):
+        asked.append(request.remember_label)
+        return ApprovalReply(allow=True, remember_for_session=True)
+
+    hook = Permissions(project, approver)
+    for command in [
+        "npx vite --port 5199 > /tmp/v.log 2>&1 &",
+        "cd .. && npx vite --port 5200 --strictPort > /tmp/v.log 2>&1 &",
+        "npx vite build --outDir /tmp/dist",
+        "rm -rf /tmp/profile",
+        "npx vite build && rm -rf /tmp/profile",
+        "rm -rf /tmp/other",
+    ]:
+        assert await hook.before_tool(call("bash", command=command), None) is None
+    assert asked == [
+        "`npx vite` with any arguments, writing /tmp/v.log",
+        "`rm -rf /tmp/profile` exactly",
+        "`rm -rf /tmp/other` exactly",
+    ]
 
 
 def call(name: str, **args) -> ToolCall:

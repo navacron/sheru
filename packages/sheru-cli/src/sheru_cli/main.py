@@ -89,7 +89,7 @@ HELP = """\
 /subagents  show the task tool; /subagents on or off for this session
 /mcp        show MCP servers; /mcp on or off; /mcp login NAME, /mcp logout NAME
 /todo       show the model's plan; /todo on or off for this session
-/permissions  choose what asks first: guarded or ask
+/permissions  choose what asks first: guarded, ask or full
 /quit     exit (or Ctrl+D)
 !CMD      run a command yourself; its output goes with your next message. !!CMD keeps it out
 To attach an image file, drop it on the terminal, or write its full path or @path.
@@ -414,12 +414,15 @@ def permissions_mode() -> Mode:
     except ConfigError as error:
         stderr_console().print(Text(f"Configuration: {error}", style="red"))
         raise typer.Exit(2) from error
-    if value not in ("guarded", "ask"):
+    if value not in ("guarded", "ask", "full"):
         stderr_console().print(
-            Text(f"Configuration: permissions must be guarded or ask, not {value!r}", style="red")
+            Text(
+                f"Configuration: permissions must be guarded, ask or full, not {value!r}",
+                style="red",
+            )
         )
         raise typer.Exit(2)
-    return value
+    return internal_mode(value)
 
 
 def find_advisor(worker: Resolved, choice: str | None, trusted: bool) -> AdvisorSettings | None:
@@ -845,7 +848,7 @@ def run_chat(
             lambda n: display.note(f"Sending {n} queued message{'s' if n > 1 else ''}"),
         )
     )
-    mode = "yolo" if yolo else agent.permissions.mode
+    mode = shown_mode("yolo" if yolo else agent.permissions.mode)
     console.print(
         banner(
             package_version("sheru-cli"),
@@ -866,8 +869,8 @@ def run_chat(
     ran: list[str] = []  # output of ! commands, sent with the next message
     kind = thinking.style(provider_settings(load_config(features.trusted), resolved.provider_name))
     while True:
-        if yolo:
-            console.print(Text("--yolo: every action runs without asking", style="bold red"))
+        if agent.permissions.mode == "yolo":
+            console.print(Text(FULL_WARNING, style="bold red"))
         try:
             text = pending if pending is not None else reader.next("\n> ")
         except EOFError:
@@ -1656,28 +1659,36 @@ PERMISSION_MODES = {
     "guarded": "ordinary work runs. Asks before deleting, installing, the network, git push, "
     "and files outside the project or holding secrets",
     "ask": "asks before anything that does not just read inside the project",
-    "yolo": "every action runs without asking (--yolo)",
+    "full": "every action runs without asking, as with --yolo. For work you will not watch, "
+    "in a project you can restore",
 }
-CHOOSABLE: tuple[Mode, ...] = ("guarded", "ask")
+CHOOSABLE = ("guarded", "ask", "full")
+FULL_WARNING = "Full permissions: every action runs without asking"
+
+
+def shown_mode(mode: Mode) -> str:
+    """The name people see: the mode called yolo inside, after --yolo, is "full"."""
+    return "full" if mode == "yolo" else mode
+
+
+def internal_mode(name: str) -> Mode:
+    return "yolo" if name in ("full", "yolo") else name  # type: ignore[return-value]
 
 
 def permissions_command(
     rest: str, console: Console, agent: CodingAgent, ask: Callable[[str], str] | None = None
 ) -> None:
-    """/permissions: show the mode and offer both, or switch straight to the one named."""
+    """/permissions: show the mode and offer the three, or switch straight to the one named."""
     hook = agent.permissions
-    if hook.mode == "yolo":
-        console.print(f"Permissions: yolo: {PERMISSION_MODES['yolo']}.")
-        console.print("Restart without --yolo to choose another mode.")
-        return
+    now = shown_mode(hook.mode)
     choice = rest
     if not choice and ask is not None:
-        console.print(f"Permissions: {hook.mode}. Choose one for this session:")
+        console.print(f"Permissions: {now}. Choose one for this session:")
         for number, mode in enumerate(CHOOSABLE, 1):
-            now = " (now)" if mode == hook.mode else ""
-            console.print(f"  {number}. {mode}{now}: {PERMISSION_MODES[mode]}")
+            mark = " (now)" if mode == now else ""
+            console.print(f"  {number}. {mode}{mark}: {PERMISSION_MODES[mode]}")
         try:
-            answer = ask(f"Choose 1-{len(CHOOSABLE)}, or Enter to keep {hook.mode}: ").strip()
+            answer = ask(f"Choose 1-{len(CHOOSABLE)}, or Enter to keep {now}: ").strip()
         except EOFError:
             answer = ""
         if answer.isdigit() and 1 <= int(answer) <= len(CHOOSABLE):
@@ -1690,16 +1701,26 @@ def permissions_command(
         else:
             return
     if choice and choice not in CHOOSABLE:
-        console.print("Use /permissions, /permissions guarded or /permissions ask.")
+        console.print("Use /permissions, or /permissions guarded, ask or full.")
         return
     if choice:
-        hook.mode = choice
-    console.print(f"Permissions: {hook.mode}: {PERMISSION_MODES[hook.mode]}.")
+        hook.mode = internal_mode(choice)
+        now = choice
+    console.print(f"Permissions: {now}: {PERMISSION_MODES[now]}.")
+    if now == "full":
+        console.print(Text(FULL_WARNING, style="bold red"))
     if hook.always:
-        names = ", ".join(sorted(k.split(":", 1)[1] for k in hook.always))
+        names = ", ".join(
+            sorted(
+                k[len("bash:") :] if k[:4] == "bash" else k.split(":", 1)[1] for k in hook.always
+            )
+        )
         console.print(Text(f"Always allowed this session: {names}", style="dim"))
     console.print(
-        Text('For every session, set permissions = "ask" or "guarded" in config.toml.', style="dim")
+        Text(
+            'For every session, set permissions = "guarded", "ask" or "full" in config.toml.',
+            style="dim",
+        )
     )
 
 
