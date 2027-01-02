@@ -394,7 +394,9 @@ def test_permissions_come_from_the_user_config(monkeypatch, tmp_path):
     assert main.permissions_mode() == "guarded"  # no file: the default
     config.write_text('permissions = "ask"\n')
     assert main.permissions_mode() == "ask"
-    config.write_text('permissions = "yolo"\n')  # only --yolo turns everything on
+    config.write_text('permissions = "full"\n')
+    assert main.permissions_mode() == "yolo"
+    config.write_text('permissions = "yolo"\n')  # the flag's name, not the setting's
     with pytest.raises(main.typer.Exit):
         main.permissions_mode()
 
@@ -411,7 +413,7 @@ def test_print_mode_runs_ordinary_work_and_denies_installs(script):
     assert "No one can approve" in result.output
 
 
-def test_the_permissions_command_offers_both_modes(tmp_path):
+def test_the_permissions_command_offers_the_modes(tmp_path):
     from sheru_coding import CodingAgent
 
     async def emit(event):
@@ -437,10 +439,10 @@ def test_the_permissions_command_offers_both_modes(tmp_path):
     assert "1. guarded (now): ordinary work runs" in text
     assert "2. ask: asks before anything" in text and "Permissions: ask: asks" in text
     assert "No change: 9 is not one of the choices." in text
-    assert "Use /permissions, /permissions guarded or /permissions ask." in text
+    assert "Use /permissions, or /permissions guarded, ask or full." in text
 
 
-def test_yolo_cannot_be_changed_from_the_chat(tmp_path):
+def test_full_permissions_can_be_chosen_and_left_in_the_chat(tmp_path):
     from sheru_coding import CodingAgent
 
     async def emit(event):
@@ -448,9 +450,15 @@ def test_yolo_cannot_be_changed_from_the_chat(tmp_path):
 
     agent = CodingAgent(FakeProvider(), MODEL, tmp_path, None, emit, yolo=True)
     console = Console(record=True, width=200, markup=False)
-    main.permissions_command("ask", console, agent, lambda prompt: "1")
+    main.permissions_command("", console, agent, lambda prompt: "")  # --yolo shows as full
     assert agent.permissions.mode == "yolo"
-    assert "Restart without --yolo" in console.export_text()
+    main.permissions_command("guarded", console, agent)
+    assert agent.permissions.mode == "guarded"
+    main.permissions_command("", console, agent, lambda prompt: "3")
+    assert agent.permissions.mode == "yolo"
+    text = console.export_text()
+    assert "Permissions: full. Choose one" in text
+    assert "3. full: every action runs without asking" in text and main.FULL_WARNING in text
 
 
 def test_the_banner_puts_the_lion_beside_what_is_running():

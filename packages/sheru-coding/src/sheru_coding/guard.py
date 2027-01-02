@@ -174,7 +174,9 @@ def risk(cwd: Path, words: list[str], depth: int = 0) -> str:
     if name in SYSTEM:
         return "it changes the system"
     if name in NETWORK:
-        urls = [w for w in rest if not w.startswith("-")]
+        urls = (
+            _targets(name, rest) if name in ("curl", "wget") else [w for w in rest if w[:1] != "-"]
+        )
         if name in ("curl", "wget") and urls and all(_local(u) for u in urls):
             return ""
         return "it reaches the network and could send data"
@@ -260,6 +262,35 @@ def _subcommand(name: str, rest: list[str]) -> str:
     return next((w for w in rest if not w.startswith("-")), "")
 
 
+# Options whose next word is a value, not an address, such as curl -w "%{http_code}".
+VALUE_OPTIONS = {
+    "curl": {"-o", "-w", "-H", "-d", "-X", "-u", "-A", "-e", "-b", "-c", "-F", "-T", "-m",
+             "--output", "--write-out", "--header", "--data", "--request", "--user",
+             "--user-agent", "--referer", "--cookie", "--form", "--max-time",
+             "--connect-timeout", "--retry"},
+    "wget": {"-O", "-o", "-P", "-U", "-e", "--output-document", "--output-file",
+             "--directory-prefix", "--user-agent", "--header"},
+}  # fmt: skip
+
+
+def _targets(name: str, rest: list[str]) -> list[str]:
+    """The addresses a curl or wget command names: its words that are not options or their
+    values. A value that holds :// is counted anyway, so a misread option can only ask more."""
+    targets, index = [], 0
+    while index < len(rest):
+        word = rest[index]
+        if word in VALUE_OPTIONS[name]:
+            value = rest[index + 1] if index + 1 < len(rest) else ""
+            if "://" in value:
+                targets.append(value)
+            index += 2
+            continue
+        if not word.startswith("-"):
+            targets.append(word)
+        index += 1
+    return targets
+
+
 def _local(url: str) -> bool:
     host = url.split("://", 1)[-1].split("/", 1)[0].rsplit("@", 1)[-1]
     return host.startswith(LOCAL_HOSTS)
@@ -332,6 +363,37 @@ def decide(
             decision, reason, _ = mcp_decision(args)
             return decision, reason
     return "ask", "it is not a built-in tool"
+
+
+def asked_parts(cwd: Path, command: str) -> list[tuple[list[str], bool, list[str]]] | None:
+    """For "always": each part of a command that asks, as its words without redirections,
+    whether those words ask by themselves, and its redirections that ask, as "> file" for a
+    write and "< file" for a read. None if the command cannot be split."""
+    parts = split(command)
+    if isinstance(parts, str):
+        return None
+    asked = []
+    for part in parts:
+        if not risk(cwd, part):
+            continue
+        words, targets, index = [], [], 0
+        while index < len(part):
+            word = part[index]
+            if word.isdigit() and index + 1 < len(part) and part[index + 1] in REDIRECTS:
+                index += 1  # the 2 of 2>
+                continue
+            if word in REDIRECTS:
+                target = part[index + 1] if index + 1 < len(part) else ""
+                if _redirections(cwd, [word, target])[1]:
+                    targets.append(
+                        ("<" if word.startswith("<") and "<>" not in word else ">") + target
+                    )
+                index += 2
+                continue
+            words.append(word)
+            index += 1
+        asked.append((words, bool(words and risk(cwd, words)), targets))
+    return asked
 
 
 def risky_parts(cwd: Path, command: str) -> list[list[str]] | None:

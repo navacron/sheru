@@ -186,9 +186,7 @@ def remember_keys(cwd: Path, command: str, mode: Mode = "ask") -> list[str] | No
     such part names one and its other arguments stay inside the project. None: remember only
     the exact command."""
     if mode == "guarded":
-        parts = guard.risky_parts(cwd, command)
-        if parts is None:
-            return None
+        return guarded_keys(cwd, command)
     else:
         split = split_command(command)
         if isinstance(split, str):
@@ -201,6 +199,43 @@ def remember_keys(cwd: Path, command: str, mode: Mode = "ask") -> list[str] | No
             return None
         keys.append("bash:" + " ".join(name))
     return keys
+
+
+# Programs whose paths say what they change: outside the project, "always" covers the exact part.
+MOVES_FILES = guard.DESTRUCTIVE | {"mv", "cp", "ln", "tee", "install", "git", "tar", "unzip"}
+
+
+def guarded_keys(cwd: Path, command: str) -> list[str] | None:
+    """What "always" remembers in guarded mode, where only risky parts ask: a program with any
+    arguments, such as `npx vite`, so the next run with other flags or paths does not ask again.
+    Narrower for what could do harm anywhere: a part that deletes or moves files outside the
+    project, runs a shell or `sudo`, or can run anything, is remembered exactly, though inside
+    any command; a
+    redirection that writes outside the project, or reads a file that may hold secrets, is
+    remembered for that one file."""
+    parts = guard.asked_parts(cwd, command)
+    if parts is None:
+        return None
+    keys: list[str] = []
+    for words, asks, targets in parts:
+        if asks:
+            name = program(words)
+            wide = name is not None and not (
+                name[0] in MOVES_FILES and not _arguments_inside(cwd, words[len(name) :])
+            )
+            keys.append("bash:" + " ".join(name) if wide and name else "bash=" + shlex.join(words))
+        keys.extend("bash" + target for target in targets)  # bash>file or bash<file
+    return keys
+
+
+def describe(key: str) -> str:
+    """How the approval prompt names what "always" covers."""
+    what = key[len("bash:") :]  # each kind starts with five characters: bash: bash= bash> bash<
+    if key.startswith("bash:"):
+        return f"`{what}` with any arguments"
+    if key.startswith("bash="):
+        return f"`{what}` exactly"
+    return f"reading {what}" if key.startswith("bash<") else f"writing {what}"
 
 
 def _arguments_inside(cwd: Path, words: list[str]) -> bool:
@@ -301,6 +336,8 @@ class Permissions(Hooks):
         """The keys "always" adds for this call, and how to describe them."""
         if call.name == "bash":
             keys = remember_keys(self.cwd, call.arguments["command"], self.mode)
+            if keys and self.mode == "guarded":
+                return keys, ", ".join(describe(k) for k in keys)
             if keys:
                 names = ", ".join(f"`{k.removeprefix('bash:')}`" for k in keys)
                 return keys, f"{names} in this project"
