@@ -45,7 +45,7 @@ Common options: `--model provider/name`, `--advisor provider/name`, `--no-adviso
 | `/mcp`, `/mcp on\|off`, `/mcp login\|logout NAME` | List the MCP servers and their sign-in state; add or remove the `mcp` tool and the servers' prompt lines for this session; sign in to a server in the browser |
 | `/todo`, `/todo on\|off` | Show the model's plan; add or remove the `todo` tool for this session. Off by default, as [ablation 006](../../evals/ablations/006-todo.md) decided; `--todo`, `SHERU_TODO=1` or `todo = true` in the user's `config.toml` turns it on, and `SHERU_TODO=0` or `--no-todo` wins |
 | `/setup` | Says where setup's choices went: `/login`, `/model` and `/advisor`. Setup itself runs only in a chat with nothing configured, before it opens ([10](10-setup-and-advisor.md#first-run))
-| `/advisor`, `/advisor off\|on\|NAME\|remove` | Show the advisor and its calls and cost, and list models to choose it from; turn it off or on for this session; switch its model; remove it from `config.toml`. Off keeps the tool, so the prompt cache keeps working, and calls are refused |
+| `/advisor`, `/advisor off\|on\|NAME\|remove` | Show the advisor and its calls and cost, and list models to choose it from; turn it off or on for this session; switch its model; remove it from `config.toml`. Off takes the `advisor` tool and its prompt lines away, so the model is never offered a tool it may not use; on brings them back. Either way the next request starts a new prompt cache, as with `/mcp` |
 | `/compact [focus]` | Summarize now, all but the most recent part. The focus tells the summarizer what to keep |
 | `/tree`, `/tree N` | List your messages; continue from just before message N. The old branch is kept |
 | `/usage` | Tokens and cost, by turn and subagent |

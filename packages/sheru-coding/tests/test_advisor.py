@@ -83,7 +83,26 @@ async def test_a_refusal_is_asked_once_and_sends_nothing(tmp_path):
     await agent.prompt("go")
     outputs = [e.output for e in events if isinstance(e, ToolEnd)]
     assert asked == [1] and advisor.requests == []
-    assert all(o.is_error and "did not allow" in o.text for o in outputs)
+    assert outputs[0].is_error and "did not allow" in outputs[0].text
+    # Refused: the next request no longer offers the tool or its prompt lines.
+    first, second = worker.requests[0], worker.requests[1]
+    assert "advisor" in [t.name for t in first.tools] and "`advisor` tool" in first.system
+    assert "advisor" not in [t.name for t in second.tools]
+    assert "`advisor` tool" not in second.system
+    assert outputs[1].is_error  # a call the model makes anyway is an unknown tool
+
+
+async def test_off_takes_the_tool_away_and_on_brings_it_back(tmp_path):
+    worker = FakeProvider(reply("a"), reply("b"))
+    agent, _ = agent_with(tmp_path, worker, FakeProvider())
+    agent.use_advisor(False)
+    await agent.prompt("one")
+    agent.use_advisor(True)
+    await agent.prompt("two")
+    off, on = worker.requests
+    assert "advisor" not in [t.name for t in off.tools] and "`advisor` tool" not in off.system
+    assert "advisor" in [t.name for t in on.tools] and "`advisor` tool" in on.system
+    assert dict(agent.context_parts()).get("Advisor")  # /context counts it again
 
 
 async def test_without_an_advisor_nothing_changes(tmp_path):
@@ -116,3 +135,26 @@ async def test_turned_off_is_not_a_refusal(tmp_path):
     texts = [e.output.text for e in events if isinstance(e, ToolEnd)]
     assert "turned the advisor off" in texts[0] and "do not call it again" not in texts[0]
     assert texts[1] == "Advice."
+
+
+async def test_turning_a_tool_off_does_not_forget_what_was_read(tmp_path):
+    import os
+
+    app = tmp_path / "app.py"
+    app.write_text("one\n")
+    worker = FakeProvider(
+        reply(call("read", path="app.py")),
+        reply("read it"),
+        reply(call("write", 1, path="app.py", content="mine\n")),
+        reply("done"),
+    )
+    agent, events = agent_with(tmp_path, worker, FakeProvider())
+    await agent.prompt("read app.py")
+    agent.use_advisor(False)  # rebuilds the tools, as /mcp, /todo and /model do
+    app.write_text("changed by someone else\n")
+    stat = app.stat()
+    os.utime(app, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))  # a different mtime
+    await agent.prompt("write app.py")
+    written = [e.output for e in events if isinstance(e, ToolEnd)][-1]
+    assert written.is_error and "changed on disk since you last read it" in written.text
+    assert app.read_text() == "changed by someone else\n"

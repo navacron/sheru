@@ -39,9 +39,16 @@ from .subagents import ChildEmit, Kind, Subagents
 from .todo import Todo
 
 
-def core_tools(*, images: bool = False, keep_background: bool = False) -> ToolRegistry:
+def core_tools(
+    *, images: bool = False, keep_background: bool = False, files: FileState | None = None
+) -> ToolRegistry:
+    """`files` is what the model has read, so `write` and `edit` notice changes made since.
+    An agent passes its own, so rebuilding the tools does not forget it."""
     return ToolRegistry(
-        [*file_tools(FileState(), images=images), shell_tool(keep_background=keep_background)]
+        [
+            *file_tools(files or FileState(), images=images),
+            shell_tool(keep_background=keep_background),
+        ]
     )
 
 
@@ -74,6 +81,9 @@ class CodingAgent:
     ) -> None:
         cwd = cwd.resolve()
         self.messages: list[Message] = []
+        # Kept for the whole session: tools are rebuilt on /model, /mcp, /todo, /subagents and
+        # /advisor, and a fresh record would let `write` overwrite changes it never saw.
+        self.files = FileState()
         self.advisor: Advisor | None = None
         if advisor is not None:
             self.advisor = Advisor(
@@ -85,6 +95,7 @@ class CodingAgent:
                 confirm=advisor.confirm,
                 paid=advisor.paid,
             )
+            self.advisor.turned_off = lambda: self.use_advisor(False)
         self.skills = []
         if skills:
             self.skills = find_skills(user_skills()) + (
@@ -111,7 +122,7 @@ class CodingAgent:
                 "Skills list": skills_section(self.skills) or "",
                 "Notes": notes_section(cwd) if notes else "",
                 "MCP servers": self._mcp_section(),
-                "Advisor": self.advisor.prompt_section if self.advisor else "",
+                "Advisor": self._advisor_section(),
             }
             system = self._system(cwd)
         else:
@@ -163,6 +174,24 @@ class CodingAgent:
             summaries=self._summaries,
             recorder=self._record_child,
         )
+
+    def _advisor_section(self) -> str:
+        on = self.advisor is not None and self.advisor.enabled
+        return self.advisor.prompt_section if on and self.advisor is not None else ""
+
+    def use_advisor(self, on: bool) -> None:
+        """/advisor off and on: take the advisor tool and its prompt lines away, or give them
+        back, so a model is never offered a tool it may not use. Both change, so the next
+        request starts a new prompt cache, as with /mcp."""
+        if self.advisor is None:
+            return
+        self.advisor.enabled = on
+        if on and self.advisor.allowed is False:
+            self.advisor.allowed = None  # refused earlier: ask again at the next call
+        if self._instructions is not None:
+            self.prompt_parts["Advisor"] = self._advisor_section()
+            self.config.system = self._system(self.config.cwd)
+        self._rebuild_tools()
 
     def _mcp_section(self) -> str:
         return self.mcp.prompt_section if self.mcp is not None and self.mcp_on else ""
@@ -224,7 +253,9 @@ class CodingAgent:
 
     def _tools(self, model: ModelProfile) -> ToolRegistry:
         """The core tools, then the advisor if there is one: the core prefix stays the same."""
-        tools = core_tools(images=model.image_input, keep_background=self.keep_background)
+        tools = core_tools(
+            images=model.image_input, keep_background=self.keep_background, files=self.files
+        )
         if self.subagents is not None and self.subagents_on:
             tools.add(self.subagents.tool())
         if self.todo.on:
@@ -233,7 +264,7 @@ class CodingAgent:
             tools.add(self.mcp.tool())
             for tool in self.direct:
                 tools.add(tool)
-        if self.advisor is not None:
+        if self.advisor is not None and self.advisor.enabled:
             tools.add(self.advisor.tool())
         return tools
 
